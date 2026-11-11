@@ -151,7 +151,6 @@ def write_report(result, path, *, blade, disk):
     mode = rake["mode"]
     descriptions = {
         "trailing_edge": "Gradual metal-angle laws retained. Leading-edge lean follows from trailing-edge stacking.",
-        "preserve_le": "Leading-edge stacking retained. The monotonic turning law changes to satisfy exit rake.",
         "free": "Metal-angle laws and leading-edge stacking prescribed. Exit rake is an outcome.",
     }
     rows = []

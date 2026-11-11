@@ -23,7 +23,7 @@ def config():
     return result
 
 
-def with_rake(config, angle=0, mode="preserve_le", reference=None):
+def with_rake(config, angle=0, mode="trailing_edge", reference=None):
     result = deepcopy(config)
     result["rake"] = {"mode": mode, "angle_deg": angle, "reference_azimuth_deg": reference}
     return result
@@ -59,31 +59,32 @@ def test_missing_rake_retains_legacy_geometry(config, legacy):
     assert_allclose(loaded.minus, legacy.minus, rtol=0, atol=0)
 
 
-def test_zero_rake_preserves_le_endpoint_angles_and_monotonicity(zero, legacy):
+def test_zero_rake_preserves_angle_law_and_monotonicity(zero, legacy):
     azimuth = zero.sections[0].theta[-1]
     for original, section in zip(legacy.sections, zero.sections):
-        assert section.theta[0] == pytest.approx(original.theta[0], abs=1e-14)
         assert section.theta[-1] == pytest.approx(azimuth, abs=2e-13)
-        assert_allclose(section.beta[[0, -1]], original.beta[[0, -1]], atol=2e-14)
+        assert_allclose(section.beta, original.beta, rtol=0, atol=2e-14)
         direction = np.sign(section.beta[-1] - section.beta[0])
         assert np.min(direction * np.diff(section.beta)) >= -1e-13
         assert section.beta.min() >= min(original.beta[[0, -1]]) - 1e-13
         assert section.beta.max() <= max(original.beta[[0, -1]]) + 1e-13
     # The new rake constraint actually changes the old nonzero-rake geometry.
     assert abs(legacy.sections[-1].theta[-1] - legacy.sections[0].theta[-1]) > 0.3
-    assert np.max(np.abs(zero.sections[-1].beta - legacy.sections[-1].beta)) > 0.1
+    assert abs(zero.sections[-1].theta[0] - legacy.sections[-1].theta[0]) > 0.3
     for v in (0.137, 0.493, 0.817):
         assert xyz_rake(zero, v) == pytest.approx(0, abs=2e-6)
         assert zero.section(v).theta[-1] == pytest.approx(azimuth, abs=2e-13)
 
 
-@pytest.mark.parametrize("angle", [-10.0, 10.0])
+@pytest.mark.parametrize("angle", [-27.125, -10.0, 0.0, 10.0, 31.375])
 def test_signed_rake_recovered_from_cartesian_derivatives(config, angle):
     geometry = build_impeller(with_rake(config, angle))
     for v in (0.137, 0.493, 0.817):
         assert xyz_rake(geometry, v) == pytest.approx(angle, abs=2e-5)
     assert geometry.diagnostics["rake"]["target_angle_deg"] == angle
     assert geometry.diagnostics["rake"]["max_abs_rake_error_deg"] < 1e-7
+    assert geometry.diagnostics["rake"]["feasibility_span_points"] == 0
+    assert geometry.diagnostics["rake"]["feasible_reference_interval_deg"] is None
 
 
 def test_te_stack_preserves_angle_and_thickness_laws(config, legacy):
@@ -121,8 +122,6 @@ def test_default_example_keeps_gradual_turning_and_allows_le_lean(config, legacy
     assert abs(geometry.section(1).theta[0] - geometry.section(0).theta[0]) > 0.3
     for v in (0.137, 0.493, 0.817):
         assert xyz_rake(geometry, v) == pytest.approx(0, abs=2e-6)
-    archived = load_config(CASE.with_name("reversible_impeller_zero_rake_preserve_le.yaml"))
-    assert archived["rake"]["mode"] == "preserve_le"
 
 
 def test_reference_azimuth_and_auto_choice_do_not_depend_on_output_spans(config, zero):
@@ -136,7 +135,7 @@ def test_reference_azimuth_and_auto_choice_do_not_depend_on_output_spans(config,
     assert_allclose(refined.section(0.413).plus, zero.section(0.413).plus, atol=1e-13)
 
 
-def test_optional_middle_control_and_nonzero_le_offsets(config):
+def test_optional_middle_control_keeps_angle_laws_with_dependent_le_offsets(config):
     changed = with_rake(config)
     changed["sections"][0]["stacking_offset_deg"] = 0.2
     changed["sections"][-1]["stacking_offset_deg"] = 0.3
@@ -148,10 +147,15 @@ def test_optional_middle_control_and_nonzero_le_offsets(config):
     middle["thickness"]["maximum_thickness_m"] *= 0.95
     changed["sections"].insert(1, middle)
     geometry = build_impeller(changed)
+    free = build_impeller(with_rake(changed, mode="free"))
     for v in (0, 0.23, 0.43, 0.71, 1):
         section = geometry.section(v)
-        expected_le = np.interp(v, [0, .43, 1], [.2, .1, .3])
-        assert np.rad2deg(section.theta[0]) == pytest.approx(expected_le, abs=1e-12)
+        original = free.section(v)
+        assert_allclose(section.beta, original.beta, rtol=0, atol=2e-14)
+        assert_allclose(section.target_thickness_m, original.target_thickness_m,
+                        rtol=0, atol=1e-15)
+        assert_allclose(section.theta - section.theta[0],
+                        original.theta - original.theta[0], rtol=0, atol=2e-14)
         assert section.theta[-1] == pytest.approx(geometry.sections[0].theta[-1], abs=2e-13)
 
 
@@ -172,14 +176,16 @@ def test_swept_inclined_te_matches_independent_meridional_edge_integral(config):
     assert xyz_rake(geometry, .413) == pytest.approx(12, abs=2e-4)
 
 
-def test_impossible_preserved_le_constraint_is_rejected(config):
-    with pytest.raises(ValueError, match="(?i)(feasib|rake|wrap|mean)"):
-        build_impeller(with_rake(config, reference=0))
-    with pytest.raises(ValueError, match="(?i)(feasib|rake|wrap|mean)"):
-        build_impeller(with_rake(config, angle=-60))
+def test_removed_preserve_le_mode_is_rejected_without_conversion(config):
+    changed = with_rake(config, mode="preserve_le")
+    for operation in (normalize_config, build_impeller):
+        with pytest.raises(ValueError, match="preserve_le.*removed"):
+            operation(changed)
+    with pytest.raises(ValueError, match="preserve_le.*removed"):
+        load_config(CASE.with_name("reversible_impeller_zero_rake_preserve_le.yaml"))
 
 
-def test_constant_zero_angle_has_valid_collapsed_constraint(config):
+def test_constant_zero_angle_remains_a_valid_zero_rake_design(config):
     changed = with_rake(config)
     for section in changed["sections"]:
         section["camberline"].update(inlet_metal_angle_deg=0, outlet_metal_angle_deg=0)
@@ -206,10 +212,10 @@ def test_rake_geometry_is_scale_invariant_and_closed(config, zero):
 
 
 @pytest.mark.parametrize("settings", [
-    {"mode": "unknown"}, {"mode": "preserve_le", "angle_deg": 90},
-    {"mode": "preserve_le", "angle_deg": True},
-    {"mode": "preserve_le", "reference_azimuth_deg": "auto"},
-    {"mode": "preserve_le", "misspelled": 0},
+    {"mode": "unknown"}, {"mode": "trailing_edge", "angle_deg": 90},
+    {"mode": "trailing_edge", "angle_deg": True},
+    {"mode": "trailing_edge", "reference_azimuth_deg": "auto"},
+    {"mode": "trailing_edge", "misspelled": 0},
 ])
 def test_invalid_rake_settings_fail(config, settings):
     with pytest.raises(ValueError):

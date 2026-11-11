@@ -1,5 +1,7 @@
 # Impeller geometry: next steps after the first implementation
 
+**Historical priority record:** `preserve_le` references and its feasibility work below describe the original implementation. That mode is now removed and its archived YAML is unsupported. The maintained rake comparison uses free rake and signed `trailing_edge` stacking. See the [README](README.md#explicit-exit-rake-control) for current mode support.
+
 2026-11-10. The reusable [geometry package](../../turbodash/geometry/impeller/) and [runnable examples](README.md) now construct the approved shrouded main-blade geometry, including explicit exit-rake control. The following priorities follow from the implementation and its measured results. Mesh generation remains a later phase.
 
 The current app also exposes a rounded hub nose, solid-centre/optional-bore disk settings and **Download full STL**. This export fuses and validates the whole rotor for slicing; the default has a 35 mm nose and no bore. These controls and the automated export are implemented, while mechanical sizing and fluid-domain closure remain separate work below.

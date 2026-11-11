@@ -1,4 +1,4 @@
-"""Compare free exit rake, constrained angle laws and trailing-edge stacking.
+"""Compare free exit rake and signed trailing-edge stacking.
 
 The curves use the same meanline-derived source geometry. The script writes
 comparison figures and each case's resolved YAML. --export also writes offline
@@ -30,8 +30,8 @@ def main():
     seed = load_config(Path(__file__).parent / "examples/reversible_impeller.yaml")
     studies = (
         ("free", "Free rake (original)", "free", 0, "#7a8288", "--"),
-        ("zero_rake", "0 deg, preserve LE", "preserve_le", 0, "#176b87", "-"),
-        ("positive_rake", "+10 deg, preserve LE", "preserve_le", 10, "#d18b20", "-"),
+        ("negative_rake", "-10 deg, preserve angle laws", "trailing_edge", -10, "#176b87", "-"),
+        ("positive_rake", "+10 deg, preserve angle laws", "trailing_edge", 10, "#d18b20", "-"),
         ("te_stacked", "0 deg, preserve angle laws", "trailing_edge", 0, "#8856a7", "-"),
     )
     args.output.mkdir(parents=True, exist_ok=True)
@@ -68,7 +68,7 @@ def main():
     axes[0, 1].legend(fontsize=8)
     for axis in axes.flat:
         axis.grid(alpha=.2)
-    figure.suptitle("Explicit impeller rake: geometric placement and turning-law tradeoffs")
+    figure.suptitle("Explicit impeller rake: signed placement with unchanged angle laws")
     figure.savefig(args.output / "rake_comparison.png", dpi=180)
     figure.savefig(args.output / "rake_comparison.svg")
     plt.close(figure)

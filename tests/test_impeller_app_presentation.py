@@ -70,12 +70,20 @@ def test_control_batch_order_matches_rendered_fields(geometry):
                 yield from walk(child)
 
     numeric_paths = []
+    dropdowns = {}
     for component in walk(controls.sidebar(geometry.config)):
         identity = getattr(component, "id", None)
         if isinstance(identity, dict) and identity.get("type") == "impeller-number":
             numeric_paths.append(identity["path"])
+        elif identity in ("impeller-rake-mode", "impeller-angle-interpolation"):
+            dropdowns[identity] = component
     assert numeric_paths == list(controls.FIELD_PATHS)
     view = controls.control_view(geometry.config)
     disabled = dict(zip(controls.FIELD_PATHS, view["disabled"]))
     assert disabled["sections.-1.stacking_offset_deg"]
     assert not disabled["rake.angle_deg"]
+    assert not disabled["sections.0.camberline.turning_location"]
+    assert {item["value"] for item in dropdowns["impeller-rake-mode"].options} == {
+        "free", "trailing_edge"
+    }
+    assert dropdowns["impeller-angle-interpolation"].disabled is False

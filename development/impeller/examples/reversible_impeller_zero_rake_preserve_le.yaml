@@ -1,3 +1,6 @@
+# Historical snapshot: preserve_le has been removed and this file is no longer loadable.
+# Retained only to interpret the original review/profiling records.
+# Use reversible_impeller_zero_rake.yaml for a supported zero-rake design.
 # Zero-rake variant of reversible_impeller.yaml. Source meanline output is unchanged.
 # This is an explicit geometric override, not a recomputed aerodynamic design.
 schema_version: 1

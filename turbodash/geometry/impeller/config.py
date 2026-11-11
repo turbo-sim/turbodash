@@ -13,9 +13,10 @@ import yaml
 
 from ..blade_parametrization.parameters import (
     DEFAULTS,
-    ParameterState,
-    resolve_parameters,
+    FIELD_SPECS,
+    _validate_value,
 )
+from ..blade_parametrization.thickness import fullness_coefficients
 from .meridional import (
     BladeEdges,
     MeanlineDimensions,
@@ -64,18 +65,42 @@ def _physical_fields(values, group):
     }
 
 
+def _section_thickness(section, length_m):
+    """Convert validated, interpolated physical controls to scalar-law ratios.
+
+    Scalar domains were checked at the configuration boundary and remain valid
+    under span interpolation. The maintained thickness kernel still checks its
+    coupled fullness and nonnegative-body conditions at every evaluated span.
+    """
+    thickness = dict(section["thickness"])
+    for name in _LENGTH_KEYS:
+        thickness[name + "_ratio"] = thickness.pop(name + "_m") / length_m
+    return thickness
+
+
 def section_parameters(section, length_m=1.0):
     """Adapt physical thickness controls to the maintained section scalar laws.
 
     The law's ratios are multiplied by length_m by the caller. Only its scalar
     camber/thickness kernels are used; its axial/radial mapping is not reused.
     """
-    thickness = deepcopy(section["thickness"])
-    for name in _LENGTH_KEYS:
-        thickness[name + "_ratio"] = thickness.pop(name + "_m") / length_m
-    return resolve_parameters(
-        ParameterState({"camberline": section["camberline"], "thickness": thickness})
-    ).values
+    # ParameterState is an editable-source/provenance abstraction: constructing
+    # it resolves and validates once, and resolve_parameters resolves it again.
+    # Here only two scalar-law groups are inputs; the other groups are fixed
+    # maintained defaults. Validate each supplied field once using that same
+    # validator, retaining canonical scalar types and coupled fullness checks.
+    values = {group: dict(fields) for group, fields in DEFAULTS.items()}
+    for group, fields in (
+        ("camberline", section["camberline"]),
+        ("thickness", _section_thickness(section, length_m)),
+    ):
+        for key, value in fields.items():
+            path = f"{group}.{key}"
+            if path not in FIELD_SPECS:
+                raise ValueError(f"Unknown parameter: {path}.")
+            values[group][key] = _validate_value(path, value)
+    fullness_coefficients(values["thickness"])
+    return values
 
 
 def normalize_config(data):
@@ -144,8 +169,14 @@ def normalize_config(data):
         raise ValueError("inlet_interpolation must be tangent_radius or angle_span.")
     rake = {"mode": "free", "angle_deg": 0.0, "reference_azimuth_deg": None}
     rake.update(_mapping(data.get("rake", {}), "rake", rake))
-    if rake["mode"] not in ("free", "preserve_le", "trailing_edge"):
-        raise ValueError("rake.mode must be free, preserve_le or trailing_edge.")
+    if rake["mode"] == "preserve_le":
+        raise ValueError(
+            "rake.mode 'preserve_le' has been removed. Use 'trailing_edge' to "
+            "prescribe rake while retaining the angle laws and allowing LE lean, "
+            "or 'free' to prescribe LE stacking."
+        )
+    if rake["mode"] not in ("free", "trailing_edge"):
+        raise ValueError("rake.mode must be free or trailing_edge.")
     rake["angle_deg"] = _number(rake["angle_deg"], "rake.angle_deg")
     if not -90 < rake["angle_deg"] < 90:
         raise ValueError("rake.angle_deg must lie strictly between -90 and 90 degrees.")
@@ -157,7 +188,7 @@ def normalize_config(data):
         rake["angle_deg"] != 0 or rake["reference_azimuth_deg"] is not None
     ):
         raise ValueError(
-            "An explicit rake angle/reference requires preserve_le or trailing_edge mode."
+            "An explicit rake angle/reference requires trailing_edge mode."
         )
     result["rake"] = rake
     # Disk controls are optional so historical aerodynamic-only files keep
@@ -170,9 +201,13 @@ def normalize_config(data):
                 continue
             disk[key] = _number(value, f"disk.{key}")
             if disk[key] < 0 or (key == "back_thickness_m" and disk[key] == 0):
-                raise ValueError(f"disk.{key} must be nonnegative (back thickness strictly positive).")
+                raise ValueError(
+                    f"disk.{key} must be nonnegative (back thickness strictly positive)."
+                )
         if disk["nose_length_m"] > 0 and disk["bore_radius_m"] > 0:
-            raise ValueError("A rounded nose requires disk.bore_radius_m=0 (solid centre).")
+            raise ValueError(
+                "A rounded nose requires disk.bore_radius_m=0 (solid centre)."
+            )
         result["disk"] = disk
     result["numerics"] = _NUMERICS | _mapping(
         data.get("numerics", {}), "numerics", _NUMERICS

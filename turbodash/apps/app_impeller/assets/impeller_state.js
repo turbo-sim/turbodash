@@ -20,8 +20,7 @@
   }
   const help = {
     trailing_edge:'Zero rake aligns the trailing edges. The original turning laws are retained; leading-edge lean is an outcome.',
-    free:'Leading-edge stacking and turning laws are prescribed. Exit rake is an outcome.',
-    preserve_le:'Leading-edge stacking is retained. Interior monotonic turning changes to satisfy rake; turning location and interpolation are inactive.'
+    free:'Leading-edge stacking and turning laws are prescribed. Exit rake is an outcome.'
   };
   window.dash_clientside = Object.assign({}, window.dash_clientside, {
     impeller: {
@@ -79,13 +78,12 @@
         const sliderValues=sliderIds.map(id=>display(next,id.path,specs[id.path]));
         const disabled=path=>(path==='rake.angle_deg' && next.rake.mode==='free')
           || (path==='sections.-1.stacking_offset_deg' && next.rake.mode==='trailing_edge')
-          || (path.includes('camberline.turning_location') && next.rake.mode==='preserve_le')
           || (path==='disk.bore_radius_m' && next.disk.nose_length_m>0);
         return [next,currentRevision,values,sliderValues,
           sliderIds.map((id,i)=>Math.min(specs[id.path].min,sliderValues[i] ?? specs[id.path].min)),
           sliderIds.map((id,i)=>Math.max(specs[id.path].max,sliderValues[i] ?? specs[id.path].max)),
           numberIds.map(id=>disabled(id.path)),sliderIds.map(id=>disabled(id.path)),
-          next.rake.mode,next.sections[0].camberline.interpolation,next.rake.mode==='preserve_le',
+          next.rake.mode,next.sections[0].camberline.interpolation,false,
           help[next.rake.mode],notice];
       },
       accept: function(packet,revision) {

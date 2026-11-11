@@ -1,0 +1,171 @@
+{
+  "method": "5 interleaved timings per case, one discarded warmup per case; full intersection checks; all factors except the named one unchanged. Wall-clock and CPU load not controlled.",
+  "cases": {
+    "baseline": {
+      "median_ms": 220.16000000030544,
+      "min_ms": 215.37950000038109,
+      "max_ms": 225.39950000009412,
+      "raw_ms": [
+        217.55880000000616,
+        215.37950000038109,
+        220.16000000030544,
+        225.39950000009412,
+        222.7388000001156
+      ],
+      "actual_shape": [
+        17,
+        210,
+        3
+      ],
+      "numerics": {
+        "streamwise_points": 161,
+        "spanwise_points": 17,
+        "integration_points": 2001
+      },
+      "max_sampled_coordinate_error_vs_8001_m": 7.737952350849527e-11
+    },
+    "stream_81": {
+      "median_ms": 142.43050000004587,
+      "min_ms": 140.11159999972733,
+      "max_ms": 151.9882000002326,
+      "raw_ms": [
+        143.0342999997265,
+        141.37989999971978,
+        142.43050000004587,
+        140.11159999972733,
+        151.9882000002326
+      ],
+      "actual_shape": [
+        17,
+        130,
+        3
+      ],
+      "numerics": {
+        "streamwise_points": 81,
+        "spanwise_points": 17,
+        "integration_points": 2001
+      }
+    },
+    "stream_321": {
+      "median_ms": 471.92979999999807,
+      "min_ms": 463.28859999994165,
+      "max_ms": 474.0825999997469,
+      "raw_ms": [
+        463.28859999994165,
+        467.018900000312,
+        471.92979999999807,
+        474.0825999997469,
+        472.8947000003245
+      ],
+      "actual_shape": [
+        17,
+        370,
+        3
+      ],
+      "numerics": {
+        "streamwise_points": 321,
+        "spanwise_points": 17,
+        "integration_points": 2001
+      }
+    },
+    "span_9": {
+      "median_ms": 119.82400000033522,
+      "min_ms": 118.88090000002194,
+      "max_ms": 124.68330000001515,
+      "raw_ms": [
+        119.02539999982764,
+        119.82400000033522,
+        118.88090000002194,
+        123.3870000000934,
+        124.68330000001515
+      ],
+      "actual_shape": [
+        9,
+        210,
+        3
+      ],
+      "numerics": {
+        "streamwise_points": 161,
+        "spanwise_points": 9,
+        "integration_points": 2001
+      }
+    },
+    "integration_1001": {
+      "median_ms": 200.31029999972816,
+      "min_ms": 194.72219999988738,
+      "max_ms": 206.24520000001212,
+      "raw_ms": [
+        194.72219999988738,
+        197.44040000023233,
+        201.1449999999968,
+        200.31029999972816,
+        206.24520000001212
+      ],
+      "actual_shape": [
+        17,
+        210,
+        3
+      ],
+      "numerics": {
+        "streamwise_points": 161,
+        "spanwise_points": 17,
+        "integration_points": 1001
+      },
+      "max_sampled_coordinate_error_vs_8001_m": 6.874220136108152e-10
+    },
+    "integration_501": {
+      "median_ms": 188.11690000029557,
+      "min_ms": 182.2119999997085,
+      "max_ms": 201.04859999992186,
+      "raw_ms": [
+        188.11690000029557,
+        182.2119999997085,
+        187.40909999996802,
+        201.04859999992186,
+        195.1082000000497
+      ],
+      "actual_shape": [
+        17,
+        210,
+        3
+      ],
+      "numerics": {
+        "streamwise_points": 161,
+        "spanwise_points": 17,
+        "integration_points": 501
+      },
+      "max_sampled_coordinate_error_vs_8001_m": 2.393163217776874e-09
+    },
+    "varying_LE_fraction": {
+      "median_ms": 1048.7410000000637,
+      "min_ms": 1031.000099999801,
+      "max_ms": 1063.3232999998654,
+      "raw_ms": [
+        1031.000099999801,
+        1048.9010999999664,
+        1063.3232999998654,
+        1044.6946000001844,
+        1048.7410000000637
+      ],
+      "actual_shape": [
+        17,
+        594,
+        3
+      ],
+      "numerics": {
+        "streamwise_points": 161,
+        "spanwise_points": 17,
+        "integration_points": 2001
+      }
+    }
+  },
+  "accuracy_note": "Coordinate comparison at 14 common chord stations and 3 spans, across camber and both sides. Not a bound, nor a derivative, curvature, tessellation or intersection-screen accuracy certificate.",
+  "default_display_disk": {
+    "hub_profile_samples": 497,
+    "full_profile_samples": 547,
+    "vertices": 43602,
+    "triangles": 87200,
+    "requested_stream_samples": 81,
+    "angular_samples": 80
+  }
+}

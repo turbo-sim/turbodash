@@ -14,7 +14,7 @@ From the Turbodash repository root in the existing environment:
 .venv/Scripts/python.exe development/impeller/compare_sections.py --export
 ```
 
-Edit [examples/reversible_impeller_zero_rake.yaml](examples/reversible_impeller_zero_rake.yaml), then rerun. This default retains gradual turning and allows leading-edge lean while imposing zero exit rake. The original [free-rake input](examples/reversible_impeller.yaml) and the earlier [preserved-LE zero-rake input](examples/reversible_impeller_zero_rake_preserve_le.yaml) are preserved. To keep several cases:
+Edit [examples/reversible_impeller_zero_rake.yaml](examples/reversible_impeller_zero_rake.yaml), then rerun. This default retains gradual turning and allows leading-edge lean while imposing zero exit rake. The original [free-rake input](examples/reversible_impeller.yaml) remains supported. The earlier [preserved-LE input](examples/reversible_impeller_zero_rake_preserve_le.yaml) is an unsupported historical snapshot; loading it now raises an explicit error. To keep several cases:
 
 ```powershell
 .venv/Scripts/python.exe development/impeller/generate_impeller.py --config path/to/case.yaml --output development/impeller/output/my_case
@@ -42,6 +42,14 @@ manifest = export_geometry(geometry, "development/impeller/output/edited")
 
 Treat evaluated results as snapshots. Edit a configuration and call `build_impeller` again before evaluating sections or exporting; those entry points reject a changed configuration paired with an older result.
 
+Blade self-intersection and adjacent-blade collision checks have been removed from the impeller API, including the `check_intersections` keyword and the associated diagnostic fields. Use `build_impeller(config, use_cache=True)` and `geometry.section(v)` without that keyword. Channel orientation, finite coordinates and scalar-law input checks remain active. Disk-profile and exported-mesh validation are unchanged.
+
+Meridional preparation is cached for up to four channel/footprint/integration-grid/span-grid combinations. Angle, thickness, rake, blade-count and metadata edits reuse compatible preparation while producing independent result snapshots. Integration and sampling are unchanged. Use `build_impeller(config, use_cache=False)` to bypass reuse, `clear_geometry_cache()` to release it, and `geometry_cache_info()` to inspect hit/miss counts; the latter two functions are exported by `turbodash.geometry.impeller`.
+
+Scalar-law domains are validated once per input control section, without constructing the generic editable-source/provenance state for every output section. Public wall/channel methods validate coordinates; internal evaluators reuse already checked arrays. The custom NumPy Bernstein wall evaluator (`_bezier`) remains unchanged and does not call nurbspy. Coupled thickness checks and finite-coordinate guards remain active.
+
+The [API benchmark and immutable reference workflow](benchmark/README.md) compares the archived original code with uncached and cached evaluations. Reference arrays cover nine retained-mode designs, including signed rake and modified walls. It measures the Python geometry API separately from disk exports and the web app.
+
 For use from MastersThesis, install the local Turbodash checkout into the selected thesis environment with `python -m pip install -e ../turbodash` from the MastersThesis root, then use the same imports and an explicit configuration path. No thesis source code was changed for this implementation.
 
 ## Implemented controls
@@ -55,8 +63,8 @@ For use from MastersThesis, install the local Turbodash checkout into the select
 | `sections` | Ordered controls at `v=0`, `v=1`, and optional interior spans |
 | `camberline` per section | Inlet/outlet metal angles, turning location/concentration, angle or slope interpolation |
 | `thickness` per section | Dimensional nominal maximum and shoulder thicknesses, location, fullness and rounded-end controls |
-| `stacking_offset_deg` per section | Circumferential LE position in `free`/`preserve_le`; TE stacking replaces the resulting LE position |
-| `rake` | Explicit exit angle and choice of preserving LE stacking or the original angle laws |
+| `stacking_offset_deg` per section | Circumferential LE position in `free`; TE stacking replaces the resulting LE position |
+| `rake` | Explicit signed exit angle with the original angle laws retained, or free-rake LE stacking |
 | `inlet_interpolation` | Default `tangent_radius` preserves the baseline meanline inlet law; `angle_span` is explicit linear angle interpolation |
 | `numerics` | Output stream/span sampling and integration-table resolution |
 
@@ -77,17 +85,16 @@ Positive rake points toward increasing azimuth while following the meridional tr
 
 | Mode | Preserved quantities | Dependent quantities |
 | --- | --- | --- |
-| `preserve_le` | LE azimuths, inlet/outlet metal angles, monotonicity, thickness inputs | Interior angle distribution adjusts explicitly to satisfy the requested rake |
 | `trailing_edge` | Entire original angle and thickness laws | Each section rotates; LE alignment changes |
 | `free` | Original LE stacking and turning law; default when the group is absent | Rake remains an outcome, as in the first implementation |
 
-`reference_azimuth_deg` specifies the hub trailing-edge azimuth. With `null`, `preserve_le` selects the midpoint of the sampled common feasible interval. `trailing_edge` instead retains the original hub trailing-edge azimuth. A target is evaluated at every span, including `geometry.section(v)` between output stations.
+`reference_azimuth_deg` specifies the hub trailing-edge azimuth. With `null`, `trailing_edge` retains the original hub trailing-edge azimuth. A target is evaluated at every span, including `geometry.section(v)` between output stations. The same construction supports zero, positive and negative rake within the configured angle domain.
 
-The `preserve_le` mode uses an integral-constrained monotone slope law with an analytic integral. It requires no root solve. `turning_concentration` controls its sharpness; the original `turning_location` and `interpolation` controls are inactive in this mode and are listed as such in diagnostics. Infeasible combinations of rake, LE placement and endpoint angles raise an error instead of introducing angle overshoot. The other two modes retain the original scalar turning law.
+The `preserve_le` mode and its 257-span feasibility preparation have been removed. Existing configurations requesting it are rejected with a migration explanation; they are not silently converted. Both supported modes retain the original scalar turning law, including active turning-location, concentration and angle/slope interpolation controls. Rake control performs no interior angle adjustment.
 
 The default keeps the original gradual angle distributions and selects the original hub TE azimuth, approximately **-54.902593 degrees**, for every section. The sampled rake error is below **3e-12 degrees**. The resulting shroud LE azimuth is approximately **-21.253940 degrees** relative to the hub LE. This is an azimuth displacement, not a single prescribed lean angle; the local lean follows the curved edge and may vary along the span. Both the turning-location and interpolation controls remain active. No nonmonotonic angle law is introduced.
 
-The archived `preserve_le` example selects a common TE azimuth of approximately **-50.628061 degrees** in the interval **[-52.029825, -49.226298] degrees**. Its aligned leading edges and monotonic endpoint-constrained angles force early hub turning and late shroud turning. It remains available for comparison, but is no longer the default. The [comparison](output/rake_study/rake_comparison.png) and [theory](impeller_geometry_theory.md#8-explicit-exit-rake-and-circumferential-stacking) explain the tradeoff.
+The unsupported archived `preserve_le` example selected a common TE azimuth of approximately **-50.628061 degrees** in the interval **[-52.029825, -49.226298] degrees**. Its historical results and the [theory](impeller_geometry_theory.md#8-explicit-exit-rake-and-circumferential-stacking) explain the tradeoff. The maintained comparison script now compares free rake with zero and signed nonzero TE stacking while preserving the angle laws.
 
 ## Illustrative disk and report controls
 
@@ -137,7 +144,7 @@ The source convention places the outlet hub at `L_z`; the channel stores its out
 
 The default zero-rake example has 20 blades and 17 sampled span sections. Maximum measured paired-thickness error is approximately **0.00843%** (maximum absolute error **0.483 micrometres**), unchanged by the section rotations. The blade export has **16,704 triangles**, shared rounded seams, consistent orientation and positive enclosed volume. The earlier free-rake example's integration/output refinement changed common-point coordinates by at most about **1.46e-10 m**. That historical result does not bound interpolation or triangulation error between points. The archived preserved-LE variant gave **0.00918%** thickness error.
 
-The geometry package checks channel orientation, scalar-law domains, sampled section self-intersections and adjacent-blade intersections. Export checks cover topology, degeneracy, orientation, periodic correspondence and round-trip data. The [next-steps document](next_steps.md) records stronger continuous/3D validation and adaptive sampling as remaining work.
+The geometry package checks channel orientation, scalar-law domains and finite coordinates. It performs no blade self-intersection or adjacent-blade collision assessment. Export checks cover topology, degeneracy, orientation, periodic correspondence and round-trip data. The [next-steps document](next_steps.md) records stronger continuous/3D validation and adaptive sampling as historical future-work proposals.
 
 The disk/viewer update passed **199 tests**: 123 impeller, disk and browser-asset tests plus 76 maintained blade-law regression tests. The tests include independent quadrature, Cartesian derivative measurements, signed rake, arbitrary spans, monotonicity, infeasibility, disk topology and known solid volume. The default-example regression verifies that the complete angle and thickness laws are retained and that zero rake holds between sampled spans while LE lean results from section wrap. To run the checks:
 

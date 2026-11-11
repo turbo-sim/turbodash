@@ -1,0 +1,193 @@
+{
+  "config": "reversible_impeller_zero_rake.yaml",
+  "rake_cases": [
+    {
+      "mode": "trailing_edge",
+      "target_deg": 0,
+      "cartesian_rake_deg": [
+        1.1543431502252348e-09,
+        -4.3991748511345275e-09,
+        0.0,
+        1.154343150225235e-09,
+        0.0,
+        -1.1543431502252352e-09,
+        4.617372600900941e-09,
+        -6.86270449995824e-10
+      ],
+      "max_cartesian_error_deg": 4.617372600900941e-09,
+      "max_cartesian_inlet_beta_error_deg": 0.00027687844574586506,
+      "te_plus_minus_seam_gap_m": 0.0,
+      "reported_secant_error_deg": 2.3011021887143193e-12,
+      "le_shroud_minus_hub_azimuth_deg": -21.25394029674195,
+      "reference_azimuth_deg": -54.902592519425504,
+      "feasible_reference_interval_deg": null
+    },
+    {
+      "mode": "trailing_edge",
+      "target_deg": -10,
+      "cartesian_rake_deg": [
+        -9.99999999881492,
+        -10.000000002135456,
+        -10.00000000001232,
+        -10.00000000494534,
+        -9.999999998873525,
+        -10.000000002353442,
+        -9.999999997935564,
+        -9.999999999063334
+      ],
+      "max_cartesian_error_deg": 4.94534013739667e-09,
+      "max_cartesian_inlet_beta_error_deg": 0.00027687800047004885,
+      "te_plus_minus_seam_gap_m": 0.0,
+      "reported_secant_error_deg": 1.3855583347321954e-12,
+      "le_shroud_minus_hub_azimuth_deg": -22.147633260155438,
+      "reference_azimuth_deg": -54.902592519425504,
+      "feasible_reference_interval_deg": null
+    },
+    {
+      "mode": "trailing_edge",
+      "target_deg": 10,
+      "cartesian_rake_deg": [
+        10.000000004253195,
+        10.000000000322213,
+        9.999999997837861,
+        9.999999998872768,
+        10.000000000131966,
+        9.999999996515673,
+        10.000000002241087,
+        10.00000000229525
+      ],
+      "max_cartesian_error_deg": 4.253195129422238e-09,
+      "max_cartesian_inlet_beta_error_deg": 0.00027687799447306816,
+      "te_plus_minus_seam_gap_m": 0.0,
+      "reported_secant_error_deg": 1.9735324485736783e-12,
+      "le_shroud_minus_hub_azimuth_deg": -20.360247333328463,
+      "reference_azimuth_deg": -54.902592519425504,
+      "feasible_reference_interval_deg": null
+    },
+    {
+      "mode": "preserve_le",
+      "target_deg": 0,
+      "cartesian_rake_deg": [
+        4.8663096708214676e-09,
+        1.9567750152640995e-10,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        3.0763278037140095e-09,
+        6.993134320273199e-10
+      ],
+      "max_cartesian_error_deg": 4.8663096708214676e-09,
+      "max_cartesian_inlet_beta_error_deg": 9.477376046618247e-06,
+      "te_plus_minus_seam_gap_m": 0.0,
+      "reported_secant_error_deg": 2.3011021887143193e-12,
+      "le_shroud_minus_hub_azimuth_deg": 0.0,
+      "reference_azimuth_deg": -50.62806131943642,
+      "feasible_reference_interval_deg": [
+        -52.02982498178083,
+        -49.22629765709201
+      ]
+    },
+    {
+      "mode": "preserve_le",
+      "target_deg": -10,
+      "cartesian_rake_deg": [
+        -10.000000002741462,
+        -9.999999997959106,
+        -9.999999998897215,
+        -9.999999997727915,
+        -9.999999999009418,
+        -9.99999999896537,
+        -10.000000000569784,
+        -10.000000000137764
+      ],
+      "max_cartesian_error_deg": 2.741462168387443e-09,
+      "max_cartesian_inlet_beta_error_deg": 9.477376046618247e-06,
+      "te_plus_minus_seam_gap_m": 0.0,
+      "reported_secant_error_deg": 1.3837819778927951e-12,
+      "le_shroud_minus_hub_azimuth_deg": 0.0,
+      "reference_azimuth_deg": -50.18121483772968,
+      "feasible_reference_interval_deg": [
+        -51.13613201836734,
+        -49.22629765709201
+      ]
+    },
+    {
+      "mode": "preserve_le",
+      "target_deg": 10,
+      "cartesian_rake_deg": [
+        10.000000000794424,
+        10.000000003941645,
+        9.999999998027766,
+        10.000000000526768,
+        10.000000001934106,
+        9.999999998741313,
+        9.99999999970459,
+        9.999999998535525
+      ],
+      "max_cartesian_error_deg": 3.941645232430346e-09,
+      "max_cartesian_inlet_beta_error_deg": 9.477376046618247e-06,
+      "te_plus_minus_seam_gap_m": 0.0,
+      "reported_secant_error_deg": 1.5631940186722204e-12,
+      "le_shroud_minus_hub_azimuth_deg": 0.0,
+      "reference_azimuth_deg": -51.07490780114316,
+      "feasible_reference_interval_deg": [
+        -52.92351794519431,
+        -49.22629765709201
+      ]
+    },
+    {
+      "mode": "free",
+      "target_deg": null,
+      "cartesian_rake_deg": [
+        76.32985518223691,
+        76.25024151469991,
+        76.36868387797651,
+        76.52727458460255,
+        76.63079511226957,
+        76.7607496148283,
+        76.84199882743955,
+        76.76552019344595
+      ],
+      "max_cartesian_error_deg": null,
+      "max_cartesian_inlet_beta_error_deg": 0.00027687808054110974,
+      "te_plus_minus_seam_gap_m": 0.0,
+      "reported_secant_error_deg": null,
+      "le_shroud_minus_hub_azimuth_deg": 0.0,
+      "reference_azimuth_deg": null,
+      "feasible_reference_interval_deg": null
+    }
+  ],
+  "inlet": {
+    "hub_angle_deg": -32.64557397044923,
+    "shroud_angle_deg": -54.28854563123154,
+    "rms_radius_m": 0.16154002484960017,
+    "rms_span_coordinate": 0.5893865165065406,
+    "rms_angle_deg": -47.28000000000001,
+    "source_rms_angle_deg": -47.28,
+    "geometric_midspan_angle_deg": -45.45060684155855,
+    "angle_span_rms_angle_deg": -45.401649644447495,
+    "tangent_radius_slope_per_m": -6.703793102526387,
+    "tangent_radius_intercept": 0.0,
+    "max_affine_tangent_residual": 4.440892098500626e-16,
+    "tan_beta_over_radius_range_per_m": [
+      -6.703793102526389,
+      -6.703793102526386
+    ]
+  },
+  "swept_bowed_te": {
+    "target_deg": 12.0,
+    "cartesian_rake_deg": [
+      12.000000105760883,
+      12.00000038821478,
+      12.000000263341512,
+      12.000000367828909,
+      12.000000297018346,
+      12.00000032255074,
+      12.00000028137397,
+      12.000000209488906
+    ],
+    "max_cartesian_error_deg": 3.882147794342927e-07
+  },
+  "scope": "No intersection check or aerodynamic quality conclusion. Rake uses independently differenced Cartesian rounded-TE seam; beta uses independently differenced Cartesian camber."
+}

@@ -1,5 +1,7 @@
 # Centrifugal impeller parametrization: implementation record and remaining plan
 
+**Historical implementation record:** references below to supported `preserve_le` controls and comparisons describe the original implementation. That mode and its feasibility preparation have now been removed; its YAML is retained only as an unsupported historical snapshot. Current rake modes are `free` and `trailing_edge`; see the [README](README.md#explicit-exit-rake-control).
+
 Updated 2026-11-10. The geometry implementation includes explicit exit-rake control in `turbodash.geometry.impeller`, with the reversible example, executable studies and documentation in `development/impeller`. The current default imposes zero rake by TE stacking, retains gradual monotonic angle laws and lets leading-edge lean result from the section wraps. A separate illustrative disk and Three.js report with the existing orientation cube support shape review. This section records the implemented scope and approved choices; the original repository assessment is retained below as a clearly historical study. Meshing remains deferred.
 
 Use the [workflow README](README.md) to run and inspect the example, the [theory note](impeller_geometry_theory.md) for the implemented equations and stacking discussion, and [next_steps.md](next_steps.md) for the outstanding work. The [reviewed answers](impeller-geometry-answers.json) are the decision record; the [questionnaire](impeller_geometry_questionnaire.html) remains a record of those choices, not an unresolved implementation gate.

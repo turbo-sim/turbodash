@@ -41,6 +41,20 @@ def test_invalid_candidate_cannot_publish_geometry_or_change_previous_config(con
     assert config == original
 
 
+def test_removed_preserve_le_draft_and_yaml_are_rejected(config):
+    changed = deepcopy(config)
+    changed["rake"]["mode"] = "preserve_le"
+    packet = model.evaluate(changed, 6)
+    assert packet["valid"] is False
+    assert "preserve_le" in packet["error"] and "removed" in packet["error"]
+    assert "viewer" not in packet and "figures" not in packet
+    encoded = "data:application/yaml;base64," + base64.b64encode(
+        yaml.safe_dump(changed).encode()
+    ).decode()
+    with pytest.raises(ValueError, match="preserve_le.*removed"):
+        model.uploaded_config(encoded)
+
+
 def test_changed_angle_is_used_by_both_plot_and_3d_packet(config):
     changed = deepcopy(config)
     changed["sections"][-1]["camberline"]["inlet_metal_angle_deg"] = -48.125

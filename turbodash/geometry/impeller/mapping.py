@@ -6,11 +6,13 @@ from hub to shroud. Lengths are metres; conformal distance is dimensionless.
 No spline reparameterization, iterative inverse, or CAD dependency is needed.
 """
 
+from copy import deepcopy
+
 import numpy as np
 from scipy.integrate import cumulative_simpson
 from scipy.interpolate import PchipInterpolator
 
-from .meridional import BladeEdges
+from .meridional import BladeEdges, MeridionalChannel
 from .meridional.parameters import unit_interval
 
 
@@ -49,6 +51,41 @@ class StreamSurfaceMap:
         self.edges = edges
         self.integration_points = int(integration_points)
         self._sections = {}
+        self._channel_grid = None
+        self._prepared_channel = None
+
+    def copy_for_new_design(self):
+        """Copy all mutable geometry and tables for an independent result.
+
+        Prepared templates may retain section tables between related designs;
+        a returned result must not expose their mutable channel or PCHIP data.
+        Deepcopy also rebinds every section's mapping reference to this copy.
+        """
+        result = deepcopy(self)
+        if result._channel_grid is not None:
+            result._channel_grid.setflags(write=False)
+        return result
+
+    def _section_grid(self, v):
+        """Sample the unchanged full-channel quadrature grid at one span."""
+        if self._channel_grid is None:
+            grid = np.linspace(0.0, 1.0, self.integration_points)
+            grid.setflags(write=False)
+            prepare = getattr(self.channel, "prepare_streamwise_grid", None)
+            prepared = prepare(grid) if callable(prepare) else None
+            self._channel_grid, self._prepared_channel = grid, prepared
+        if self._prepared_channel is not None:
+            points, tangents = self._prepared_channel.evaluate(v)
+        else:
+            # Preserve the public point/derivatives protocol for independent
+            # analytic channels, including cylinder and radial-plane limits.
+            points = self.channel.point(self._channel_grid, v)
+            tangents = self.channel.derivatives(self._channel_grid, v)[0]
+        return (
+            self._channel_grid,
+            np.asarray(points, dtype=float),
+            np.asarray(tangents, dtype=float),
+        )
 
     def _coordinates(self, u, v):
         u, v = np.broadcast_arrays(unit_interval(u, "u"), unit_interval(v, "v"))
@@ -66,7 +103,9 @@ class StreamSurfaceMap:
         channel_du, channel_dv = self.channel.derivatives(channel_u, v)
         e = self.edges
         leading_dv = e.leading_shroud - e.leading_hub + 4 * e.leading_bow * (1 - 2 * v)
-        trailing_dv = e.trailing_shroud - e.trailing_hub + 4 * e.trailing_bow * (1 - 2 * v)
+        trailing_dv = (
+            e.trailing_shroud - e.trailing_hub + 4 * e.trailing_bow * (1 - 2 * v)
+        )
         channel_u_dv = leading_dv + u * (trailing_dv - leading_dv)
         return (
             channel_du * extent[..., None],
@@ -108,19 +147,22 @@ class StreamSurfaceSection:
         # can create almost-zero intervals next to existing float coordinates,
         # making nonuniform Simpson formulas ill-conditioned. Interpolate the
         # edge distances instead; each section still has one integration table.
-        channel_u = np.linspace(0.0, 1.0, mapping.integration_points)
+        channel_u, points, channel_tangents = mapping._section_grid(v)
         table_u = (channel_u - self._leading) / self._extent
-        points = np.asarray(mapping.channel.point(channel_u, v), dtype=float)
-        tangents = np.asarray(mapping.channel.derivatives(channel_u, v)[0], dtype=float) * self._extent
+        tangents = channel_tangents * self._extent
         speed = np.linalg.norm(tangents, axis=-1)
         if not np.all(np.isfinite(points)) or np.any(points[:, 1] <= 0):
             raise ValueError("The meridional section must have finite positive radii.")
         if not np.all(np.isfinite(speed)) or np.any(speed <= 0):
-            raise ValueError("The meridional section must have a nonzero finite tangent.")
+            raise ValueError(
+                "The meridional section must have a nonzero finite tangent."
+            )
         table_m = cumulative_simpson(speed, x=table_u, initial=0.0)
         table_prime = cumulative_simpson(speed / points[:, 1], x=table_u, initial=0.0)
         if np.any(np.diff(table_m) <= 0) or np.any(np.diff(table_prime) <= 0):
-            raise ValueError("Section distance tables must increase; refine integration_points.")
+            raise ValueError(
+                "Section distance tables must increase; refine integration_points."
+            )
         self._m = PchipInterpolator(table_u, table_m, extrapolate=False)
         self._prime = PchipInterpolator(table_u, table_prime, extrapolate=False)
         self._inverse = PchipInterpolator(table_prime, table_u, extrapolate=False)
@@ -129,7 +171,10 @@ class StreamSurfaceSection:
         self.length_m = float(self._m(1.0)) - self._leading_m
         self.prime_length = float(self._prime(1.0)) - self._leading_prime
         self.channel_u_bounds = (float(table_u[0]), float(table_u[-1]))
-        self.channel_prime_bounds = (-self._leading_prime, float(table_prime[-1]) - self._leading_prime)
+        self.channel_prime_bounds = (
+            -self._leading_prime,
+            float(table_prime[-1]) - self._leading_prime,
+        )
         self._m_bounds = (-self._leading_m, float(table_m[-1]) - self._leading_m)
         self._endpoints = points[[0, -1]].copy()
         self._tangents = tangents[[0, -1]].copy()
@@ -141,7 +186,9 @@ class StreamSurfaceSection:
         radial_slope = self._tangents[end, 1] / self._speeds[end]
         radius = self._endpoints[end, 1] + dm * radial_slope
         if not np.all(np.isfinite(radius)) or np.any(radius <= 0):
-            raise ValueError("Endpoint extension reaches a nonpositive or nonfinite radius.")
+            raise ValueError(
+                "Endpoint extension reaches a nonpositive or nonfinite radius."
+            )
         return dm, radial_slope, radius
 
     def point(self, u):
@@ -153,11 +200,23 @@ class StreamSurfaceSection:
         interior = (flat >= lower) & (flat <= upper)
         if np.any(interior):
             channel_u = np.clip(self._leading + flat[interior] * self._extent, 0, 1)
-            result[interior] = self._mapping.channel.point(channel_u, self.v)
+            channel = self._mapping.channel
+            if type(channel) is MeridionalChannel:
+                # Clipping and the section's validated scalar span already
+                # establish the public channel/wall input invariants.
+                result[interior] = channel._point_validated(
+                    channel_u, np.asarray(self.v)
+                )
+            else:
+                result[interior] = channel.point(channel_u, self.v)
         for end, mask in ((0, flat < lower), (1, flat > upper)):
             if np.any(mask):
                 self._extension(flat[mask], end)
-                result[mask] = self._endpoints[end] + (flat[mask] - self.channel_u_bounds[end])[:, None] * self._tangents[end]
+                result[mask] = (
+                    self._endpoints[end]
+                    + (flat[mask] - self.channel_u_bounds[end])[:, None]
+                    * self._tangents[end]
+                )
         if not np.all(np.isfinite(result)):
             raise ValueError("Section points must remain finite.")
         return result.reshape(u.shape + (2,))
@@ -171,7 +230,14 @@ class StreamSurfaceSection:
         interior = (flat >= lower) & (flat <= upper)
         if np.any(interior):
             channel_u = np.clip(self._leading + flat[interior] * self._extent, 0, 1)
-            result[interior] = self._mapping.channel.derivatives(channel_u, self.v)[0] * self._extent
+            channel = self._mapping.channel
+            if type(channel) is MeridionalChannel:
+                tangent = channel._streamwise_derivative_validated(
+                    channel_u, np.asarray(self.v)
+                )
+            else:
+                tangent = channel.derivatives(channel_u, self.v)[0]
+            result[interior] = tangent * self._extent
         for end, mask in ((0, flat < lower), (1, flat > upper)):
             if np.any(mask):
                 self._extension(flat[mask], end)

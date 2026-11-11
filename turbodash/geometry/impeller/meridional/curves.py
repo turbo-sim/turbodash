@@ -87,7 +87,7 @@ class WallCurve:
     def _build_arclength_map(self):
         """Build the shared physical-coordinate map for either wall evaluator."""
         table_u = np.linspace(0.0, 1.0, 4097)
-        speed = np.linalg.norm(self.derivative(table_u), axis=-1)
+        speed = np.linalg.norm(self._derivative_validated(table_u), axis=-1)
         if not np.all(np.isfinite(speed)) or np.any(
             speed <= self._chord_length * 1e-10
         ):
@@ -104,13 +104,19 @@ class WallCurve:
 
     def point(self, u):
         """Return points with trailing coordinate axis (z, r)."""
-        u = unit_interval(u, "u")
+        return self._point_validated(unit_interval(u, "u"))
+
+    def _point_validated(self, u):
+        """Evaluate an already validated ndarray of polynomial coordinates."""
         envelope = 64 * u**3 * (1 - u) ** 3
         return _bezier(self._control, u) + envelope[..., None] * self._bow_vector
 
     def derivative(self, u, order=1):
         """Analytical derivative with respect to polynomial coordinate u."""
-        u = unit_interval(u, "u")
+        return self._derivative_validated(unit_interval(u, "u"), order)
+
+    def _derivative_validated(self, u, order=1):
+        """Differentiate an already validated polynomial-coordinate array."""
         if order == 1:
             control = 5 * np.diff(self._control, axis=0)
             envelope = 192 * u**2 * (1 - u) ** 2 * (1 - 2 * u)
@@ -126,7 +132,10 @@ class WallCurve:
         return np.clip(self._s_from_u(unit_interval(u, "u")), 0.0, 1.0)
 
     def polynomial_coordinate(self, s):
-        return np.clip(self._u_from_s(unit_interval(s, "s")), 0.0, 1.0)
+        return self._polynomial_coordinate_validated(unit_interval(s, "s"))
+
+    def _polynomial_coordinate_validated(self, s):
+        return np.clip(self._u_from_s(s), 0.0, 1.0)
 
     def as_bspline(self):
         """Export an exact clamped degree-six B-spline in polynomial u.
@@ -147,17 +156,23 @@ class WallCurve:
 
     def point_at(self, s):
         """Evaluate using normalized physical wall arclength."""
-        return self.point(self.polynomial_coordinate(s))
+        return self._point_at_validated(unit_interval(s, "s"))
+
+    def _point_at_validated(self, s):
+        return self._point_validated(self._polynomial_coordinate_validated(s))
 
     def derivative_at(self, s, order=1):
         """Derivative with respect to normalized physical wall arclength."""
-        u = self.polynomial_coordinate(s)
-        first = self.derivative(u)
+        return self._derivative_at_validated(unit_interval(s, "s"), order)
+
+    def _derivative_at_validated(self, s, order=1):
+        u = self._polynomial_coordinate_validated(s)
+        first = self._derivative_validated(u)
         speed = np.linalg.norm(first, axis=-1)
         if order == 1:
             return first * (self.length / speed)[..., None]
         if order == 2:
-            second = self.derivative(u, order=2)
+            second = self._derivative_validated(u, order=2)
             tangential = np.sum(first * second, axis=-1) / speed**2
             return (second - first * tangential[..., None]) * (
                 self.length**2 / speed**2
@@ -166,8 +181,10 @@ class WallCurve:
 
     def curvature(self, s):
         """Signed curvature (positive for turning from +z towards +r)."""
-        u = self.polynomial_coordinate(s)
-        first, second = self.derivative(u), self.derivative(u, order=2)
+        u = self._polynomial_coordinate_validated(unit_interval(s, "s"))
+        first, second = self._derivative_validated(u), self._derivative_validated(
+            u, order=2
+        )
         return (
             first[..., 0] * second[..., 1] - first[..., 1] * second[..., 0]
         ) / np.linalg.norm(first, axis=-1) ** 3
@@ -194,13 +211,13 @@ class SplineWallCurve(WallCurve):
         self._chord_length = baseline._chord_length
         self._build_arclength_map()
 
-    def point(self, u):
-        return self._spline(unit_interval(u, "u"))
+    def _point_validated(self, u):
+        return self._spline(u)
 
-    def derivative(self, u, order=1):
+    def _derivative_validated(self, u, order=1):
         if order not in (1, 2):
             raise ValueError("Derivative order must be 1 or 2.")
-        return self._spline_derivatives[order](unit_interval(u, "u"))
+        return self._spline_derivatives[order](u)
 
     def as_bspline(self):
         return BSpline(

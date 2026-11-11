@@ -298,7 +298,6 @@ def control_view(config):
         disabled.append(
             (path == "rake.angle_deg" and mode == "free")
             or (path == "sections.-1.stacking_offset_deg" and mode == "trailing_edge")
-            or ("camberline.turning_location" in path and mode == "preserve_le")
             or (path == "disk.bore_radius_m" and config["disk"]["nose_length_m"] > 0)
         )
     return dict(
@@ -423,10 +422,6 @@ def sidebar(config):
                                         "label": "Free rake; set LE stacking",
                                         "value": "free",
                                     },
-                                    {
-                                        "label": "Set rake; preserve LE",
-                                        "value": "preserve_le",
-                                    },
                                 ],
                                 value=config["rake"]["mode"],
                                 clearable=False,
@@ -463,7 +458,7 @@ def sidebar(config):
                         value=config["sections"][0]["camberline"]["interpolation"],
                         clearable=False,
                         searchable=False,
-                        disabled=config["rake"]["mode"] == "preserve_le",
+                        disabled=False,
                     ),
                 ],
                 className="impeller-select-field impeller-interpolation",

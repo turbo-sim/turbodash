@@ -237,7 +237,7 @@ def test_camber_integration_matches_independent_angle_integral():
     mapping = curved_mapping()
     control = config["sections"][0]
     u = np.array([0, 0.15, 0.15000000000000002, 0.31, 0.54, 0.83, 1])
-    section = _build_section(mapping, control, u, 2001, 12, False)
+    section = _build_section(mapping, control, u, 2001)
     camber_parameters = section_parameters(control, section.mapping.length_m)["camberline"]
     expected = np.deg2rad(7.5) + section.mapping.prime_length * np.array([
         quad(lambda u: np.tan(turning_angle(np.asarray(u), camber_parameters)),
@@ -249,5 +249,5 @@ def test_camber_integration_matches_independent_angle_integral():
     for angle in (-52.0, 0.0, 33.0):
         control["camberline"]["inlet_metal_angle_deg"] = angle
         control["camberline"]["outlet_metal_angle_deg"] = angle
-        constant = _build_section(mapping, control, u, 2001, 12, False)
+        constant = _build_section(mapping, control, u, 2001)
         assert_allclose(constant.theta, np.deg2rad(7.5) + constant.prime * np.tan(np.deg2rad(angle)), atol=2e-13)

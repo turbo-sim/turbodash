@@ -1,0 +1,6126 @@
+{
+  "reference_manifest_sha256": "adeaf2372f72c556db549f93a319ed39ded302879bd4d1945a4977df78c100d0",
+  "reference_source_archive_sha256": "5f9b6bc5389a0868cb80e80310a6d72b911c0467a638048b53947674ef9d2704",
+  "current_source_sha256": {
+    "turbodash/geometry/impeller/__init__.py": "3ab9cb5b72036f99ae9b8422edf0b399d7d42397a584f36df7ebd28f7f607e8f",
+    "turbodash/geometry/impeller/config.py": "6921ba854365dc3ae1638fb19f224d7ca918cbbd6960f62b30939f210674d569",
+    "turbodash/geometry/impeller/disk.py": "75aee6be00f4ed6aa478b6c5be195897e9b0f76d7f3e75d477b881e66b616495",
+    "turbodash/geometry/impeller/geometry.py": "1c25e356c44787826909363001b4f76cd5970175ec75272be4cf47943eef5591",
+    "turbodash/geometry/impeller/mapping.py": "60eb461cf6e3dfa2db44e57572b818c45c57d3da272c557f60c0db457703bbba",
+    "turbodash/geometry/impeller/meanline.py": "06ffca9075e344b541c59a14485a111f953829e417aa307fb6b14f8bd0a5f13d",
+    "turbodash/geometry/impeller/meridional/__init__.py": "fa97d3e19d49148485f67903ee4a0b43d2092ee0a5aff1a1d59d31478df67bbc",
+    "turbodash/geometry/impeller/meridional/blades.py": "8b1c18c98cbef8e461f4a7bd8b6c6c1453b77dccc61e10e68db8f770cec163c9",
+    "turbodash/geometry/impeller/meridional/channel.py": "427bfef4e82b7581ae785019011fc906621cf4a1bfeb4414abdef3023a95c2ac",
+    "turbodash/geometry/impeller/meridional/curves.py": "0065c9185fdcdb843c9e4c079e97432d4be67f0de637793ed90e421a635c3ba3",
+    "turbodash/geometry/impeller/meridional/editing.py": "f55a42ac9b5c505e7a1143e068b407ffcab3c0159db298fea60313b657e0b05f",
+    "turbodash/geometry/impeller/meridional/parameters.py": "784e393a378db5acf11d38451322bd28b30d171e99e42063be86186ff3190101",
+    "turbodash/geometry/impeller/output.py": "274e8345212a3f02743b2ea74765fca70a94a19b550d64452c5e27c8a4e8d775",
+    "turbodash/geometry/impeller/printing.py": "a4a4080caf4a8687367badcbb7bd72e98723b4b95aa503ee6e4375ebc662119d",
+    "turbodash/geometry/impeller/rake.py": "71c8ca6dca70af092c4b3be5b1d2f108d3716143108202f7bf4a66a2187adddf",
+    "turbodash/geometry/impeller/report.py": "a941d2802368a5ad278cd44aa18dbe4d703f307053ccbc092867d292fe4ca38d"
+  },
+  "tolerances": {
+    "coordinates": {
+      "rtol": 2e-11,
+      "atol": 2e-11,
+      "units": "m"
+    },
+    "angles": {
+      "rtol": 2e-11,
+      "atol": 1e-10,
+      "units": "rad"
+    },
+    "thickness": {
+      "rtol": 2e-11,
+      "atol": 1e-13,
+      "units": "m"
+    },
+    "normals": {
+      "rtol": 2e-07,
+      "atol": 2e-07,
+      "units": "dimensionless"
+    },
+    "curvature": {
+      "rtol": 2e-05,
+      "atol": 0.0002,
+      "units": "H:1/m; K:1/m^2"
+    }
+  },
+  "cases": [
+    {
+      "name": "default",
+      "passed": true,
+      "variants": {
+        "uncached": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "cold_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "warm_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "positive_rake",
+      "passed": true,
+      "variants": {
+        "uncached": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "cold_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "warm_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "negative_rake",
+      "passed": true,
+      "variants": {
+        "uncached": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "cold_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "warm_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "free_stacking",
+      "passed": true,
+      "variants": {
+        "uncached": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "cold_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "warm_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "channel_footprint",
+      "passed": true,
+      "variants": {
+        "uncached": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "cold_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "warm_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "varied_sections",
+      "passed": true,
+      "variants": {
+        "uncached": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              994
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "cold_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              994
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "warm_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              994
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              994
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "multi_span",
+      "passed": true,
+      "variants": {
+        "uncached": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "cold_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "warm_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              18,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "wall_displacement",
+      "passed": true,
+      "variants": {
+        "uncached": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "cold_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "warm_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              210
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              17,
+              210
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "alternate_numerics",
+      "passed": true,
+      "variants": {
+        "uncached": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              130
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "cold_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              130
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        },
+        "warm_cache": {
+          "u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              130
+            ]
+          },
+          "v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9
+            ]
+          },
+          "plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130,
+              3
+            ]
+          },
+          "minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130,
+              3
+            ]
+          },
+          "camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130,
+              3
+            ]
+          },
+          "sections_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "sections_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "sections_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "sections_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              9,
+              130
+            ]
+          },
+          "probe_u": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_v": {
+            "group": "exact",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3
+            ]
+          },
+          "probe_plus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_plus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_plus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_minus": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_minus": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_minus": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_camber": {
+            "group": "coordinates",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "normal_camber": {
+            "group": "normals",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3,
+              3
+            ]
+          },
+          "mean_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "gaussian_curvature_camber": {
+            "group": "curvature",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_beta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_theta": {
+            "group": "angles",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_target_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          },
+          "probe_measured_thickness_m": {
+            "group": "thickness",
+            "maximum_absolute_difference": 0.0,
+            "shape": [
+              3,
+              3
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

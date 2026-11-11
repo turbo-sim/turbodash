@@ -1,0 +1,22 @@
+{
+  "source_sha256": {
+    "turbodash/geometry/impeller/__init__.py": "3ab9cb5b72036f99ae9b8422edf0b399d7d42397a584f36df7ebd28f7f607e8f",
+    "turbodash/geometry/impeller/config.py": "ea39a4b6dd6a0b041526e7557f5454a7547d549885886f6dbb07096cec1f1aff",
+    "turbodash/geometry/impeller/disk.py": "75aee6be00f4ed6aa478b6c5be195897e9b0f76d7f3e75d477b881e66b616495",
+    "turbodash/geometry/impeller/geometry.py": "673576231817d0d10f1101ab318399e3388f75cdbdd2baa8ab6980981ad85c07",
+    "turbodash/geometry/impeller/mapping.py": "a2fc06acb68f2c9a8d15d7e62ef9f4a47f92fc2aa071b7ace2d26110154ba60a",
+    "turbodash/geometry/impeller/meanline.py": "06ffca9075e344b541c59a14485a111f953829e417aa307fb6b14f8bd0a5f13d",
+    "turbodash/geometry/impeller/meridional/__init__.py": "fa97d3e19d49148485f67903ee4a0b43d2092ee0a5aff1a1d59d31478df67bbc",
+    "turbodash/geometry/impeller/meridional/blades.py": "8b1c18c98cbef8e461f4a7bd8b6c6c1453b77dccc61e10e68db8f770cec163c9",
+    "turbodash/geometry/impeller/meridional/channel.py": "29a831cd212fd2c69591324cf09fa3f69b9e1ce4e80edf92b0f3b5572b125350",
+    "turbodash/geometry/impeller/meridional/curves.py": "2fe1330656be0cff21a9d0630077108b65de09b27b8c3113e784a7c2dc5e96a0",
+    "turbodash/geometry/impeller/meridional/editing.py": "f55a42ac9b5c505e7a1143e068b407ffcab3c0159db298fea60313b657e0b05f",
+    "turbodash/geometry/impeller/meridional/parameters.py": "6c09c823ca3716e943d9436d6d45d58549fb1873a44db34caec5c6e49570703e",
+    "turbodash/geometry/impeller/output.py": "274e8345212a3f02743b2ea74765fca70a94a19b550d64452c5e27c8a4e8d775",
+    "turbodash/geometry/impeller/printing.py": "a4a4080caf4a8687367badcbb7bd72e98723b4b95aa503ee6e4375ebc662119d",
+    "turbodash/geometry/impeller/rake.py": "71c8ca6dca70af092c4b3be5b1d2f108d3716143108202f7bf4a66a2187adddf",
+    "turbodash/geometry/impeller/report.py": "a941d2802368a5ad278cd44aa18dbe4d703f307053ccbc092867d292fe4ca38d"
+  },
+  "archive_sha256": "0319975635c838fdee8c22ce896113a454c59dfaebeb0fa71ed75b2b82756508",
+  "meaning": "First optimized NumPy implementation before validation/collision-removal follow-up; original immutable reference remains separate."
+}

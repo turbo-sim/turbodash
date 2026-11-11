@@ -1,5 +1,7 @@
 """Hub/shroud channel mapping and geometric diagnostics."""
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from .curves import WallCurve
@@ -9,6 +11,47 @@ from .parameters import MeanlineDimensions, WallShape, unit_interval
 
 def _det(a, b):
     return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+
+@dataclass(frozen=True)
+class _PreparedStreamwiseGrid:
+    """Wall snapshots for affine span evaluation on one common sample grid."""
+
+    hub: np.ndarray
+    shroud: np.ndarray
+    hub_derivative: np.ndarray
+    shroud_derivative: np.ndarray
+
+    def __post_init__(self):
+        for array in (
+            self.hub,
+            self.shroud,
+            self.hub_derivative,
+            self.shroud_derivative,
+        ):
+            array.setflags(write=False)
+
+    def __deepcopy__(self, memo):
+        # A result may be edited by its caller. Keep cloned snapshots isolated
+        # from a retained preparation template as well as nominally read-only.
+        result = type(self)(
+            self.hub.copy(),
+            self.shroud.copy(),
+            self.hub_derivative.copy(),
+            self.shroud_derivative.copy(),
+        )
+        memo[id(self)] = result
+        return result
+
+    def evaluate(self, eta):
+        """Return positions and streamwise tangents, preserving blend order."""
+        eta = unit_interval(eta, "eta")
+        if eta.ndim != 0:
+            raise ValueError("Prepared grid eta must be a scalar.")
+        return (
+            self.hub + eta * (self.shroud - self.hub),
+            (1 - eta) * self.hub_derivative + eta * self.shroud_derivative,
+        )
 
 
 class MeridionalChannel:
@@ -60,18 +103,51 @@ class MeridionalChannel:
 
     def point(self, s, eta):
         s, eta = np.broadcast_arrays(unit_interval(s, "s"), unit_interval(eta, "eta"))
-        hub, shroud = self.hub.point_at(s), self.shroud.point_at(s)
+        return self._point_validated(s, eta)
+
+    def _point_validated(self, s, eta):
+        """Evaluate broadcast, range-checked coordinate arrays."""
+        hub, shroud = self.hub._point_at_validated(s), self.shroud._point_at_validated(
+            s
+        )
         return hub + eta[..., None] * (shroud - hub)
+
+    def prepare_streamwise_grid(self, s):
+        """Evaluate each wall once for repeated fixed-span table construction.
+
+        The returned snapshot stores only this channel's positions and
+        streamwise tangents on the supplied grid. Rebuild it after changing
+        either wall. Span derivatives are deliberately not evaluated here.
+        """
+        s = unit_interval(s, "s")
+        if s.ndim != 1 or s.size == 0:
+            raise ValueError(
+                "Prepared streamwise grid must be a nonempty one-dimensional array."
+            )
+        return _PreparedStreamwiseGrid(
+            self.hub._point_at_validated(s).copy(),
+            self.shroud._point_at_validated(s).copy(),
+            self.hub._derivative_at_validated(s).copy(),
+            self.shroud._derivative_at_validated(s).copy(),
+        )
 
     def derivatives(self, s, eta):
         """Return partial derivatives with respect to (s, eta)."""
         s, eta = np.broadcast_arrays(unit_interval(s, "s"), unit_interval(eta, "eta"))
-        hub_derivative, shroud_derivative = self.hub.derivative_at(
+        return self._derivatives_validated(s, eta)
+
+    def _streamwise_derivative_validated(self, s, eta):
+        hub_derivative, shroud_derivative = self.hub._derivative_at_validated(
             s
-        ), self.shroud.derivative_at(s)
+        ), self.shroud._derivative_at_validated(s)
+        return (1 - eta[..., None]) * hub_derivative + eta[
+            ..., None
+        ] * shroud_derivative
+
+    def _derivatives_validated(self, s, eta):
         return (
-            (1 - eta[..., None]) * hub_derivative + eta[..., None] * shroud_derivative,
-            self.shroud.point_at(s) - self.hub.point_at(s),
+            self._streamwise_derivative_validated(s, eta),
+            self.shroud._point_at_validated(s) - self.hub._point_at_validated(s),
         )
 
     def jacobian(self, s, eta):

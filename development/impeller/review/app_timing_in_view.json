@@ -1,0 +1,431 @@
+{
+  "method": {
+    "start": "Actual synchronous clientside edit callback entry for a committed numeric edit (blur after typed value); no typing time/debounce waiting included.",
+    "end": "All four Plotly afterplot events, native wall-editor remount ready, and Three.js renderer.render of matching accepted fingerprint, then two requestAnimationFrame callbacks.",
+    "paint_limit": "Two animation frames are a presentation proxy; no claim about physical display scanout. Headless Edge uses software WebGL (SwiftShader). Main plots may be below viewport; their update events are still required.",
+    "network": "Loopback HTTP, no network throttling/compression; response bytes are serialized Content-Length. Separate wall-scene and evaluation requests run in parallel.",
+    "stages": "Inclusive wall times; nested functions must not be summed. Browser totals are unprofiled except low-overhead wrappers and timestamp collection.",
+    "repeat_policy": "One unreported warm-up edit per case, then alternating two valid nearby values. No concurrent study benchmarks intended."
+  },
+  "environment": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.2 (tags/v3.13.2:4f8bb39, Feb  4 2025, 15:23:48) [MSC v.1942 64 bit (AMD64)]",
+    "logical_cpus": 28,
+    "dash": "3.4.0",
+    "plotly": "5.24.1",
+    "numpy": "2.4.4",
+    "scipy": "1.17.1",
+    "viewport": [
+      1440,
+      1000
+    ],
+    "device_scale_factor": 1,
+    "view_mode": "3D iframe scrolled into view",
+    "browser": "157.0.4341.46"
+  },
+  "startup": {
+    "imports_ms": 3414.5298999997067,
+    "create_app_ms": 1986.3314999997783,
+    "initial_navigation_ready_ms": 1614.3999999999069
+  },
+  "cases": [
+    {
+      "name": "inlet_angle",
+      "path": "sections.0.camberline.inlet_metal_angle_deg",
+      "display_values": [
+        -33.0,
+        -32.64557397044923
+      ],
+      "warmup_total_ms": 7012.799999999814,
+      "samples": [
+        {
+          "start": 8961.899999999907,
+          "editReturn": 8962.899999999907,
+          "revision": 2,
+          "plots": {
+            "impeller-angle-plot": 15730.100000000093,
+            "impeller-thickness-plot": 15730.100000000093,
+            "impeller-channel-plot": 15730.100000000093,
+            "impeller-stacking-plot": 15730.100000000093
+          },
+          "requests": [
+            {
+              "start": 14432.299999999814,
+              "headers": 14540.5,
+              "server_ms": 101.7859,
+              "stages": {
+                "wall_scene": 98.36829999994734
+              },
+              "bytes": 73088,
+              "output": "wall-editor-scene.data",
+              "jsonStart": 14540.69999999972,
+              "jsonEnd": 14541.399999999907
+            },
+            {
+              "start": 14435.69999999972,
+              "headers": 15635.100000000093,
+              "server_ms": 1192.7235,
+              "stages": {
+                "build_impeller": 464.77790000017194,
+                "build_disk_all": 414.4573999997192,
+                "validate_config": 574.0301000000727,
+                "build_figures": 71.86129999990953,
+                "metric_cards": 0.22940000008020434,
+                "viewer_payload": 89.70200000021578,
+                "evaluate": 1042.7703000000292
+              },
+              "bytes": 5798592,
+              "output": "impeller-evaluation.data",
+              "jsonStart": 15635.100000000093,
+              "jsonEnd": 15668.899999999907
+            }
+          ],
+          "wallReady": 14618.299999999814,
+          "viewerDraw": 15900.299999999814,
+          "accept": 15673.399999999907,
+          "fingerprint": "ff3f2291ad9de5e42d59ecdfedbd0a4aa8aafd0c02485a7eaab481f52bc35c5c",
+          "ready": 15901.799999999814,
+          "complete": 16105.100000000093,
+          "total_ms": 7143.200000000186,
+          "longtasks": [
+            {
+              "start": 8897.899999999907,
+              "duration": 153
+            },
+            {
+              "start": 9054.600000000093,
+              "duration": 5375
+            },
+            {
+              "start": 15672.299999999814,
+              "duration": 57
+            },
+            {
+              "start": 15766.899999999907,
+              "duration": 129
+            }
+          ]
+        },
+        {
+          "start": 16213.399999999907,
+          "editReturn": 16214,
+          "revision": 3,
+          "plots": {
+            "impeller-angle-plot": 23122.5,
+            "impeller-thickness-plot": 23122.5,
+            "impeller-channel-plot": 23122.600000000093,
+            "impeller-stacking-plot": 23122.600000000093
+          },
+          "requests": [
+            {
+              "start": 21720.5,
+              "headers": 21815.19999999972,
+              "server_ms": 89.8863,
+              "stages": {
+                "wall_scene": 87.02180000000226
+              },
+              "bytes": 73076,
+              "output": "wall-editor-scene.data",
+              "jsonStart": 21815.19999999972,
+              "jsonEnd": 21815.69999999972
+            },
+            {
+              "start": 21722.299999999814,
+              "headers": 23012.299999999814,
+              "server_ms": 1282.447,
+              "stages": {
+                "build_impeller": 450.4704999999376,
+                "build_disk_all": 496.4734000000135,
+                "validate_config": 593.6879000000772,
+                "build_figures": 81.22709999997824,
+                "metric_cards": 0.23509999982707086,
+                "viewer_payload": 94.44410000014614,
+                "evaluate": 1125.4605999997693
+              },
+              "bytes": 5800082,
+              "output": "impeller-evaluation.data",
+              "jsonStart": 23012.299999999814,
+              "jsonEnd": 23055
+            }
+          ],
+          "wallReady": 21866.19999999972,
+          "viewerDraw": 23319.69999999972,
+          "accept": 23061.600000000093,
+          "fingerprint": "1d943db41e95336be2acef58df9b9e2fd8a7843a0b0bd93ed9bcaec310200ac5",
+          "ready": 23322.100000000093,
+          "complete": 23521.600000000093,
+          "total_ms": 7308.200000000186,
+          "longtasks": [
+            {
+              "start": 16165.19999999972,
+              "duration": 127
+            },
+            {
+              "start": 16295.5,
+              "duration": 5422
+            },
+            {
+              "start": 23060.299999999814,
+              "duration": 62
+            },
+            {
+              "start": 23167.5,
+              "duration": 146
+            }
+          ]
+        },
+        {
+          "start": 23640.5,
+          "editReturn": 23641.399999999907,
+          "revision": 4,
+          "plots": {
+            "impeller-angle-plot": 30623.799999999814,
+            "impeller-thickness-plot": 30623.799999999814,
+            "impeller-channel-plot": 30623.799999999814,
+            "impeller-stacking-plot": 30623.799999999814
+          },
+          "requests": [
+            {
+              "start": 29237.899999999907,
+              "headers": 29325.100000000093,
+              "server_ms": 83.5204,
+              "stages": {
+                "wall_scene": 81.69590000034077
+              },
+              "bytes": 73089,
+              "output": "wall-editor-scene.data",
+              "jsonStart": 29325.100000000093,
+              "jsonEnd": 29325.600000000093
+            },
+            {
+              "start": 29239.19999999972,
+              "headers": 30547.399999999907,
+              "server_ms": 1302.762,
+              "stages": {
+                "build_impeller": 519.5762000003015,
+                "build_disk_all": 475.01320000037595,
+                "validate_config": 631.0287000001154,
+                "build_figures": 70.1880000001438,
+                "metric_cards": 0.13480000006893533,
+                "viewer_payload": 88.53910000016185,
+                "evaluate": 1155.0449999999728
+              },
+              "bytes": 5798592,
+              "output": "impeller-evaluation.data",
+              "jsonStart": 30547.5,
+              "jsonEnd": 30577
+            }
+          ],
+          "wallReady": 29403.299999999814,
+          "viewerDraw": 30809.399999999907,
+          "accept": 30581.19999999972,
+          "fingerprint": "ff3f2291ad9de5e42d59ecdfedbd0a4aa8aafd0c02485a7eaab481f52bc35c5c",
+          "ready": 30811.899999999907,
+          "complete": 31022.399999999907,
+          "total_ms": 7381.899999999907,
+          "longtasks": [
+            {
+              "start": 23581.19999999972,
+              "duration": 123
+            },
+            {
+              "start": 23707,
+              "duration": 5528
+            },
+            {
+              "start": 30666.600000000093,
+              "duration": 136
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "total": {
+          "n": 3,
+          "median_ms": 7308.200000000186,
+          "min_ms": 7143.200000000186,
+          "max_ms": 7381.899999999907,
+          "p90_ms": 7367.159999999963
+        },
+        "accept_from_edit": {
+          "n": 3,
+          "median_ms": 6848.200000000186,
+          "min_ms": 6711.5,
+          "max_ms": 6940.699999999721,
+          "p90_ms": 6922.199999999813
+        },
+        "wallReady_from_edit": {
+          "n": 3,
+          "median_ms": 5656.399999999907,
+          "min_ms": 5652.799999999814,
+          "max_ms": 5762.799999999814,
+          "p90_ms": 5741.519999999832
+        },
+        "viewerDraw_from_edit": {
+          "n": 3,
+          "median_ms": 7106.299999999814,
+          "min_ms": 6938.399999999907,
+          "max_ms": 7168.899999999907,
+          "p90_ms": 7156.379999999888
+        },
+        "ready_from_edit": {
+          "n": 3,
+          "median_ms": 7108.700000000186,
+          "min_ms": 6939.899999999907,
+          "max_ms": 7171.399999999907,
+          "p90_ms": 7158.859999999962
+        },
+        "four_plots_from_edit": {
+          "n": 3,
+          "median_ms": 6909.200000000186,
+          "min_ms": 6768.200000000186,
+          "max_ms": 6983.299999999814,
+          "p90_ms": 6968.479999999889
+        },
+        "plots_and_3d_from_edit": {
+          "n": 3,
+          "median_ms": 7106.299999999814,
+          "min_ms": 6938.399999999907,
+          "max_ms": 7168.899999999907,
+          "p90_ms": 7156.379999999888
+        },
+        "evaluation_server_ms": {
+          "n": 3,
+          "median_ms": 1282.447,
+          "min_ms": 1192.7235,
+          "max_ms": 1302.762,
+          "p90_ms": 1298.699
+        },
+        "wall_scene_server_ms": {
+          "n": 3,
+          "median_ms": 89.8863,
+          "min_ms": 83.5204,
+          "max_ms": 101.7859,
+          "p90_ms": 99.40598
+        },
+        "evaluation_bytes": {
+          "n": 3,
+          "median_bytes": 5798592,
+          "min_bytes": 5798592,
+          "max_bytes": 5800082,
+          "p90_bytes": 5799784.0
+        },
+        "wall_scene_bytes": {
+          "n": 3,
+          "median_bytes": 73088,
+          "min_bytes": 73076,
+          "max_bytes": 73089,
+          "p90_bytes": 73088.8
+        },
+        "response_headers_to_json_end": {
+          "n": 3,
+          "median_ms": 33.799999999813735,
+          "min_ms": 29.600000000093132,
+          "max_ms": 42.700000000186265,
+          "p90_ms": 40.920000000111756
+        },
+        "evaluation_request_to_headers": {
+          "n": 3,
+          "median_ms": 1290.0,
+          "min_ms": 1199.4000000003725,
+          "max_ms": 1308.2000000001863,
+          "p90_ms": 1304.560000000149
+        },
+        "evaluation_json_serialization_framework": {
+          "n": 3,
+          "median_ms": 149.95319999997082,
+          "min_ms": 147.71700000002716,
+          "max_ms": 156.98640000023056,
+          "p90_ms": 155.57976000017862
+        },
+        "edit_to_request": {
+          "n": 3,
+          "median_ms": 5507.100000000093,
+          "min_ms": 5470.399999999907,
+          "max_ms": 5597.399999999907,
+          "p90_ms": 5579.339999999944
+        },
+        "synchronous_edit": {
+          "n": 3,
+          "median_ms": 0.8999999999068677,
+          "min_ms": 0.6000000000931323,
+          "max_ms": 1.0,
+          "p90_ms": 0.9799999999813735
+        },
+        "edit_return_to_request": {
+          "n": 3,
+          "median_ms": 5506.5,
+          "min_ms": 5469.399999999907,
+          "max_ms": 5596.5,
+          "p90_ms": 5578.5
+        },
+        "longtask_duration": {
+          "n": 3,
+          "median_ms": 5757,
+          "min_ms": 5714,
+          "max_ms": 5787,
+          "p90_ms": 5781.0
+        },
+        "server_stages": {
+          "build_impeller": {
+            "n": 3,
+            "median_ms": 464.77790000017194,
+            "min_ms": 450.4704999999376,
+            "max_ms": 519.5762000003015,
+            "p90_ms": 508.61654000027556
+          },
+          "build_disk_all": {
+            "n": 3,
+            "median_ms": 475.01320000037595,
+            "min_ms": 414.4573999997192,
+            "max_ms": 496.4734000000135,
+            "p90_ms": 492.181360000086
+          },
+          "validate_config": {
+            "n": 3,
+            "median_ms": 593.6879000000772,
+            "min_ms": 574.0301000000727,
+            "max_ms": 631.0287000001154,
+            "p90_ms": 623.5605400001077
+          },
+          "build_figures": {
+            "n": 3,
+            "median_ms": 71.86129999990953,
+            "min_ms": 70.1880000001438,
+            "max_ms": 81.22709999997824,
+            "p90_ms": 79.3539399999645
+          },
+          "metric_cards": {
+            "n": 3,
+            "median_ms": 0.22940000008020434,
+            "min_ms": 0.13480000006893533,
+            "max_ms": 0.23509999982707086,
+            "p90_ms": 0.23395999987769756
+          },
+          "viewer_payload": {
+            "n": 3,
+            "median_ms": 89.70200000021578,
+            "min_ms": 88.53910000016185,
+            "max_ms": 94.44410000014614,
+            "p90_ms": 93.49568000016006
+          },
+          "evaluate": {
+            "n": 3,
+            "median_ms": 1125.4605999997693,
+            "min_ms": 1042.7703000000292,
+            "max_ms": 1155.0449999999728,
+            "p90_ms": 1149.128119999932
+          }
+        },
+        "last_json_end_to_complete": {
+          "n": 3,
+          "median_ms": 445.39999999990687,
+          "min_ms": 436.20000000018626,
+          "max_ms": 466.60000000009313,
+          "p90_ms": 462.3600000000559
+        }
+      }
+    }
+  ],
+  "page_errors": []
+}

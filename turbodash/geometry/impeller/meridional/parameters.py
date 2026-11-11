@@ -18,7 +18,13 @@ def _finite(name, value):
 def unit_interval(value, name):
     """Return a finite NumPy coordinate array, without silent clipping."""
     value = np.asarray(value, dtype=float)
-    if not np.all(np.isfinite(value)) or np.any((value < 0) | (value > 1)):
+    if value.ndim == 0:
+        valid = 0 <= value.item() <= 1
+    else:
+        # Range bounds also reject NaN and infinity. Two reductions avoid
+        # allocating finite/lower/upper masks on every public evaluation.
+        valid = not value.size or (value.min() >= 0 and value.max() <= 1)
+    if not valid:
         raise ValueError(f"{name} must contain finite values in [0, 1].")
     return value
 

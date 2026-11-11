@@ -5,24 +5,33 @@
   const clone = value => JSON.parse(JSON.stringify(value));
   function coordinateFigure(figure, kind) {
     if(!figure) return window.dash_clientside.no_update;
-    const result=clone(figure), prime=kind!=='m';
-    kind=prime ? 'm_prime':'m';
+    const kinds={
+      m_prime:{label:'m′',title:'Conformal distance m′ = ∫ dm/r [−]'},
+      m:{label:'m [mm]',title:'Meridional distance m from LE [mm]'},
+      m_prime_normalized:{label:'m′/m′tot',title:'Normalized conformal distance m′/m′tot [−]'},
+      m_normalized:{label:'m/mtot',title:'Normalized meridional distance m/mtot [−]'}
+    };
+    kind=Object.hasOwn(kinds,kind) ? kind:'m_prime';
+    const result=clone(figure), selected=window.__impellerProfileSection || 'hub';
     for(const trace of result.data || []) {
       if(!trace.meta?.coordinates?.[kind]) continue;
       trace.x=trace.meta.coordinates[kind];trace.meta.x_kind=kind;
-      const label=prime ? 'm′':'m [mm]';
+      if(trace.meta.kind==='profile' && trace.meta.section)
+        trace.visible=trace.meta.section.toLowerCase()===selected;
+      const label=kinds[kind].label;
       const quantity=trace.meta.kind==='angle' ? 'β=%{y:.3f}°'
         : trace.meta.kind==='thickness' ? 't=%{y:.4f} mm':'θ=%{y:.4f} rad';
       trace.hovertemplate=(trace.name || '')+'<br>'+label+'=%{x:.4f}<br>'+quantity+'<extra></extra>';
     }
     result.layout ||= {};
     result.layout.xaxis ||= {};
-    result.layout.xaxis.title={text:prime ? 'Conformal distance m′ = ∫ dm/r [−]':'Meridional distance m from LE [mm]'};
+    result.layout.xaxis.title={text:kinds[kind].title};
     result.layout.meta={...(result.layout.meta || {}),coordinate_kind:kind};
     result.layout.uirevision=(figure.layout?.uirevision || 'impeller')+'-'+kind;
     if(result.layout.meta.coordinate_equal_scale) {
       result.layout.yaxis ||= {};
-      result.layout.yaxis.scaleanchor=prime ? 'x':null;
+      result.layout.uirevision+='-'+selected;
+      result.layout.yaxis.scaleanchor=kind==='m_prime' ? 'x':null;
       result.layout.yaxis.scaleratio=1;
     }
     return result;
@@ -110,16 +119,19 @@
   }
   window.dash_clientside = Object.assign({}, window.dash_clientside, {
     impeller: {
-      coordinates: function(profiles,angles,thickness) {
+      coordinates: function(profiles,angles,thickness,section) {
         const next={profiles,angles,thickness}, previous=window.__impellerCoordinates || {};
+        const previousSection=window.__impellerProfileSection || 'hub';
+        window.__impellerProfileSection=section==='shroud' ? 'shroud':'hub';
         window.__impellerCoordinates=next;
         for(const key of ['profiles','angles','thickness']) {
           const figure=window.__impellerFigures?.[key];
-          if(figure && previous[key]!==next[key]) window.dash_clientside.set_props(
+          if(figure && (previous[key]!==next[key]
+            || (key==='profiles' && previousSection!==window.__impellerProfileSection))) window.dash_clientside.set_props(
             key==='profiles' ? 'impeller-profile-plot':'impeller-'+key.replace('angles','angle')+'-plot',
             {figure:coordinateFigure(figure,next[key])});
         }
-        return next;
+        return {...next,section:window.__impellerProfileSection};
       },
       selectSection: function(section) {
         const dc=window.dash_clientside;

@@ -118,12 +118,15 @@ def _stacking_samples(geometry, count):
 
 
 def _coordinates(section, prime):
-    """Actual section distances; both origins are the reference leading edge."""
+    """Section distances and fractions, all relative to the reference LE/TE."""
     prime = np.asarray(prime)
     meridional_u = section.mapping.u_from_prime(prime)
+    physical = section.mapping.physical_distance(meridional_u)
     return {
         "m_prime": prime.tolist(),
-        "m": (1000 * section.mapping.physical_distance(meridional_u)).tolist(),
+        "m": (1000 * physical).tolist(),
+        "m_prime_normalized": (prime / section.mapping.prime_length).tolist(),
+        "m_normalized": (physical / section.mapping.length_m).tolist(),
     }
 
 
@@ -202,6 +205,7 @@ def _add_profiles(figure, geometry, section, name, color, count):
                 name=name,
                 legendgroup=name,
                 showlegend=blade_index == 0,
+                visible=name == "Hub",
                 mode="lines",
                 line=dict(
                     color=color,

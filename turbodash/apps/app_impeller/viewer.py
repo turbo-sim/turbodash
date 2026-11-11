@@ -215,7 +215,7 @@ def _frame_html():
   <aside class="display-controls" aria-label="3D display settings"><h3>Display</h3>
     <details class="display-section" open><summary>Camera</summary>
       <label class="display-row" for="camera-view">Projection
-        <select id="camera-view"><option value="3d">3D perspective</option><option value="xy">X–Y</option><option value="yz">Y–Z</option><option value="zx">Z–X</option></select></label>
+        <select id="camera-view"><option value="3d">3D perspective</option><option value="+xy">+XY (from +Z)</option><option value="-xy">−XY (from −Z)</option><option value="+yz">+YZ (from +X)</option><option value="-yz">−YZ (from −X)</option><option value="+zx">+ZX (from +Y)</option><option value="-zx">−ZX (from −Y)</option></select></label>
       <label class="display-row" for="blade-mode">Blade display
         <select id="blade-mode"><option value="row">Full row</option><option value="single">Single blade</option></select></label>
       <label class="display-row" for="background-color">Background

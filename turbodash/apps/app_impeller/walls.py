@@ -40,7 +40,8 @@ WALL_IDENTITY_FIELDS = (
 )
 
 _editor = WallEditor(
-    _ChannelModel, height=510, identity_fields=WALL_IDENTITY_FIELDS, auto_commit=True
+    _ChannelModel, height=380, width=560,
+    identity_fields=WALL_IDENTITY_FIELDS, auto_commit=True
 )
 identity = _editor.identity
 make_scene = _editor.make_scene
@@ -66,8 +67,11 @@ def overlay_data(geometry, disk, revision):
     nose = getattr(disk, "nose_profile_zr", None)
     if nose is not None:
         add("Hub nose", "#c88a2c", nose)
+    patches = [{"name": "Impeller disk", "color": "#87949f", "opacity": 0.18,
+                "closed": True, "points": (1000.0 * np.asarray(disk.profile_zr)).tolist()}]
     return {"revision": revision, "fingerprint": geometry.fingerprint,
-            "wall_identity": identity(geometry.config), "lines": lines}
+            "wall_identity": identity(geometry.config), "lines": lines,
+            "patches": patches}
 
 
 def apply_commit(config, commit=None, *, clear=False):

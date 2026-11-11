@@ -52,7 +52,14 @@ def main():
             )
             result = page.evaluate("""async () => {
               const v=window.impellerViewer, original=v.camera.position.toArray();
-              const expected={xy:{dir:[0,0,1],up:[0,1,0]},yz:{dir:[1,0,0],up:[0,0,1]},zx:{dir:[0,1,0],up:[1,0,0]}};
+              const expected={
+                '+xy':{dir:[0,0,1],up:[0,1,0],horizontal:[1,0,0]},
+                '-xy':{dir:[0,0,-1],up:[0,1,0],horizontal:[1,0,0]},
+                '+yz':{dir:[1,0,0],up:[0,0,1],horizontal:[0,1,0]},
+                '-yz':{dir:[-1,0,0],up:[0,0,1],horizontal:[0,1,0]},
+                '+zx':{dir:[0,1,0],up:[1,0,0],horizontal:[0,0,1]},
+                '-zx':{dir:[0,-1,0],up:[1,0,0],horizontal:[0,0,1]},
+              };
               const check=(condition,message)=>{if(!condition)throw Error(message);};
               for(const [mode,axes] of Object.entries(expected)) {
                 document.getElementById('camera-view').value=mode;
@@ -62,7 +69,14 @@ def main():
                 const direction=v.camera.position.clone().sub(v.controls.target).normalize().toArray();
                 check(direction.every((x,i)=>Math.abs(x-axes.dir[i])<1e-12),'Wrong planar direction');
                 check(v.camera.up.toArray().every((x,i)=>Math.abs(x-axes.up[i])<1e-12),'Wrong planar up');
+                const landmark=v.controls.target.clone();
+                for(let i=0;i<3;i++) landmark.setComponent(i,landmark.getComponent(i)+axes.horizontal[i]);
+                check(Math.sign(landmark.project(v.camera).x)===(mode[0]==='+'?1:-1),'Opposite view did not reverse horizontal orientation');
               }
+              for(const alias of ['xy','yz','zx']) {
+                v.setViewMode(alias);check(v.viewMode==='+'+alias,'Unsigned view alias changed direction');
+              }
+              v.setViewMode('-zx');
               const input=(id,value)=>{const e=document.getElementById(id);if(e.type==='checkbox')e.checked=value;else e.value=value;e.dispatchEvent(new Event('input'));};
               input('blade-color','#ab4523');input('disk-color','#c2ccdd');input('shroud-color','#12ab34');input('background-color','#f6f5f2');
               input('blade-opacity','.55');input('disk-opacity','.35');input('shroud-opacity','.23');
@@ -84,6 +98,7 @@ def main():
               const camera=v.camera, positionBefore=v.camera.position.toArray(), target=v.controls.target.toArray();
               v.updateGeometry({...window.impellerReport,fingerprint:'changed-probe'});
               check(v.camera===camera&&v.camera.zoom===1.6,'Geometry update reset planar camera');
+              check(v.viewMode==='-zx','Geometry update changed signed projection');
               check(v.camera.position.toArray().every((x,i)=>x===positionBefore[i]),'Geometry update moved camera');
               check(v.controls.target.toArray().every((x,i)=>x===target[i]),'Geometry update moved target');
               check(v.bladeGroup.children[0].material.color.getHexString()==='ab4523','Blade color not persistent');
@@ -93,14 +108,16 @@ def main():
               v.setViewMode('3d');check(v.camera.isPerspectiveCamera,'3D camera must be perspective');
               check(v.camera.position.toArray().every((x,i)=>Math.abs(x-original[i])<1e-12),'3D camera not restored');
               await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-              return {cap_crease_vertices:creases.length,grid_lines:v.sampleGridGroup.children[0].geometry.index.count/2,points:v.samplePointGroup.children[0].geometry.getAttribute('position').count};
+              return {signed_views:Object.keys(expected),cap_crease_vertices:creases.length,grid_lines:v.sampleGridGroup.children[0].geometry.index.count/2,points:v.samplePointGroup.children[0].geometry.getAttribute('position').count};
             }""")
             page.screenshot(path=str(output / "viewer_controls.png"))
             assert not errors, errors
             result["page_errors"] = errors
             result["browser"] = browser.version
             result["checks"] = [
-                "orthographic XY/YZ/ZX projection and axis directions",
+                "six signed orthographic XY/YZ/ZX projections and axis directions",
+                "opposite views reverse horizontal orientation with stable up axis",
+                "unsigned projection aliases retain their original viewing direction",
                 "locked planar rotation",
                 "3D camera restoration",
                 "native color pickers and opacity",

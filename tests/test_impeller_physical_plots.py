@@ -88,6 +88,7 @@ def test_profiles_are_three_complete_adjacent_blades_at_the_actual_pitch(case):
     assert figure.layout.yaxis.scaleratio == 1
     assert "[rad]" in figure.layout.yaxis.title.text
     assert len(figure.data) == 6
+    assert [trace.visible for trace in figure.data] == [True] * 3 + [False] * 3
     for name, traces in (("Hub", figure.data[:3]), ("Shroud", figure.data[3:])):
         assert [trace.meta["blade_index"] for trace in traces] == [-1, 0, 1]
         assert all(trace.meta["section"] == name for trace in traces)
@@ -119,6 +120,17 @@ def test_profile_coordinates_keep_side_protrusions_and_reference_profile_points(
         assert q.min() < 0 and q.max() > section.mapping.prime_length
         assert physical.min() < 0 and physical.max() > 1000 * section.mapping.length_m
         assert_array_equal(q, trace.meta["coordinates"]["m_prime"])
+        normalized_prime = np.asarray(trace.meta["coordinates"]["m_prime_normalized"])
+        normalized_physical = np.asarray(trace.meta["coordinates"]["m_normalized"])
+        assert_array_equal(normalized_prime, q / section.mapping.prime_length)
+        assert_allclose(
+            normalized_physical,
+            physical / (1000 * section.mapping.length_m),
+            rtol=2e-16,
+            atol=2e-16,
+        )
+        assert normalized_prime.min() < 0 and normalized_prime.max() > 1
+        assert normalized_physical.min() < 0 and normalized_physical.max() > 1
         assert_allclose(
             physical,
             1000 * section.mapping.physical_distance(section.mapping.u_from_prime(q)),
@@ -140,6 +152,38 @@ def test_profile_coordinates_keep_side_protrusions_and_reference_profile_points(
                 matches = np.isclose(q, chart[index, 0], rtol=0, atol=1e-13)
                 assert np.any(matches)
                 assert np.min(np.abs(theta[matches] - chart[index, 1])) < 1e-12
+
+
+def test_each_section_supplies_distinct_normalized_distance_axes(case):
+    geometry, figures = case
+    for key in ("angles", "thickness"):
+        for trace, section in zip(
+            figures[key].data, (geometry.sections[0], geometry.sections[-1])
+        ):
+            coordinates = trace.meta["coordinates"]
+            assert set(coordinates) == {
+                "m_prime",
+                "m",
+                "m_prime_normalized",
+                "m_normalized",
+            }
+            prime_fraction = np.asarray(coordinates["m_prime_normalized"])
+            physical_fraction = np.asarray(coordinates["m_normalized"])
+            assert_allclose(prime_fraction[[0, -1]], [0, 1], rtol=0, atol=0)
+            assert_allclose(physical_fraction[[0, -1]], [0, 1], atol=1e-15)
+            assert_array_equal(
+                prime_fraction,
+                np.asarray(coordinates["m_prime"]) / section.mapping.prime_length,
+            )
+            assert_allclose(
+                physical_fraction,
+                np.asarray(coordinates["m"]) / (1000 * section.mapping.length_m),
+                rtol=2e-16,
+                atol=2e-16,
+            )
+            # Changing section radius makes physical and conformal fractions
+            # genuinely different; neither may be substituted for the other.
+            assert np.max(np.abs(prime_fraction - physical_fraction)) > 0.05
 
 
 def test_active_figures_skip_unused_spanwise_plot(case, monkeypatch):

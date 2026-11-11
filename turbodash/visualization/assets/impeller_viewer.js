@@ -14,9 +14,12 @@ function start() {
   let camera = new THREE.PerspectiveCamera(36, 1, .00001, 100);
   let viewMode = '3d', spatialView = null, orthoHalf = .5;
   const projectionPlanes = {
-    xy:{direction:[0,0,1],up:[0,1,0]},
-    yz:{direction:[1,0,0],up:[0,0,1]},
-    zx:{direction:[0,1,0],up:[1,0,0]},
+    '+xy':{direction:[0,0,1],up:[0,1,0]},
+    '-xy':{direction:[0,0,-1],up:[0,1,0]},
+    '+yz':{direction:[1,0,0],up:[0,0,1]},
+    '-yz':{direction:[-1,0,0],up:[0,0,1]},
+    '+zx':{direction:[0,1,0],up:[1,0,0]},
+    '-zx':{direction:[0,-1,0],up:[1,0,0]},
   };
   camera.up.set(0, 0, 1);
   const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true});
@@ -244,6 +247,8 @@ function start() {
     camera.lookAt(controls.target); controls.update();notify();requestDraw();
   }
   function setViewMode(mode) {
+    // Retain the original unsigned names for existing report integrations.
+    mode=({xy:'+xy',yz:'+yz',zx:'+zx'})[mode] || mode;
     if(mode!=='3d' && !projectionPlanes[mode]) throw new Error('Unknown camera projection.');
     if(mode===viewMode) return;
     if(viewMode==='3d') spatialView={position:camera.position.clone(),up:camera.up.clone(),target:controls.target.clone(),zoom:camera.zoom};

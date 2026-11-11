@@ -66,9 +66,10 @@ def _curve(wall):
 class WallEditor:
     """Host one hub/shroud editor against an injected configuration model."""
 
-    def __init__(self, model, *, height=640, identity_fields=None, auto_commit=False):
+    def __init__(self, model, *, height=640, width=1100, identity_fields=None, auto_commit=False):
         self.model = model
         self.height = int(height)
+        self.width = int(width)
         self.identity_fields = (
             None if identity_fields is None else tuple(identity_fields)
         )
@@ -104,7 +105,7 @@ class WallEditor:
             title="Meridional wall control points",
             quality="fine",
             preview_quality="full",
-            width=1100,
+            width=self.width,
             height=self.height,
         )
         for name, color in zip(WALLS, ("#176b89", "#d16b27")):
@@ -120,11 +121,12 @@ class WallEditor:
                 },
             )
         if overlay:
-            points = [point for line in overlay.get("lines", []) for point in line["points"]]
+            records = overlay.get("lines", []) + overlay.get("patches", [])
+            points = [point for record in records for point in record["points"]]
             if points:
                 values = np.asarray(points, dtype=float)
                 # Read-only annotation extrema contribute to the native initial
-                # fit. The host draws the polylines and hides these tiny markers.
+                # fit. The host draws read-only overlays and hides these markers.
                 figure.scatter(values[[values[:, 0].argmin(), values[:, 0].argmax(),
                                        values[:, 1].argmin(), values[:, 1].argmax()]].T,
                                color="#8b9aa5", size=1)

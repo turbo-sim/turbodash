@@ -1,5 +1,30 @@
 # Physical-coordinate impeller workbench
 
+## Grid and display follow-up
+
+The four engineering figures now use a desktop **2×2 grid**: meridional channel and full blade profiles above angle and thickness. The left control pane is 25% wider (397.5 px at the normal desktop breakpoint). Smaller screens use one figure column. Nose/disk settings expand beneath the channel editor to leave room for its plot.
+
+The meridional view includes a translucent **disk material section**, derived from the generated disk's complete boundary, including nose, back face and bore. Its fill is behind the walls and control points; the outline and LE/TE overlays remain visible. Disk changes do not remount the wall editor.
+
+The full-profile plot now selects **Hub or Shroud**, displaying only three blades of the chosen section. All three plots offer $m'$, $m$ [mm], $m'/m'_{\mathrm{tot}}$ and $m/m_{\mathrm{tot}}$. Each total is that section's LE-to-TE distance. Side offsets outside the reference footprint are preserved rather than clipped. Profile-span and axis selection stay client-side and persist across geometry updates.
+
+Camera choices are perspective 3D plus **±XY, ±YZ and ±ZX**. Their labels specify the viewing side: ±XY from ±Z, ±YZ from ±X, ±ZX from ±Y. The up axis is retained when switching to the opposite side.
+
+Validation: [15 integrated browser checks](grid_validation.json), updated [signed-camera checks](viewer_controls.json), 57 targeted wall/shared checks and a separate 29-test client/plot/viewer run all passed. Browser checks cover actual grid positions, both sidebar widths, all 12 axis selections with no geometry API requests, single-section profile persistence, rounded/flat/bored disk changes, automatic wall edits and mobile widths. Screenshots: [grid](engineering_grid.png), [disk section](channel_disk.png), [mobile](mobile_grid.png).
+
+Latest case medians from three numeric edits after a warm-up:
+
+| Edit | Four engineering views | Including matching 3D |
+|---|---:|---:|
+| Hub inlet angle | 264 ms | 479 ms |
+| Rake | 276 ms | 476 ms |
+| Hub thickness | 278 ms | 479 ms |
+| Hub wall bow | 346 ms | 546 ms |
+
+Protocol and limitations are unchanged from the timing section below. Raw samples and source hashes: [refresh_grid.json](refresh_grid.json). All 12 accepted-design fingerprints match the preceding workbench; see [grid_comparison_checks.json](grid_comparison_checks.json).
+
+## Original physical-coordinate update
+
 The app presents one editable meridional channel first, followed by three adjacent blade profiles, metal-angle distributions, thickness distributions and the 3D preview. Hub and shroud remain together in each engineering plot. The sidebar starts with channel inputs; the blade-section selector shows either hub or shroud controls without recreating inputs or losing precision.
 
 Each distribution/profile plot independently selects actual conformal distance $m'=\int_0^m dm/r$ or physical meridional distance $m$ [mm]. Both start at the selected section's reference leading edge; neither is normalized. Complete pressure/suction outlines retain offsets extending beyond the reference LE/TE. The profile plot uses $\theta$ [rad] and repeats each section at $-2\pi/N$, $0$ and $+2\pi/N$. Switching coordinates is client-side and makes no design API request.

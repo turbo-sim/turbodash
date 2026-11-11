@@ -1,0 +1,22 @@
+[
+  {
+    "case": "inlet_angle",
+    "accepted_fingerprints_match": true,
+    "measured_edits": 3
+  },
+  {
+    "case": "rake",
+    "accepted_fingerprints_match": true,
+    "measured_edits": 3
+  },
+  {
+    "case": "thickness",
+    "accepted_fingerprints_match": true,
+    "measured_edits": 3
+  },
+  {
+    "case": "wall_bow",
+    "accepted_fingerprints_match": true,
+    "measured_edits": 3
+  }
+]

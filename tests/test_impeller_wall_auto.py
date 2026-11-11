@@ -42,16 +42,42 @@ def test_context_is_readonly_and_native_initial_fit_includes_nose(accepted):
     assert set(scene["state"]["objects"]) == {"hub", "shroud"}
     assert scene["auto_commit"] is True
     assert scene["overlay"] == overlay
+    assert scene["state"]["rendering"]["width"] == 560
+    assert scene["state"]["rendering"]["height"] == 380
     marker_x = np.concatenate([record["points"][0] for record in scene["state"]["markers"]])
     nose = np.asarray(next(line["points"] for line in overlay["lines"] if line["name"] == "Hub nose"))
     assert marker_x.min() <= nose[:, 0].min()
+    disk = np.asarray(overlay["patches"][0]["points"])
+    assert marker_x.max() >= disk[:, 0].max()
     result = walls.config_from_state(geometry.config, scene["state"])
     assert result == geometry.config
 
 
+@pytest.mark.parametrize("bore", [False, True])
+def test_disk_patch_is_the_actual_material_profile_including_back_and_bore(accepted, bore):
+    geometry = accepted[0]
+    if bore:
+        config = deepcopy(geometry.config)
+        config["disk"].update(nose_length_m=0.0, bore_radius_m=0.025, back_thickness_m=0.05)
+        geometry = model.validate_config(config)
+    overlay = walls.overlay_data(geometry, geometry._app_disk, 9)
+    patch = overlay["patches"][0]
+    assert patch["name"] == "Impeller disk" and patch["closed"] is True
+    assert 0 < patch["opacity"] < 0.5
+    actual = np.asarray(patch["points"])
+    np.testing.assert_array_equal(actual, 1000 * geometry._app_disk.profile_zr)
+    assert actual[:, 0].max() == 1000 * geometry._app_disk.metadata["back_face_z_m"]
+    if bore:
+        assert actual[:, 1].min() == 25.0
+    else:
+        assert actual[:, 1].min() == 0.0
+
+
 def test_shared_default_is_manual_and_impeller_registers_independent_updates(accepted):
     geometry, overlay = accepted
-    assert WallEditor(walls._ChannelModel).auto_commit is False
+    shared = WallEditor(walls._ChannelModel)
+    assert shared.auto_commit is False
+    assert shared.width == 1100
     app = Dash(__name__)
     layout = walls.register(app, geometry.config, overlay=overlay)
     for method, store in (("updateOverlay", "impeller-channel-overlay"),

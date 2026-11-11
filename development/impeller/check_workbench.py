@@ -55,6 +55,7 @@ def main():
     helpers = runpy.run_path(str(ROOT / "tests/browser_impeller_walls.py"))
     checks, errors, bad_responses = [], [], []
     evaluations, wall_scenes = [], []
+    expected_profile = "Hub"
     expect.set_options(timeout=45000)
     try:
         with sync_playwright() as p:
@@ -89,12 +90,23 @@ def main():
                 if "wall-editor-scene" in output:
                     wall_scenes.append(packet)
 
+            def selected_profile(section):
+                page.wait_for_function(
+                    """section => {
+                      const g=document.querySelector('#impeller-profile-plot .js-plotly-plot');
+                      const visible=g?.data?.filter(t=>t.visible!==false && t.visible!=='legendonly') || [];
+                      return visible.length===3 && visible.every(t=>t.meta.section===section);
+                    }""",
+                    arg=section,
+                )
+
             def accepted():
                 page.wait_for_function(
                     """() => window.__impellerAccepted
                     && window.__impellerAccepted.revision===(window.__impellerDraftRevision ?? 0)
                     && document.getElementById('impeller-status')?.textContent==='Geometry up to date'"""
                 )
+                selected_profile(expected_profile)
 
             def field(path):
                 container = page.locator(f'[data-parameter="{path}"]')
@@ -141,6 +153,24 @@ def main():
                     return ids.every((id,i)=>!i || !!(document.getElementById(ids[i-1])
                         .compareDocumentPosition(document.getElementById(id)) & Node.DOCUMENT_POSITION_FOLLOWING));
                 }""")
+                assert page.evaluate("""() => {
+                    const ids=['impeller-channel-panel','impeller-profile-plot','impeller-angle-plot','impeller-thickness-plot'];
+                    const r=ids.map(id=>document.getElementById(id).closest('section').getBoundingClientRect());
+                    return Math.abs(r[0].top-r[1].top)<3 && Math.abs(r[2].top-r[3].top)<3
+                      && r[1].left>r[0].right && r[2].top>=r[0].bottom
+                      && Math.abs(r[0].left-r[2].left)<3 && Math.abs(r[1].left-r[3].left)<3;
+                }""")
+                assert (
+                    abs(
+                        page.locator(".impeller-sidebar").bounding_box()["width"]
+                        - 397.5
+                    )
+                    < 1
+                )
+                assert (
+                    page.locator("#impeller-disk-settings").get_attribute("open")
+                    is None
+                )
                 assert (
                     page.locator(
                         '#impeller-channel-panel [data-parameter="disk.nose_length_m"]'
@@ -148,7 +178,10 @@ def main():
                     == 1
                 )
                 checks.append(
-                    "one editable meridional view first, then profiles, angles and thickness; nose controls in channel panel"
+                    "desktop 2×2 grid places channel/profiles above angle/thickness, with 25% wider sidebar and collapsed disk settings"
+                )
+                page.locator("#impeller-engineering-grid").screenshot(
+                    path=str(args.output / "engineering_grid.png")
                 )
 
                 assert page.evaluate("""() => {
@@ -162,41 +195,52 @@ def main():
                     });
                 }""")
                 checks.append(
-                    "complete hub and shroud profiles show exactly three adjacent blades at actual angular pitch"
+                    "both section profiles are cached with exactly three closed adjacent blades at actual angular pitch"
                 )
 
                 before = len(evaluations)
                 revision = page.evaluate("window.__impellerDraftRevision ?? 0")
-                for key in ("profile", "angle", "thickness"):
-                    graph = f"impeller-{key}-plot"
-                    selector = page.locator(f"#impeller-{key}-coordinate")
-                    selector.locator('input[type="radio"]').nth(1).check()
-                    page.wait_for_function(
-                        """id => {
-                        const g=document.querySelector('#'+id+' .js-plotly-plot');
-                        return g.data.every(t=>t.x.length===t.meta.coordinates.m.length
-                          && t.x.every((v,i)=>v===t.meta.coordinates.m[i]))
-                          && g.layout.xaxis.title.text.includes('mm');
-                    }""",
-                        arg=graph,
-                    )
-                    if key == "profile":
-                        assert page.locator(f"#{graph} .js-plotly-plot").evaluate(
-                            "g=>g.layout.yaxis.scaleanchor!=='x'"
-                        )
-                    selector.locator('input[type="radio"]').nth(0).check()
-                    page.wait_for_function(
-                        """id => {
-                        const g=document.querySelector('#'+id+' .js-plotly-plot');
-                        return g.data.every(t=>t.x.length===t.meta.coordinates.m_prime.length
-                          && t.x.every((v,i)=>v===t.meta.coordinates.m_prime[i]));
-                    }""",
-                        arg=graph,
-                    )
+                selected_profile("Hub")
+                page.locator('#impeller-profile-section input[type="radio"]').nth(
+                    1
+                ).check()
+                expected_profile = "Shroud"
+                selected_profile(expected_profile)
                 assert len(evaluations) == before
                 assert page.evaluate("window.__impellerDraftRevision ?? 0") == revision
                 checks.append(
-                    "all three m′/m selectors switch actual coordinates entirely clientside, with no geometry API request"
+                    "profile Hub/Shroud toggle shows exactly three selected-span traces and makes no design API request"
+                )
+                for key in ("profile", "angle", "thickness"):
+                    graph = f"impeller-{key}-plot"
+                    selector = page.locator(f"#impeller-{key}-coordinate")
+                    expect(selector.locator('input[type="radio"]')).to_have_count(4)
+                    for index, kind in (
+                        (1, "m"),
+                        (2, "m_prime_normalized"),
+                        (3, "m_normalized"),
+                        (0, "m_prime"),
+                    ):
+                        selector.locator('input[type="radio"]').nth(index).check()
+                        page.wait_for_function(
+                            """({id,kind}) => {
+                            const g=document.querySelector('#'+id+' .js-plotly-plot');
+                            return g.layout.meta.coordinate_kind===kind
+                              && g.data.every(t=>t.x.length===t.meta.coordinates[kind].length
+                              && t.x.every((v,i)=>v===t.meta.coordinates[kind][i]));
+                        }""",
+                            arg={"id": graph, "kind": kind},
+                        )
+                        if key == "profile":
+                            assert page.locator(f"#{graph} .js-plotly-plot").evaluate(
+                                "(g,prime)=>(g.layout.yaxis.scaleanchor==='x')===prime",
+                                kind == "m_prime",
+                            )
+                            selected_profile(expected_profile)
+                assert len(evaluations) == before
+                assert page.evaluate("window.__impellerDraftRevision ?? 0") == revision
+                checks.append(
+                    "all 12 actual/normalized axis selections switch cached coordinates clientside and preserve the selected profile span"
                 )
 
                 hub = "sections.0.camberline.inlet_metal_angle_deg"
@@ -266,6 +310,15 @@ def main():
                 )
 
                 overlay = page.locator("#wall-editor-overlay")
+                page.wait_for_function(
+                    "document.getElementById('wall-editor-overlay')?.dataset.patchesReady==='true'"
+                )
+                disk_patch = overlay.locator('polygon[data-name="Impeller disk"]')
+                expect(disk_patch).to_have_count(1)
+                assert (
+                    disk_patch.get_attribute("data-render-layer") == "native-reference"
+                )
+                assert disk_patch.get_attribute("points")
                 for name in ("Hub nose", "Leading edge", "Trailing edge"):
                     line = overlay.locator(f'polyline[data-name="{name}"]')
                     expect(line).to_have_count(1)
@@ -320,6 +373,43 @@ def main():
                 )
                 checks.append(
                     "nose, LE and TE overlays track accepted geometry without rebuilding unchanged native walls"
+                )
+                flat_disk = None
+                for path, value in (
+                    ("disk.nose_length_m", 0),
+                    ("disk.bore_radius_m", 5),
+                    ("disk.bore_radius_m", 0),
+                    ("disk.nose_length_m", 45),
+                ):
+                    before_eval = len(evaluations)
+                    before_walls = len(wall_scenes)
+                    edit(path, value)
+                    page.wait_for_function("""() => {
+                        const svg=document.getElementById('wall-editor-overlay');
+                        return svg?.dataset.patchesReady==='true'
+                          && svg.dataset.fingerprint===window.__impellerAccepted.fingerprint;
+                    }""")
+                    points = disk_patch.get_attribute("points")
+                    assert points and "NaN" not in points and "Infinity" not in points
+                    if path == "disk.nose_length_m" and value == 0:
+                        flat_disk = points
+                        expect(field("disk.bore_radius_m")).to_be_enabled()
+                    if path == "disk.bore_radius_m" and value == 5:
+                        assert points != flat_disk
+                        assert (
+                            page.evaluate(
+                                "window.__impellerAccepted.config.disk.bore_radius_m"
+                            )
+                            == 0.005
+                        )
+                    assert len(evaluations) == before_eval + 1
+                    assert len(wall_scenes) == before_walls
+                    assert page.evaluate(
+                        "window.__checkedWallCanvas===document.querySelector('#wall-editor-viewport canvas')"
+                    )
+                expect(field("disk.bore_radius_m")).to_be_disabled()
+                checks.append(
+                    "filled disk reference updates rounded/flat/bored material boundaries without rebuilding native walls"
                 )
 
                 # Complete one actual pointer drag; no Apply button is clicked.
@@ -447,6 +537,19 @@ def main():
                     path=str(args.output / "channel.png")
                 )
 
+                page.set_viewport_size({"width": 1180, "height": 1100})
+                page.wait_for_function(
+                    "Math.abs(document.querySelector('.impeller-sidebar').getBoundingClientRect().width-356.25)<1"
+                )
+                page.wait_for_function(
+                    """() => ['profile','angle','thickness'].every(key=>{
+                    const graph=document.querySelector('#impeller-'+key+'-plot .js-plotly-plot');
+                    return graph && Math.abs(graph._fullLayout.width-graph.getBoundingClientRect().width)<3;
+                })"""
+                )
+                checks.append(
+                    "smaller desktop sidebar retains the requested 25% width increase"
+                )
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.locator("#impeller-channel-panel").scroll_into_view_if_needed()
                 page.wait_for_function(
@@ -458,8 +561,15 @@ def main():
                 assert page.evaluate(
                     "document.documentElement.scrollWidth <= innerWidth"
                 )
+                assert page.evaluate("""() => {
+                    const a=document.getElementById('impeller-channel-panel').getBoundingClientRect();
+                    const b=document.getElementById('impeller-profile-plot').closest('section').getBoundingClientRect();
+                    return Math.abs(a.left-b.left)<2 && b.top>=a.bottom;
+                }""")
                 page.screenshot(path=str(args.output / "mobile.png"), full_page=True)
-                checks.append("mobile workbench fits without horizontal overflow")
+                checks.append(
+                    "mobile workbench uses one column with correctly resized plots and no horizontal overflow"
+                )
                 assert not errors, errors
                 assert not bad_responses, bad_responses
                 result = {

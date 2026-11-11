@@ -117,6 +117,7 @@ def create_app(initial_config=None):
         Input("impeller-profile-coordinate", "value"),
         Input("impeller-angle-coordinate", "value"),
         Input("impeller-thickness-coordinate", "value"),
+        Input("impeller-profile-section", "value"),
     )
     app.clientside_callback(
         ClientsideFunction(namespace="impeller", function_name="selectSection"),

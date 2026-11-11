@@ -255,3 +255,29 @@ assert(invoke(noop,latest,2).every(v=>v===noUpdate));
 assert(updates.some(u=>u.id==='impeller-wall-ack'));
 assert.equal(window.__impellerDraftRevision,1);
 """)
+
+
+def test_normalized_axes_and_single_section_profile_persist_on_geometry_accept():
+    run_client(r"""
+const trace=(kind,section)=>({name:section,x:[0,1,2],y:[1,2,3],visible:section==='Hub',
+  meta:{kind,section,coordinates:{m_prime:[0,1,2],m:[0,50,200],
+    m_prime_normalized:[0,.5,1],m_normalized:[0,.25,1]}}});
+const figure=kind=>({data:[trace(kind,'Hub'),trace(kind,'Shroud')],
+  layout:{uirevision:kind,meta:{coordinate_equal_scale:kind==='profile'},yaxis:{scaleanchor:'x'}}});
+const figures={angles:figure('angle'),thickness:figure('thickness'),profiles:figure('profile')};
+app.coordinates('m_normalized','m_prime_normalized','m_normalized','shroud');
+window.__impellerDraftRevision=1;
+const packet={valid:true,revision:1,fingerprint:'first',config:{},figures,metrics:[],warnings:[]};
+let result=app.accept(packet,1);
+assert.deepEqual(result[0].data[0].x,[0,.5,1]);
+assert.deepEqual(result[1].data[0].x,[0,.25,1]);
+assert.deepEqual(result[2].data.map(t=>t.visible),[false,true]);
+assert.equal(result[2].layout.yaxis.scaleanchor,null);
+assert.deepEqual(figures.profiles.data.map(t=>t.visible),[true,false]);
+assert(result[0].layout.xaxis.title.text.includes('Normalized conformal'));
+window.__impellerDraftRevision=2;
+result=app.accept({...packet,revision:2,fingerprint:'second'},2);
+assert.deepEqual(result[2].data.map(t=>t.visible),[false,true]);
+assert.deepEqual(result[2].data[1].x,[0,.25,1]);
+assert.deepEqual(result[2].data[1].y,[1,2,3]);
+""")

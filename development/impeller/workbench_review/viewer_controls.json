@@ -1,11 +1,21 @@
 {
+  "signed_views": [
+    "+xy",
+    "-xy",
+    "+yz",
+    "-yz",
+    "+zx",
+    "-zx"
+  ],
   "cap_crease_vertices": 332,
   "grid_lines": 2822,
   "points": 1494,
   "page_errors": [],
   "browser": "157.0.4341.46",
   "checks": [
-    "orthographic XY/YZ/ZX projection and axis directions",
+    "six signed orthographic XY/YZ/ZX projections and axis directions",
+    "opposite views reverse horizontal orientation with stable up axis",
+    "unsigned projection aliases retain their original viewing direction",
     "locked planar rotation",
     "3D camera restoration",
     "native color pickers and opacity",

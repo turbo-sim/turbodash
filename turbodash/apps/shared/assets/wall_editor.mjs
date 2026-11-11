@@ -139,6 +139,37 @@ async function prepareOverlay(session,base,root) {
     }
 }
 
+function disposePatches(session) {
+    for(const mesh of session.patchMeshes || []) {
+        session.patchOwner?.referenceScene?.remove(mesh);
+        mesh.geometry.dispose();mesh.material.dispose();
+    }
+    session.patchMeshes=[];session.patchOwner=null;session.patchVersion=null;
+}
+
+function drawPatches(session,owner) {
+    if(session.patchOwner===owner && session.patchVersion===session.overlayVersion) return false;
+    disposePatches(session);
+    session.patchOwner=owner;session.patchVersion=session.overlayVersion;
+    for(const record of session.overlay?.patches || []) {
+        if(record.points.length<3) continue;
+        const shape=new session.THREE.Shape();
+        shape.moveTo(record.points[0][0],record.points[0][1]);
+        for(const point of record.points.slice(1)) shape.lineTo(point[0],point[1]);
+        shape.closePath();
+        const mesh=new session.THREE.Mesh(new session.THREE.ShapeGeometry(shape),
+            new session.THREE.MeshBasicMaterial({color:record.color,transparent:true,
+                opacity:record.opacity ?? 0.18,side:session.THREE.DoubleSide,
+                depthTest:false,depthWrite:false}));
+        mesh.name=record.name;mesh.renderOrder=-100;mesh.frustumCulled=false;
+        // Native wall curves and control points render in the main scene after
+        // this reference layer. The disk never becomes an editable object.
+        owner.referenceScene.add(mesh);session.patchMeshes.push(mesh);
+    }
+    owner.render();
+    return true;
+}
+
 function drawOverlay(session,owner) {
     if(current!==session || !session.isCurrent()) return;
     if(session.owner!==owner) session.overlayDrawKey=null;
@@ -150,13 +181,16 @@ function drawOverlay(session,owner) {
                 const p=session.state.objects[name].geometry.parameters.control_points.values;
                 for(let i=0;i<p[0].length;i++) points.push(new session.THREE.Vector3(p[0][i],p[1][i],p[2]?.[i] || 0));
             }
-            for(const line of session.overlay?.lines || [])
-                for(const point of line.points) points.push(new session.THREE.Vector3(point[0],point[1],0));
+            const records=[...(session.overlay?.lines || []),...(session.overlay?.patches || [])];
+            for(const record of records)
+                for(const point of record.points) points.push(new session.THREE.Vector3(point[0],point[1],0));
             return new session.THREE.Box3().setFromPoints(points);
         };
         owner.__turbodashOverlayBounds=true;
     }
     if(!session.svg || !session.overlay) return;
+    const changedPatches=drawPatches(session,owner);
+    session.svg.dataset.patchesReady=changedPatches ? 'pending':'true';
     if(session.svg.parentNode!==owner.viewport) owner.viewport.append(session.svg);
     const width=owner.viewport.clientWidth,height=owner.viewport.clientHeight;
     const nativeRect=owner.plotRectangle(width,height),camera=owner.camera;
@@ -182,11 +216,18 @@ function drawOverlay(session,owner) {
     clip.append(make('rect',{x:rect.left,y:rect.top,width:rect.width,height:rect.height}));
     const defs=make('defs');defs.append(clip);
     const group=make('g',{'clip-path':'url(#wall-overlay-clip)'});
+    const project=points=>points.map(point=>{
+        const p=new session.THREE.Vector3(point[0],point[1],0).project(camera);
+        return `${rect.left+(p.x+1)*rect.width/2},${rect.top+(1-p.y)*rect.height/2}`;
+    }).join(' ');
+    for(const patch of session.overlay.patches || []) {
+        group.append(make('polygon',{points:project(patch.points),fill:'none',
+            stroke:patch.color,'stroke-opacity':0.55,'stroke-width':1,
+            'data-name':patch.name,'data-render-layer':'native-reference',
+            'vector-effect':'non-scaling-stroke'}));
+    }
     for(const line of session.overlay.lines) {
-        const points=line.points.map(point=>{
-            const p=new session.THREE.Vector3(point[0],point[1],0).project(camera);
-            return `${rect.left+(p.x+1)*rect.width/2},${rect.top+(1-p.y)*rect.height/2}`;
-        }).join(' ');
+        const points=project(line.points);
         const path=make('polyline',{points,fill:'none',stroke:line.color,'stroke-width':1.8,
             'data-name':line.name,'vector-effect':'non-scaling-stroke'});
         group.append(path);
@@ -258,6 +299,7 @@ export function mount(scene, base, isCurrent = () => true) {
 async function mountSession(session, scene, base) {
     if (current !== session || !session.isCurrent()) return {superseded: true};
     rendered?.cleanup?.();
+    if(rendered) disposePatches(rendered);
     rendered?.svg?.remove();
     rendered?.controller?.dispose();
     rendered = null;

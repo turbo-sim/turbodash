@@ -83,7 +83,7 @@ def test_dense_graph_lines_resolve_maintained_laws_without_spline_overshoot(
         aq = probes(angle)
         expected = np.degrees(
             turning_angle(
-                aq / section.mapping.prime_length,
+                aq,
                 section.parameters["camberline"],
             )
         )
@@ -91,11 +91,7 @@ def test_dense_graph_lines_resolve_maintained_laws_without_spline_overshoot(
         assert np.max(abs(actual - expected)) < 0.006
         tq = probes(thickness)
         parameters = _section_thickness(section.parameters, section.mapping.length_m)
-        expected = (
-            1000
-            * section.mapping.length_m
-            * denton_thickness(tq / section.mapping.prime_length, parameters)[1]
-        )
+        expected = 1000 * section.mapping.length_m * denton_thickness(tq, parameters)[1]
         actual = np.interp(tq, np.asarray(thickness.x), np.asarray(thickness.y))
         assert np.max(abs(actual - expected)) < 0.0011
         assert len(angle.x) <= 4000 and len(thickness.x) <= 4000

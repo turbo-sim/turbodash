@@ -133,7 +133,7 @@ def _coordinates(section, prime):
 def _coordinate_meta(section, prime, name, kind, **extra):
     return {
         "coordinates": _coordinates(section, prime),
-        "x_kind": "m_prime",
+        "x_kind": "m_prime_normalized",
         "section": name,
         "kind": kind,
         **extra,
@@ -141,16 +141,14 @@ def _coordinate_meta(section, prime, name, kind, **extra):
 
 
 def _coordinate_figure(key, ylabel, *, equal_scale=False):
-    figure = _figure(key, "Conformal distance m′ = ∫ dm/r", ylabel)
+    figure = _figure(key, "Normalized conformal distance m′/m′tot [−]", ylabel)
     figure.update_layout(
         meta={
             "coordinate_axis": True,
-            "coordinate_kind": "m_prime",
+            "coordinate_kind": "m_prime_normalized",
             "coordinate_equal_scale": equal_scale,
         }
     )
-    if equal_scale:
-        figure.update_yaxes(scaleanchor="x", scaleratio=1)
     return figure
 
 
@@ -200,7 +198,7 @@ def _add_profiles(figure, geometry, section, name, color, count):
     for blade_index in (-1, 0, 1):
         figure.add_trace(
             go.Scatter(
-                x=outline[:, 0],
+                x=coordinates["m_prime_normalized"],
                 y=outline[:, 1] + blade_index * pitch,
                 name=name,
                 legendgroup=name,
@@ -210,19 +208,19 @@ def _add_profiles(figure, geometry, section, name, color, count):
                 line=dict(
                     color=color,
                     width=2.2 if blade_index == 0 else 1.5,
-                    dash="solid" if name == "Hub" else "dash",
+                    dash="solid",
                 ),
                 opacity=1 if blade_index == 0 else 0.68,
                 meta={
                     "coordinates": coordinates,
-                    "x_kind": "m_prime",
+                    "x_kind": "m_prime_normalized",
                     "section": name,
                     "kind": "profile",
                     "blade_index": blade_index,
                 },
                 hovertemplate=name
                 + f" · blade {blade_index:+d}"
-                + "<br>m′=%{x:.5f}<br>θ=%{y:.5f} rad<extra></extra>",
+                + "<br>m′/m′tot=%{x:.5f}<br>θ=%{y:.5f} rad<extra></extra>",
             )
         )
 
@@ -258,38 +256,36 @@ def build_figures(
             (angle_u, beta), (thickness_u, full) = _section_laws(
                 section, display_points
             )
+        angle_meta = _coordinate_meta(
+            section, section.mapping.prime_length * angle_u, name, "angle"
+        )
+        thickness_meta = _coordinate_meta(
+            section, section.mapping.prime_length * thickness_u, name, "thickness"
+        )
         figures["angles"].add_trace(
             go.Scatter(
-                x=section.mapping.prime_length * angle_u,
+                x=angle_meta["coordinates"]["m_prime_normalized"],
                 y=np.degrees(beta),
                 name=name,
                 mode="lines",
                 line=dict(color=color, width=2.3),
-                meta=_coordinate_meta(
-                    section, section.mapping.prime_length * angle_u, name, "angle"
-                ),
-                hovertemplate=name + "<br>m′=%{x:.5f}<br>β=%{y:.3f}°<extra></extra>",
+                meta=angle_meta,
+                hovertemplate=name
+                + "<br>m′/m′tot=%{x:.5f}<br>β=%{y:.3f}°<extra></extra>",
             )
         )
         figures["thickness"].add_trace(
             go.Scatter(
-                x=section.mapping.prime_length * thickness_u,
+                x=thickness_meta["coordinates"]["m_prime_normalized"],
                 y=full * 1000,
                 name=name,
                 mode="lines",
                 line=dict(color=color, width=2.3),
-                meta=_coordinate_meta(
-                    section,
-                    section.mapping.prime_length * thickness_u,
-                    name,
-                    "thickness",
-                ),
-                hovertemplate=name + "<br>m′=%{x:.5f}<br>t=%{y:.4f} mm<extra></extra>",
+                meta=thickness_meta,
+                hovertemplate=name
+                + "<br>m′/m′tot=%{x:.5f}<br>t=%{y:.4f} mm<extra></extra>",
             )
         )
-        # Dashed shroud remains distinguishable when both thickness laws coincide.
-        if index == -1:
-            figures["thickness"].data[-1].line.dash = "dash"
         _add_profiles(
             figures["profiles"], geometry, section, name, color, display_points
         )

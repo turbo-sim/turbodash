@@ -37,23 +37,26 @@ def case():
     return geometry, figures
 
 
-def test_distribution_axes_are_actual_section_distances_and_keep_existing_laws(case):
+def test_default_normalized_axes_keep_actual_distances_and_existing_laws(case):
     geometry, figures = case
     for key in ("angles", "thickness"):
         figure = figures[key]
         assert figure.layout.meta["coordinate_axis"] is True
-        assert "m′" in figure.layout.xaxis.title.text
+        assert figure.layout.meta["coordinate_kind"] == "m_prime_normalized"
+        assert "m′/m′tot" in figure.layout.xaxis.title.text
         for trace, section in zip(
             figure.data, (geometry.sections[0], geometry.sections[-1])
         ):
-            q = np.asarray(trace.x)
+            q = np.asarray(trace.meta["coordinates"]["m_prime"])
             u = q / section.mapping.prime_length
             assert q[0] == 0
             assert q[-1] == section.mapping.prime_length
             assert len(q) >= 601
             assert np.all(np.diff(q) > 0)
-            assert trace.meta["x_kind"] == "m_prime"
+            assert trace.meta["x_kind"] == "m_prime_normalized"
             assert_array_equal(q, trace.meta["coordinates"]["m_prime"])
+            assert_array_equal(trace.x, u)
+            assert_array_equal(np.asarray(trace.x)[[0, -1]], [0, 1])
             physical = np.asarray(trace.meta["coordinates"]["m"])
             assert_allclose(
                 physical[[0, -1]], [0, 1000 * section.mapping.length_m], atol=1e-12
@@ -73,8 +76,10 @@ def test_distribution_axes_are_actual_section_distances_and_keep_existing_laws(c
                 law = _section_thickness(section.parameters, section.mapping.length_m)
                 expected = 1000 * section.mapping.length_m * denton_thickness(u, law)[1]
             assert_allclose(trace.y, expected, rtol=2e-12, atol=1e-11)
-    # The two sections do not both end at 1: each uses its own actual extent.
-    ends = [trace.x[-1] for trace in figures["angles"].data]
+    # Both normalized curves end at 1 but retain distinct actual extents.
+    ends = [
+        trace.meta["coordinates"]["m_prime"][-1] for trace in figures["angles"].data
+    ]
     assert not np.isclose(ends[0], ends[1])
     assert not np.isclose(ends[0], 1)
     assert not np.isclose(ends[1], 1)
@@ -84,8 +89,7 @@ def test_profiles_are_three_complete_adjacent_blades_at_the_actual_pitch(case):
     geometry, figures = case
     figure = figures["profiles"]
     assert figure.layout.meta["coordinate_equal_scale"] is True
-    assert figure.layout.yaxis.scaleanchor == "x"
-    assert figure.layout.yaxis.scaleratio == 1
+    assert figure.layout.yaxis.scaleanchor is None
     assert "[rad]" in figure.layout.yaxis.title.text
     assert len(figure.data) == 6
     assert [trace.visible for trace in figure.data] == [True] * 3 + [False] * 3
@@ -97,7 +101,7 @@ def test_profiles_are_three_complete_adjacent_blades_at_the_actual_pitch(case):
         assert len(center.x) >= 1201
         assert center.x[0] == center.x[-1] and center.y[0] == center.y[-1]
         assert np.any(np.diff(center.x) > 0) and np.any(np.diff(center.x) < 0)
-        assert center.line.dash == ("solid" if name == "Hub" else "dash")
+        assert center.line.dash == "solid"
         for trace in traces:
             assert_array_equal(trace.x, center.x)
             assert_allclose(
@@ -112,7 +116,7 @@ def test_profile_coordinates_keep_side_protrusions_and_reference_profile_points(
     geometry, figures = case
     for trace_index, section in ((1, geometry.sections[0]), (4, geometry.sections[-1])):
         trace = figures["profiles"].data[trace_index]
-        q = np.asarray(trace.x)
+        q = np.asarray(trace.meta["coordinates"]["m_prime"])
         theta = np.asarray(trace.y)
         physical = np.asarray(trace.meta["coordinates"]["m"])
         # Offset sides can extend past the reference camber LE/TE. Their true
@@ -123,6 +127,7 @@ def test_profile_coordinates_keep_side_protrusions_and_reference_profile_points(
         normalized_prime = np.asarray(trace.meta["coordinates"]["m_prime_normalized"])
         normalized_physical = np.asarray(trace.meta["coordinates"]["m_normalized"])
         assert_array_equal(normalized_prime, q / section.mapping.prime_length)
+        assert_array_equal(trace.x, normalized_prime)
         assert_allclose(
             normalized_physical,
             physical / (1000 * section.mapping.length_m),

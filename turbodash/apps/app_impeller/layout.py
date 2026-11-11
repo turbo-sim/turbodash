@@ -36,7 +36,7 @@ def _plot(identifier, title, figure, caption, coordinate_id):
                             {"label": "m′/m′tot", "value": "m_prime_normalized"},
                             {"label": "m/mtot", "value": "m_normalized"},
                         ],
-                        value="m_prime",
+                        value="m_prime_normalized",
                         inline=True,
                         className="impeller-segmented impeller-coordinate-selector",
                     ),

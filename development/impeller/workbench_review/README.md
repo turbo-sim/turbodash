@@ -2,6 +2,8 @@
 
 ## Grid and display follow-up
 
+Current display defaults: all three distribution/profile plots start at $m'/m'_{\mathrm{tot}}$, and shroud curves are solid orange. All other coordinate options remain available.
+
 The four engineering figures now use a desktop **2×2 grid**: meridional channel and full blade profiles above angle and thickness. The left control pane is 25% wider (397.5 px at the normal desktop breakpoint). Smaller screens use one figure column. Nose/disk settings expand beneath the channel editor to leave room for its plot.
 
 The meridional view includes a translucent **disk material section**, derived from the generated disk's complete boundary, including nose, back face and bore. Its fill is behind the walls and control points; the outline and LE/TE overlays remain visible. Disk changes do not remount the wall editor.

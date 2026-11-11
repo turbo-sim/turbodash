@@ -139,6 +139,14 @@ def main():
                     && document.getElementById('wall-editor-overlay')?.dataset.fingerprint===window.__impellerAccepted.fingerprint"""
                 )
                 helpers["state"](page)
+                assert page.evaluate("""() => ['profile','angle','thickness'].every(key=>{
+                    const g=document.querySelector('#impeller-'+key+'-plot .js-plotly-plot');
+                    return g.layout.meta.coordinate_kind==='m_prime_normalized'
+                      && g.data.every(t=>t.meta.x_kind==='m_prime_normalized'
+                        && t.x.every((value,index)=>value===t.meta.coordinates.m_prime_normalized[index]))
+                      && g.data.filter(t=>t.meta.section==='Shroud').every(t=>
+                        t.line.color==='#d16b27' && (!t.line.dash || t.line.dash==='solid'));
+                })""")
                 page.on("request", request_seen)
 
                 assert page.locator("#impeller-channel-plot").count() == 0

@@ -11,7 +11,7 @@
       m_prime_normalized:{label:'m′/m′tot',title:'Normalized conformal distance m′/m′tot [−]'},
       m_normalized:{label:'m/mtot',title:'Normalized meridional distance m/mtot [−]'}
     };
-    kind=Object.hasOwn(kinds,kind) ? kind:'m_prime';
+    kind=Object.hasOwn(kinds,kind) ? kind:'m_prime_normalized';
     const result=clone(figure), selected=window.__impellerProfileSection || 'hub';
     for(const trace of result.data || []) {
       if(!trace.meta?.coordinates?.[kind]) continue;

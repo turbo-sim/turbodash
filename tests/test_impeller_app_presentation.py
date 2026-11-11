@@ -43,16 +43,15 @@ def test_shared_hub_shroud_figures_match_evaluated_sections(geometry):
         for trace, section in zip(
             figures[key].data, (geometry.sections[0], geometry.sections[-1])
         ):
-            assert_allclose(
-                trace.x, geometry.u * section.mapping.prime_length, rtol=0, atol=0
-            )
+            assert_allclose(trace.x, geometry.u, rtol=0, atol=1e-15)
             expected = (
                 np.degrees(section.beta)
                 if key == "angles"
                 else section.target_thickness_m * 1000
             )
             assert_allclose(trace.y, expected, rtol=0, atol=0)
-    assert figures["thickness"].data[1].line.dash == "dash"
+    assert figures["thickness"].data[1].line.dash in (None, "solid")
+    assert figures["thickness"].data[1].line.color == plots.SHROUD_COLOR
     assert figures["channel"].layout.yaxis.scaleanchor == "x"
     assert_allclose(
         figures["stacking"].data[1].y,
@@ -91,4 +90,6 @@ def test_control_batch_order_matches_rendered_fields(geometry):
         "free",
         "trailing_edge",
     }
-    assert getattr(dropdowns["impeller-angle-interpolation"], "disabled", False) is False
+    assert (
+        getattr(dropdowns["impeller-angle-interpolation"], "disabled", False) is False
+    )

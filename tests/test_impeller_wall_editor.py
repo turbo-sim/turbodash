@@ -88,15 +88,75 @@ def test_non_wall_changes_are_rejected(baseline, mutation):
         walls.config_from_state(config, state)
 
 
-def test_stale_commit_does_not_replace_newer_engineering_inputs(baseline):
+@pytest.mark.parametrize(
+    "edit",
+    ["angles", "rake", "thickness", "disk", "footprint", "count", "numerics", "metadata"],
+)
+def test_wall_apply_preserves_unrelated_current_draft_edits(baseline, edit):
     config, scene = baseline
     updated = deepcopy(config)
-    updated["sections"][0]["camberline"]["turning_location"] += 0.05
+    if edit == "angles":
+        updated["sections"][0]["camberline"]["turning_location"] += 0.05
+    elif edit == "rake":
+        updated["rake"]["angle_deg"] = -12.375
+    elif edit == "thickness":
+        updated["sections"][-1]["thickness"]["maximum_thickness_m"] *= 1.05
+    elif edit == "disk":
+        updated["disk"]["nose_length_m"] += 0.005
+    elif edit == "footprint":
+        updated["blade_edges"]["leading_shroud"] = 0.02
+    elif edit == "count":
+        updated["blade_count"] += 1
+    elif edit == "numerics":
+        updated["numerics"]["integration_points"] = 501
+    else:
+        updated["name"] = "Edited description"
+        updated["source"]["note"] = "Unrelated provenance"
+    state = deepcopy(scene["state"])
+    points(state)[0][3] += 1.0
+    assert walls.identity(updated) == scene["identity"]
+    result = walls.apply_commit(
+        updated, {"identity": scene["identity"], "state": state}
+    )
+    assert result["control_point_displacements"]
+    assert {
+        key: value
+        for key, value in result.items()
+        if key != "control_point_displacements"
+    } == {
+        key: value
+        for key, value in updated.items()
+        if key != "control_point_displacements"
+    }
+
+
+@pytest.mark.parametrize("edit", ["dimensions", "hub", "shroud", "refinements"])
+def test_stale_commit_does_not_replace_newer_wall_inputs(baseline, edit):
+    config, scene = baseline
+    updated = deepcopy(config)
+    if edit == "dimensions":
+        updated["dimensions"]["outlet_radius"] *= 1.01
+    elif edit in ("hub", "shroud"):
+        updated[edit]["bow"] += 0.001
+    else:
+        updated["control_point_displacements"] = {"hub": {"2": [0.001, 0.001]}}
+    before = deepcopy(updated)
     with pytest.raises(ValueError, match="Engineering inputs changed"):
         walls.apply_commit(
             updated, {"identity": scene["identity"], "state": scene["state"]}
         )
-    assert updated["control_point_displacements"] == {}
+    assert updated == before
+
+
+def test_shared_editor_default_identity_still_includes_unrelated_inputs(baseline):
+    from turbodash.apps.shared.wall_editor import WallEditor
+
+    config, _ = baseline
+    updated = deepcopy(config)
+    updated["rake"]["angle_deg"] = 5
+    shared = WallEditor(walls._ChannelModel)
+    assert shared.identity(updated) != shared.identity(config)
+    assert walls.identity(updated) == walls.identity(config)
 
 
 def test_dragged_channel_enters_same_geometry_pipeline_and_clear_restores_it(baseline):
@@ -131,14 +191,14 @@ def test_channel_crossing_is_rejected_before_native_editor_acceptance(baseline):
         walls.evaluate_edit(config, scene["state"], "hub", packet)
 
 
-def test_revision_refresh_discards_unapplied_edits_even_for_unchanged_config(baseline):
+def test_wall_revision_forces_refresh_and_tags_out_of_order_responses(baseline):
     from dash import Dash
 
     config, scene = baseline
     app = Dash(__name__)
     walls.register(app, config)
     callback = app.callback_map["wall-editor-scene.data"]
-    assert callback["inputs"] == [{"id": "impeller-revision", "property": "data"}]
+    assert callback["inputs"] == [{"id": "impeller-wall-revision", "property": "data"}]
     assert all("draft-config.data" not in output for output in app.callback_map)
     edited = deepcopy(scene["state"])
     points(edited)[0][3] += 1.0

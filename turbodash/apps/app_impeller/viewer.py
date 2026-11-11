@@ -7,13 +7,17 @@ recreates the canvas or resets the user's camera and display controls.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
+import numpy as np
 from dash import Input, Output, dcc, html
 from flask import Response
 
-from turbodash.geometry.impeller.disk import build_disk
+from turbodash.geometry.impeller.disk import build_disk, _revolve_profile
+from turbodash.geometry.impeller.geometry import _build_section, _SectionInterpolator
 from turbodash.geometry.impeller.output import (
     _grid_surface,
-    _wall_points,
+    _xyz,
     blade_surface,
 )
 from turbodash.visualization.impeller_assets import inline_viewer_assets
@@ -21,37 +25,106 @@ from turbodash.visualization.impeller_assets import inline_viewer_assets
 FRAME_ROUTE = "/_impeller_preview"
 
 
+def _display_geometry(geometry):
+    """Sample the exact section family on a fixed, bounded display grid."""
+    v = np.linspace(0, 1, 9)
+    interpolate = geometry._section_interpolator or _SectionInterpolator(
+        geometry.config, geometry.mapping
+    )
+    controls = [interpolate(float(span)) for span in v]
+    features = [
+        value
+        for control in controls
+        for value in (
+            control["thickness"]["maximum_thickness_location"],
+            control["thickness"]["leading_edge_fraction"],
+            1 - control["thickness"]["trailing_edge_fraction"],
+        )
+    ]
+    u = np.unique(np.r_[0.5 * (1 - np.cos(np.linspace(0, np.pi, 81))), features])
+    u = u[np.r_[True, np.diff(u) > 1e-13]]
+    u[0], u[-1] = 0.0, 1.0
+    sections = [
+        _build_section(
+            geometry.mapping,
+            control,
+            u,
+            geometry.config["numerics"]["integration_points"],
+            rake=geometry.rake_control,
+        )
+        for control in controls
+    ]
+    return replace(
+        geometry,
+        u=u,
+        v=v,
+        sections=sections,
+        plus=np.stack([s.plus for s in sections]),
+        minus=np.stack([s.minus for s in sections]),
+        camber=np.stack([s.camber for s in sections]),
+    )
+
+
+def _sample_rows(points, count):
+    points = np.asarray(points)
+    indices = np.unique(
+        np.rint(np.linspace(0, len(points) - 1, min(count, len(points)))).astype(int)
+    )
+    return points[indices]
+
+
+def _display_disk(disk):
+    """Reuse a checked profile without repeating its validation or root union."""
+    hub = _sample_rows(disk.hub_profile_zr, 41)
+    nose = getattr(disk, "nose_profile_zr", None)
+    if nose is not None:
+        nose = _sample_rows(nose, 25)
+        profile = np.vstack((nose[:-1], hub, disk.profile_zr[-2:]))
+        edge_regions = np.zeros(len(profile), dtype=np.int64)
+        edge_regions[-3:] = [1, 2, 3]
+    else:
+        profile = np.vstack((hub, disk.profile_zr[-3:]))
+        edge_regions = np.zeros(len(profile), dtype=np.int64)
+        edge_regions[-4:] = [1, 2, 3, 4]
+    mesh, regions = _revolve_profile(profile, 48, edge_regions)
+    return mesh, regions, len(hub)
+
+
 def payload(geometry, disk=None):
     """Build one indexed blade and reference surfaces for a validated geometry.
 
-    Preview resolution is selected by the caller. Display sampling does not
-    redefine accepted design inputs or the resolution of exported surfaces.
+    Fixed display limits are independent of the authoritative sampling grid.
+    Accepted inputs, fingerprint and full-resolution exports remain unchanged.
     """
     disk = (
         disk
         if disk is not None
-        else build_disk(geometry, stream_samples=81, angular_samples=80)
+        else build_disk(
+            geometry,
+            stream_samples=101,
+            angular_samples=16,
+            nose_samples=81,
+            include_root_stations=False,
+        )
     )
 
     def mesh_data(mesh):
         return {"vertices": mesh.vertices.tolist(), "faces": mesh.faces.tolist()}
 
+    display = _display_geometry(geometry)
+    disk_mesh, disk_regions, disk_hub_samples = _display_disk(disk)
+    shroud_points = geometry.channel.point(np.linspace(0, 1, 17), 1.0)
     shroud = _grid_surface(
-        _wall_points(geometry, stream_samples=49, angular_samples=65)["shroud"],
-        "shroud",
+        _xyz(shroud_points[:, None, :], np.linspace(0, 2 * np.pi, 49)), "shroud"
     )
     return {
-        "blade": mesh_data(blade_surface(geometry)),
-        "disk": mesh_data(disk.mesh)
+        "blade": mesh_data(blade_surface(display, cap_samples=3)),
+        "disk": mesh_data(disk_mesh)
         | {
-            "angular_samples": disk.metadata["angular_samples"],
-            "hub_profile_samples": disk.metadata["hub_profile_samples"],
-        }
-        | (
-            {"face_regions": disk.face_regions.tolist()}
-            if getattr(disk, "face_regions", None) is not None
-            else {}
-        ),
+            "angular_samples": 48,
+            "hub_profile_samples": disk_hub_samples,
+            "face_regions": disk_regions.tolist(),
+        },
         "shroud": mesh_data(shroud),
         "blade_count": geometry.blade_count,
         "edges": {
@@ -59,6 +132,11 @@ def payload(geometry, disk=None):
             "trailing": geometry.camber[:, -1].tolist(),
         },
         "fingerprint": geometry.fingerprint,
+        "preview": {
+            "approximate": True,
+            "streamwise_samples": len(display.u),
+            "spanwise_samples": len(display.v),
+        },
     }
 
 

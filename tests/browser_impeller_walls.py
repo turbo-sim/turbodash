@@ -6,22 +6,23 @@ Run the app first, then pass its --url. An isolated headless browser is used.
 import argparse
 import json
 from pathlib import Path
+import time
 
 from playwright.sync_api import expect, sync_playwright
 import yaml
 
-STATE = """async () => {
- const {figureState}=await import('/_impeller_walls/assets/figure.js');
- return figureState('wall-editor-viewport');
-}"""
-
 
 def state(page):
-    page.wait_for_function("""async () => { try {
-      const {figureState}=await import('/_impeller_walls/assets/figure.js');
-      return !!figureState('wall-editor-viewport');
-    } catch {return false;} }""")
-    return page.evaluate(STATE)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        snapshot = page.evaluate("""async () => { try {
+          const {figureState}=await import('/_impeller_walls/assets/figure.js');
+          return JSON.parse(JSON.stringify(figureState('wall-editor-viewport')));
+        } catch {return null;} }""")
+        if isinstance(snapshot, dict) and isinstance(snapshot.get("objects"), dict):
+            return snapshot
+        page.wait_for_timeout(25)
+    raise AssertionError("The native wall editor did not settle for a snapshot.")
 
 
 def point_value(snapshot, name="hub", axis=0, index=3):
@@ -30,15 +31,56 @@ def point_value(snapshot, name="hub", axis=0, index=3):
     ][axis][index]
 
 
+def wait_point(page, expected, *, changed=False):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        snapshot = state(page)
+        value = point_value(snapshot)
+        matches = value != expected if changed else value == expected
+        if matches:
+            return snapshot
+        page.wait_for_timeout(25)
+    raise AssertionError(
+        "The native wall control point did not reach its expected state."
+    )
+
+
+def revision(page):
+    return page.evaluate("window.__impellerDraftRevision ?? 0")
+
+
+def wait_revision(page, previous):
+    page.wait_for_function(
+        "previous=>(window.__impellerDraftRevision ?? 0)>previous", arg=previous
+    )
+
+
 def wait_geometry(page):
     expect(page.locator("#impeller-status")).to_have_text(
         "Geometry up to date", timeout=45000
     )
     expect(page.locator("#wall-apply")).to_be_enabled(timeout=30000)
     page.wait_for_function(
-        "document.querySelector('#impeller-3d-frame').contentDocument.querySelector('#impeller-viewer')?.dataset.ready === 'true'",
-        timeout=30000,
+        """() => {
+          const accepted=window.__impellerAccepted;
+          const revision=window.__impellerDraftRevision ?? 0;
+          const host=document.querySelector('#impeller-3d-frame')?.contentDocument
+            ?.querySelector('#impeller-viewer');
+          return accepted && accepted.revision===revision && host?.dataset.ready==='true'
+            && host.dataset.fingerprint===accepted.fingerprint;
+        }""",
+        timeout=45000,
     )
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        captured = page.evaluate("""async () => { try {
+          const {capture}=await import('/_impeller_walls/host.mjs');
+          return await capture();
+        } catch {return null;} }""")
+        if isinstance(captured, dict) and not captured.get("error"):
+            return
+        page.wait_for_timeout(25)
+    raise AssertionError("The current wall-editor generation did not become ready.")
 
 
 def fingerprint(page):
@@ -105,17 +147,13 @@ def run(url, output):
                 "#impeller-channel-plot .js-plotly-plot"
             ).evaluate("g=>JSON.stringify(g.data)")
             drag(page)
-            page.wait_for_function(
-                """async previous=>{try {
-              const {figureState}=await import('/_impeller_walls/assets/figure.js');
-              return figureState('wall-editor-viewport').objects.hub.geometry.parameters.control_points.values[0][3] !== previous;
-            } catch {return false;}}""",
-                arg=point_value(initial),
-            )
+            wait_point(page, point_value(initial), changed=True)
             assert (
                 fingerprint(page) == initial_fingerprint
             ), "Unapplied wall edits changed accepted 3D geometry."
+            previous_revision = revision(page)
             page.locator("#wall-apply").click()
+            wait_revision(page, previous_revision)
             expect(page.locator("#wall-notice")).to_have_text(
                 "Wall edits applied to the complete impeller.", timeout=30000
             )
@@ -139,10 +177,14 @@ def run(url, output):
             )
 
             # A no-op Apply preserves float64 offsets, including JSON key conversion.
+            previous_revision = revision(page)
             page.locator("#wall-apply").click()
+            wait_revision(page, previous_revision)
             wait_geometry(page)
             assert download(page, output / "noop.yaml") == edited
+            previous_revision = revision(page)
             page.locator("#wall-clear").click()
+            wait_revision(page, previous_revision)
             expect(page.locator("#wall-notice")).to_have_text(
                 "Wall refinements cleared.", timeout=30000
             )
@@ -167,23 +209,12 @@ def run(url, output):
             ):
                 current = state(page)
                 drag(page)
-                page.wait_for_function(
-                    """async previous=>{try {
-                  const {figureState}=await import('/_impeller_walls/assets/figure.js');
-                  return figureState('wall-editor-viewport').objects.hub.geometry.parameters.control_points.values[0][3] !== previous;
-                } catch {return false;}}""",
-                    arg=point_value(current),
-                )
+                wait_point(page, point_value(current), changed=True)
+                previous_revision = revision(page)
                 page.locator("#" + button).click()
+                wait_revision(page, previous_revision)
                 expect(page.locator("#wall-notice")).to_have_text(notice, timeout=30000)
-                page.wait_for_function(
-                    """async expected=>{try {
-                  const {figureState}=await import('/_impeller_walls/assets/figure.js');
-                  return figureState('wall-editor-viewport').objects.hub.geometry.parameters.control_points.values[0][3] === expected;
-                } catch {return false;}}""",
-                    arg=point_value(initial),
-                    timeout=30000,
-                )
+                wait_point(page, point_value(initial))
                 wait_geometry(page)
 
             # The native point inspector must reject locked engineering stations.
@@ -200,6 +231,69 @@ def run(url, output):
             ).to_contain_text("fixed", timeout=30000)
             assert point_value(state(page), index=0) == point_value(initial, index=0)
             assert fingerprint(page) == initial_fingerprint
+
+            # Keep an unapplied native drag while an unrelated blade angle
+            # changes. This must neither request a wall scene nor remount it.
+            drag(page)
+            dragged = wait_point(page, point_value(initial), changed=True)
+            page.evaluate(
+                "window.__wallCanvasBeforeAngleEdit=document.querySelector('#wall-editor-viewport canvas')"
+            )
+            wall_requests = []
+
+            def track_wall_scene(request):
+                if request.url.endswith("/_dash-update-component"):
+                    packet = request.post_data_json
+                    if packet and packet.get("output") == "wall-editor-scene.data":
+                        wall_requests.append(packet)
+
+            page.on("request", track_wall_scene)
+            angle = -35.123456789
+            field = page.locator(
+                '[data-parameter="sections.0.camberline.inlet_metal_angle_deg"] input[type="number"]'
+            )
+            previous_revision = revision(page)
+            field.fill(str(angle))
+            field.press("Enter")
+            wait_revision(page, previous_revision)
+            page.wait_for_function(
+                """expected=>Math.abs(Number(document.querySelector(
+                  '#impeller-angle-plot .js-plotly-plot')?.data?.[0]?.y?.[0])-expected)<1e-10""",
+                arg=angle,
+            )
+            wait_geometry(page)
+            assert (
+                not wall_requests
+            ), "A blade-angle edit requested a wall-editor rebuild."
+            assert page.evaluate(
+                "document.querySelector('#wall-editor-viewport canvas')===window.__wallCanvasBeforeAngleEdit"
+            ), "A blade-angle edit remounted the native wall editor."
+            assert point_value(state(page)) == point_value(dragged)
+            angle_only_fingerprint = fingerprint(page)
+            assert angle_only_fingerprint != initial_fingerprint
+            angle_only = download(page, output / "unapplied_angle_edit.yaml")
+            assert (
+                angle_only["sections"][0]["camberline"]["inlet_metal_angle_deg"]
+                == angle
+            )
+            assert angle_only["control_point_displacements"] == {}
+
+            previous_revision = revision(page)
+            page.locator("#wall-apply").click()
+            wait_revision(page, previous_revision)
+            expect(page.locator("#wall-notice")).to_have_text(
+                "Wall edits applied to the complete impeller.", timeout=30000
+            )
+            wait_geometry(page)
+            combined = download(page, output / "angle_and_wall_edits.yaml")
+            assert (
+                combined["sections"][0]["camberline"]["inlet_metal_angle_deg"] == angle
+            )
+            assert "3" in {
+                str(index) for index in combined["control_point_displacements"]["hub"]
+            }
+            assert abs(point_value(state(page)) - point_value(dragged)) < 1e-10
+            assert fingerprint(page) != angle_only_fingerprint
             assert not errors, errors
             summary = {
                 "checks": [
@@ -211,6 +305,8 @@ def run(url, output):
                     "reset unapplied edits",
                     "clear unapplied edits",
                     "locked station rejection",
+                    "unapplied drag survives unrelated angle edit without wall request/remount",
+                    "wall Apply preserves newer blade angle and applies offsets",
                 ],
                 "page_errors": errors,
             }

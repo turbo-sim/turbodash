@@ -1,0 +1,30 @@
+[
+  {
+    "case": "inlet_angle",
+    "accepted_fingerprints_identical": true,
+    "measured_edits": 3,
+    "new_wall_scene_requests": 0,
+    "graph_speedup": 20.750758035124825
+  },
+  {
+    "case": "rake",
+    "accepted_fingerprints_identical": true,
+    "measured_edits": 3,
+    "new_wall_scene_requests": 0,
+    "graph_speedup": 19.296163400457143
+  },
+  {
+    "case": "thickness",
+    "accepted_fingerprints_identical": true,
+    "measured_edits": 3,
+    "new_wall_scene_requests": 0,
+    "graph_speedup": 13.639899972270978
+  },
+  {
+    "case": "wall_bow",
+    "accepted_fingerprints_identical": true,
+    "measured_edits": 3,
+    "new_wall_scene_requests": 3,
+    "graph_speedup": 8.841668353874766
+  }
+]

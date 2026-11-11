@@ -99,8 +99,8 @@ def main():
                 )
                 < 1e-10
             )
-            frame.wait_for_function(
-                "previous=>window.impellerReport.fingerprint!==previous", arg=original
+            page.wait_for_function(
+                "document.getElementById('impeller-3d-frame').contentWindow.impellerReport?.fingerprint === window.__impellerAccepted?.fingerprint"
             )
             assert frame.evaluate(
                 "window.__testCanvas===window.impellerViewer.renderer.domElement"
@@ -118,6 +118,44 @@ def main():
                     "uploadThroughput": -1,
                 },
             )
+
+            # Graph acceptance must not wait for a slow independent preview.
+            page.evaluate("""() => {
+              const fetch=window.fetch;
+              window.__holdPreview=true;
+              window.fetch=async function(url,...args) {
+                const response=await fetch.call(this,url,...args);
+                if(window.__holdPreview && String(url).includes('_dash-update-component')
+                   && String(args[0]?.body).includes('impeller-preview-evaluation')) {
+                  await new Promise(resolve=>setTimeout(resolve,2000));
+                }
+                return response;
+              };
+              window.__checkedPlots=new Set();
+              for(const id of ['angle','thickness','channel','stacking'])
+                document.querySelector('#impeller-'+id+'-plot .js-plotly-plot')
+                  .on('plotly_afterplot',()=>window.__checkedPlots.add(id));
+            }""")
+            previous_preview = frame.evaluate("window.impellerReport.fingerprint")
+            edit("rake.angle_deg", 1.25)
+            page.wait_for_function(
+                "window.__checkedPlots.size===4 && window.__impellerAccepted?.config.rake.angle_deg===1.25"
+            )
+            assert (
+                frame.evaluate("window.impellerReport.fingerprint") == previous_preview
+            )
+            # An invalid next draft must still let the last accepted preview
+            # finish, so it agrees with the retained engineering graphs.
+            edit("dimensions.inlet_hub_radius", 400)
+            expect(page.locator("#impeller-status")).to_have_text(
+                "Invalid draft — showing last valid geometry"
+            )
+            page.wait_for_function(
+                "document.getElementById('impeller-3d-frame').contentWindow.impellerReport?.fingerprint === window.__impellerAccepted?.fingerprint"
+            )
+            page.evaluate("window.__holdPreview=false")
+            edit("dimensions.inlet_hub_radius", 95.56499997233045)
+            expect(page.locator("#impeller-status")).to_have_text("Geometry up to date")
 
             # Saving captures exactly the accepted edited configuration.
             with page.expect_download() as download:
@@ -163,6 +201,9 @@ def main():
                 "Math.abs(document.querySelector('#impeller-angle-plot .js-plotly-plot').data[0].y[0]+34.125123456)<1e-9"
             )
             expect(page.locator("#impeller-status")).to_have_text("Geometry up to date")
+            page.wait_for_function(
+                "document.getElementById('impeller-3d-frame').contentWindow.impellerReport?.fingerprint === window.__impellerAccepted?.fingerprint"
+            )
 
             # Invalid upload does not change current geometry or inputs.
             imported_fingerprint = frame.evaluate("window.impellerReport.fingerprint")
@@ -185,6 +226,8 @@ def main():
                 "page_errors": errors,
                 "checks": [
                     "rapid independent edits under latency",
+                    "all four graphs refresh while the separate 3D preview is delayed",
+                    "pending last-valid preview completes during an invalid draft",
                     "full typed precision",
                     "shared hub/shroud plots",
                     "persistent 3D camera and canvas",

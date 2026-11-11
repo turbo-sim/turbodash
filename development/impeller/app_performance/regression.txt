@@ -1,0 +1,14 @@
+........................................................................ [ 16%]
+........................................................................ [ 32%]
+........................................................................ [ 49%]
+........................................................................ [ 65%]
+........................................................................ [ 82%]
+........................................................................ [ 98%]
+......                                                                   [100%]
+438 passed in 40.31s
+
+Final focused rerun after coalesced dropdown fix and label encoding repair:
+test_impeller_client_transactions, test_impeller_app_presentation, test_impeller_app_preview_quality, test_impeller_app_viewer: 16 passed in 5.44s
+Unique selected tests across the full and focused runs: 442 passed (438 + 4 new client transaction tests).
+
+Final accepted-preview coherence and stale timer guards: 4 client tests passed in 0.42s; extended headless editing checks passed (12 cases).

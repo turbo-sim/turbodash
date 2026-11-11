@@ -20,7 +20,9 @@ HERE = Path(__file__).resolve().parent
 
 def create_app(initial_config=None):
     initial = model.evaluate(
-        model.default_config() if initial_config is None else initial_config, 0
+        model.default_config() if initial_config is None else initial_config,
+        0,
+        include_viewer=False,
     )
     if not initial["valid"]:
         raise ValueError(f"Invalid initial impeller: {initial['error']}")
@@ -38,11 +40,14 @@ def create_app(initial_config=None):
         dcc.Store(id="draft-config", data=config),
         dcc.Store(id="impeller-baseline", data=config),
         dcc.Store(id="impeller-revision", data=0),
+        dcc.Store(id="impeller-wall-revision", data=0),
         dcc.Store(id="impeller-fields", data=controls.FIELD_SPECS),
         dcc.Store(id="impeller-evaluation", data=initial),
         dcc.Store(id="impeller-accepted"),
         dcc.Store(id="impeller-config-replacement"),
         dcc.Store(id="impeller-viewer-data"),
+        dcc.Store(id="impeller-preview-request"),
+        dcc.Store(id="impeller-preview-evaluation"),
         dcc.Store(id="wall-commit"),
         dcc.Store(id="impeller-stl-request"),
         dcc.Store(id="impeller-stl-result"),
@@ -60,17 +65,7 @@ def create_app(initial_config=None):
         ClientsideFunction(namespace="impeller", function_name="edit"),
         Output("draft-config", "data"),
         Output("impeller-revision", "data"),
-        Output(numbers, "value"),
-        Output(sliders, "value"),
-        Output(sliders, "min"),
-        Output(sliders, "max"),
-        Output(numbers, "disabled"),
-        Output(sliders, "disabled"),
-        Output("impeller-rake-mode", "value"),
-        Output("impeller-angle-interpolation", "value"),
-        Output("impeller-angle-interpolation", "disabled"),
-        Output("impeller-stacking-help", "children"),
-        Output("wall-notice", "children"),
+        Output("impeller-wall-revision", "data"),
         Input(numbers, "value"),
         Input(sliders, "value"),
         Input("impeller-rake-mode", "value"),
@@ -83,6 +78,7 @@ def create_app(initial_config=None):
         State("impeller-fields", "data"),
         State(numbers, "id"),
         State(sliders, "id"),
+        State("impeller-wall-revision", "data"),
         prevent_initial_call=True,
     )
 
@@ -93,7 +89,7 @@ def create_app(initial_config=None):
         prevent_initial_call=True,
     )
     def evaluate(revision, draft):
-        return model.evaluate(draft, revision)
+        return model.evaluate(draft, revision, include_viewer=False)
 
     app.clientside_callback(
         ClientsideFunction(namespace="impeller", function_name="accept"),
@@ -102,13 +98,35 @@ def create_app(initial_config=None):
         Output("impeller-channel-plot", "figure"),
         Output("impeller-stacking-plot", "figure"),
         Output("impeller-metrics", "children"),
-        Output("impeller-viewer-data", "data"),
         Output("impeller-accepted", "data"),
         Output("impeller-status", "children"),
         Output("impeller-error", "children"),
         Output("impeller-yaml-download-button", "disabled"),
         Input("impeller-evaluation", "data"),
         State("impeller-revision", "data"),
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="impeller", function_name="requestPreview"),
+        Output("impeller-preview-request", "data"),
+        Input("impeller-accepted", "data"),
+    )
+
+    @app.callback(
+        Output("impeller-preview-evaluation", "data"),
+        Input("impeller-preview-request", "data"),
+        prevent_initial_call=True,
+    )
+    def preview(request):
+        if not request:
+            raise PreventUpdate
+        return model.preview(request["config"], request["revision"])
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="impeller", function_name="acceptPreview"),
+        Output("impeller-viewer-data", "data"),
+        Input("impeller-preview-evaluation", "data"),
+        State("impeller-accepted", "data"),
     )
 
     @app.callback(
@@ -139,7 +157,13 @@ def create_app(initial_config=None):
                     if ctx.triggered_id == "wall-clear"
                     else "Wall edits applied to the complete impeller."
                 )
-            return {"base_revision": revision, "config": candidate, "notice": notice}
+            return {
+                "base_revision": revision,
+                "config": candidate,
+                "notice": notice,
+                "force_wall_refresh": ctx.triggered_id
+                in {"impeller-yaml-upload", "wall-clear"},
+            }
         except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
             return {"base_revision": revision, "error": str(error)}
 

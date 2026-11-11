@@ -160,6 +160,7 @@ def build_disk(
     stream_samples=161,
     angular_samples=128,
     nose_samples=49,
+    include_root_stations=True,
 ):
     """Revolve the full hub wall into a closed disk, with an optional nose/bore.
 
@@ -177,10 +178,16 @@ def build_disk(
     hub shapes that cross the simple closing faces are rejected rather than
     silently producing an intersecting body. This function creates surface
     triangles only; no fluid-domain or volume mesh is generated.
+
+    ``include_root_stations=False`` bounds display sampling by omitting the
+    individual blade-root stations. The exact sampled root bounds still set
+    the profile extent. Engineering exports retain the default inclusion.
     """
     stream_samples = _sample_count(stream_samples, "stream_samples", 3)
     angular_samples = _sample_count(angular_samples, "angular_samples", 16)
     nose_samples = _sample_count(nose_samples, "nose_samples", 5)
+    if not isinstance(include_root_stations, (bool, np.bool_)):
+        raise ValueError("include_root_stations must be a boolean.")
     settings = getattr(result, "config", {}).get("disk", {})
     if bore_radius_m is _UNSET:
         bore_radius_m = settings.get("bore_radius_m", None)
@@ -205,7 +212,11 @@ def build_disk(
     # Include blade root samples and channel endpoints so the revolved profile
     # agrees with the actual root geometry, not just the nominal camber extent.
     stations = np.unique(
-        np.r_[np.linspace(lower, upper, stream_samples), channel_bounds, root_stations]
+        np.r_[
+            np.linspace(lower, upper, stream_samples),
+            channel_bounds,
+            root_stations if include_root_stations else [],
+        ]
     )
     hub = np.asarray(mapper.from_prime(stations), dtype=float)
     if (

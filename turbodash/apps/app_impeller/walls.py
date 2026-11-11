@@ -30,7 +30,16 @@ class _ChannelModel:
         return config, channel, None, None
 
 
-_editor = WallEditor(_ChannelModel, height=510)
+WALL_IDENTITY_FIELDS = (
+    "dimensions",
+    "hub",
+    "shroud",
+    "control_point_displacements",
+)
+
+_editor = WallEditor(
+    _ChannelModel, height=510, identity_fields=WALL_IDENTITY_FIELDS
+)
 identity = _editor.identity
 make_scene = _editor.make_scene
 config_from_state = _editor.config_from_state
@@ -38,11 +47,12 @@ evaluate_edit = _editor.evaluate_edit
 
 
 def apply_commit(config, commit=None, *, clear=False):
-    """Validate an editor snapshot against its current accepted configuration.
+    """Validate a snapshot against the current draft's wall configuration.
 
     This returns a candidate and does not publish state. The parent app remains
     the sole writer of accepted geometry, including when a channel passes its
-    own checks but the resulting blade does not.
+    own checks but the resulting blade does not. Unrelated blade/disk edits are
+    preserved from the current draft instead of the editor's older host config.
     """
     if clear:
         candidate = deepcopy(config)
@@ -64,13 +74,15 @@ def apply_commit(config, commit=None, *, clear=False):
 def register(app, config):
     """Return native editor layout and register its local preview transport.
 
-    Host layout must provide draft-config, wall-commit, wall-notice, wall-apply
-    and wall-clear. The host owns wall-commit/wall-clear application callbacks.
+    Host layout must provide draft-config, impeller-wall-revision, wall-commit,
+    wall-notice, wall-apply and wall-clear. The wall revision changes only for
+    wall inputs and explicit refresh actions, so unrelated edits retain drags.
+    The host owns wall-commit/wall-clear application callbacks.
     """
     return _editor.register(
         app,
         config,
         base="/_impeller_walls",
         manage_commit=False,
-        refresh_trigger="impeller-revision",
+        refresh_trigger="impeller-wall-revision",
     )

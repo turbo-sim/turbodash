@@ -66,11 +66,20 @@ def _curve(wall):
 class WallEditor:
     """Host one hub/shroud editor against an injected configuration model."""
 
-    def __init__(self, model, *, height=640):
+    def __init__(self, model, *, height=640, identity_fields=None):
         self.model = model
         self.height = int(height)
+        self.identity_fields = (
+            None if identity_fields is None else tuple(identity_fields)
+        )
 
     def identity(self, config):
+        """Identify editor inputs, optionally scoped to selected top-level fields.
+
+        The default retains the complete normalized configuration identity used
+        by existing hosts. A host may exclude unrelated design inputs when its
+        refresh trigger follows the same wall-specific dependency policy.
+        """
         def numeric(value):
             if isinstance(value, dict):
                 return {str(key): numeric(item) for key, item in value.items()}
@@ -81,7 +90,10 @@ class WallEditor:
             return value
 
         # Browser JSON roundtrips turn 0.0 into 0; that is the same configuration.
-        canonical = numeric(self.model.normalize_config(config))
+        canonical = self.model.normalize_config(config)
+        if self.identity_fields is not None:
+            canonical = {key: canonical[key] for key in self.identity_fields}
+        canonical = numeric(canonical)
         return sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
 
     def make_editor(self, config):
@@ -337,7 +349,8 @@ class WallEditor:
         else:
             # Explicit Reset/Clear actions may leave canonical values unchanged
             # while discarding unapplied edits in the native editor. Its owner
-            # increments this revision for those actions as well as field edits.
+            # increments this revision for those actions and relevant input
+            # changes. Unrelated host inputs need not invalidate the editor.
             @app.callback(
                 Output(editor.scene_id, "data"),
                 Input(refresh_trigger, "data"),

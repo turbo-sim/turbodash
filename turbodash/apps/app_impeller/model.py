@@ -31,7 +31,7 @@ def default_config(path=None):
 
 
 def validate_config(config):
-    """Apply the same full blade checks as scripts, with bounded app sampling."""
+    """Evaluate authoritative inputs and a bounded disk validation preview."""
     config = normalize_config(config)
     for key, maximum in (
         ("streamwise_points", 641),
@@ -45,12 +45,19 @@ def validate_config(config):
     if config["blade_count"] > 120:
         raise ValueError("The interactive viewer supports up to 120 main blades.")
     geometry = build_impeller(config)
-    disk = build_disk(geometry, stream_samples=41, angular_samples=32)
     disk_config = config.get("disk")
-    if disk_config is None or any(
+    resolve_disk = disk_config is None or any(
         disk_config.get(key) is None
         for key in ("bore_radius_m", "back_thickness_m", "nose_length_m")
-    ):
+    )
+    disk = build_disk(
+        geometry,
+        stream_samples=101 if not resolve_disk else 41,
+        angular_samples=16,
+        nose_samples=81,
+        include_root_stations=resolve_disk,
+    )
+    if resolve_disk:
         # Resolve legacy/automatic disk dimensions once so every control has an
         # explicit value and the downloaded YAML reproduces the visible body.
         config["disk"] = {
@@ -58,6 +65,9 @@ def validate_config(config):
             for key in ("bore_radius_m", "back_thickness_m", "nose_length_m")
         }
         geometry = build_impeller(config)
+    # Keep one checked disk for figures and the independent 3-D preview; this
+    # app-only attachment never changes the accepted configuration or exports.
+    geometry._app_disk = disk
     return geometry
 
 
@@ -75,22 +85,48 @@ def uploaded_config(contents):
         raise ValueError(f"Invalid YAML: {error}") from error
 
 
-def evaluate(config, revision):
-    """Return one coherent plot/3D packet, or an error without replacement data."""
+def evaluate(config, revision, *, include_viewer=True):
+    """Return accurate engineering graphs, optionally with a display preview.
+
+    The interactive graph callback omits the independent 3-D payload so mesh
+    preparation and transport cannot delay plot acceptance.
+    """
     from . import plots, viewer
 
     try:
         geometry = validate_config(config)
-        disk = build_disk(geometry, stream_samples=81, angular_samples=80)
-        return {
+        packet = {
             "valid": True,
             "revision": revision,
             "config": geometry.config,
             "fingerprint": geometry.fingerprint,
-            "figures": plots.build_figures(geometry, disk=disk),
+            "figures": plots.build_figures(
+                geometry,
+                disk=geometry._app_disk,
+                display_points=601,
+                stacking_points=65,
+            ),
             "metrics": plots.metric_cards(geometry),
-            "viewer": viewer.payload(geometry, disk=disk),
             "warnings": geometry.diagnostics["warnings"],
+        }
+        if include_viewer:
+            packet["viewer"] = viewer.payload(geometry, disk=geometry._app_disk)
+        return packet
+    except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
+        return {"valid": False, "revision": revision, "error": str(error)}
+
+
+def preview(config, revision):
+    """Build only the bounded display payload for the matching accepted input."""
+    from . import viewer
+
+    try:
+        geometry = validate_config(config)
+        return {
+            "valid": True,
+            "revision": revision,
+            "fingerprint": geometry.fingerprint,
+            "viewer": viewer.payload(geometry, disk=geometry._app_disk),
         }
     except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
         return {"valid": False, "revision": revision, "error": str(error)}

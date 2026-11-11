@@ -49,12 +49,20 @@ def main():
             frame.locator("#blade-mode").select_option("single")
 
             def field(path):
+                if path.startswith("sections."):
+                    section = "Shroud" if path.startswith("sections.-1.") else "Hub"
+                    page.locator("#impeller-section-choice").get_by_text(
+                        section, exact=True
+                    ).click()
+                    expect(
+                        page.locator(f"#impeller-{section.lower()}-controls")
+                    ).to_be_visible()
                 result = page.locator(f'[data-parameter="{path}"]')
                 # Expand the same details container that holds this input.
                 summary = result.locator("xpath=ancestor::details[1]").locator(
                     ":scope > summary"
                 )
-                if not result.locator("input[type=number]").is_visible():
+                if summary.locator("xpath=..").get_attribute("open") is None:
                     summary.click()
                 return result.locator("input[type=number]")
 
@@ -132,14 +140,14 @@ def main():
                 return response;
               };
               window.__checkedPlots=new Set();
-              for(const id of ['angle','thickness','channel','stacking'])
+              for(const id of ['angle','thickness','profile'])
                 document.querySelector('#impeller-'+id+'-plot .js-plotly-plot')
                   .on('plotly_afterplot',()=>window.__checkedPlots.add(id));
             }""")
             previous_preview = frame.evaluate("window.impellerReport.fingerprint")
             edit("rake.angle_deg", 1.25)
             page.wait_for_function(
-                "window.__checkedPlots.size===4 && window.__impellerAccepted?.config.rake.angle_deg===1.25"
+                "window.__checkedPlots.size===3 && window.__impellerAccepted?.config.rake.angle_deg===1.25"
             )
             assert (
                 frame.evaluate("window.impellerReport.fingerprint") == previous_preview
@@ -226,7 +234,7 @@ def main():
                 "page_errors": errors,
                 "checks": [
                     "rapid independent edits under latency",
-                    "all four graphs refresh while the separate 3D preview is delayed",
+                    "all three distribution/profile plots refresh while the separate 3D preview is delayed",
                     "pending last-valid preview completes during an invalid draft",
                     "full typed precision",
                     "shared hub/shroud plots",

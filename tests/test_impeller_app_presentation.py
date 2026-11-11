@@ -43,7 +43,9 @@ def test_shared_hub_shroud_figures_match_evaluated_sections(geometry):
         for trace, section in zip(
             figures[key].data, (geometry.sections[0], geometry.sections[-1])
         ):
-            assert_allclose(trace.x, geometry.u, rtol=0, atol=0)
+            assert_allclose(
+                trace.x, geometry.u * section.mapping.prime_length, rtol=0, atol=0
+            )
             expected = (
                 np.degrees(section.beta)
                 if key == "angles"
@@ -77,13 +79,16 @@ def test_control_batch_order_matches_rendered_fields(geometry):
             numeric_paths.append(identity["path"])
         elif identity in ("impeller-rake-mode", "impeller-angle-interpolation"):
             dropdowns[identity] = component
-    assert numeric_paths == list(controls.FIELD_PATHS)
+    assert numeric_paths == [
+        path for path in controls.FIELD_PATHS if not path.startswith("disk.")
+    ]
     view = controls.control_view(geometry.config)
     disabled = dict(zip(controls.FIELD_PATHS, view["disabled"]))
     assert disabled["sections.-1.stacking_offset_deg"]
     assert not disabled["rake.angle_deg"]
     assert not disabled["sections.0.camberline.turning_location"]
     assert {item["value"] for item in dropdowns["impeller-rake-mode"].options} == {
-        "free", "trailing_edge"
+        "free",
+        "trailing_edge",
     }
-    assert dropdowns["impeller-angle-interpolation"].disabled is False
+    assert getattr(dropdowns["impeller-angle-interpolation"], "disabled", False) is False

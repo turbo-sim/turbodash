@@ -11,6 +11,7 @@ from turbodash.geometry.blade_parametrization.geometry import (
 )
 from turbodash.geometry.impeller.config import _section_thickness
 from turbodash.geometry.impeller.geometry import (
+    _build_section,
     _mapping_for_design,
     _SectionInterpolator,
 )
@@ -116,17 +117,134 @@ def _stacking_samples(geometry, count):
     return v, np.asarray(theta)
 
 
-def build_figures(geometry, *, disk=None, display_points=None, stacking_points=None):
+def _coordinates(section, prime):
+    """Actual section distances; both origins are the reference leading edge."""
+    prime = np.asarray(prime)
+    meridional_u = section.mapping.u_from_prime(prime)
+    return {
+        "m_prime": prime.tolist(),
+        "m": (1000 * section.mapping.physical_distance(meridional_u)).tolist(),
+    }
+
+
+def _coordinate_meta(section, prime, name, kind, **extra):
+    return {
+        "coordinates": _coordinates(section, prime),
+        "x_kind": "m_prime",
+        "section": name,
+        "kind": kind,
+        **extra,
+    }
+
+
+def _coordinate_figure(key, ylabel, *, equal_scale=False):
+    figure = _figure(key, "Conformal distance m′ = ∫ dm/r", ylabel)
+    figure.update_layout(
+        meta={
+            "coordinate_axis": True,
+            "coordinate_kind": "m_prime",
+            "coordinate_equal_scale": equal_scale,
+        }
+    )
+    if equal_scale:
+        figure.update_yaxes(scaleanchor="x", scaleratio=1)
+    return figure
+
+
+def _profile_section(geometry, section, count):
+    """Evaluate a dense display section without changing the accepted design.
+
+    Only the two plotted sections are evaluated. The grid resolves their own
+    edge rounding and concentrated turning, independent of interior span grids.
+    """
+    count = min(1201, max(601, count or 601))
+    control = section.parameters
+    thickness, camber = control["thickness"], control["camberline"]
+    edge = 0.5 * (1 - np.cos(np.linspace(0, np.pi, 51)))
+    fraction = np.linspace(1e-6, 1 - 1e-6, 161)
+    turning_grid = expit(
+        (np.log(fraction) - np.log1p(-fraction)) / camber["turning_concentration"]
+        + np.log(camber["turning_location"])
+        - np.log1p(-camber["turning_location"])
+    )
+    grid = np.unique(
+        np.r_[
+            0.5 * (1 - np.cos(np.linspace(0, np.pi, count))),
+            thickness["maximum_thickness_location"],
+            thickness["leading_edge_fraction"] * edge,
+            1 - thickness["trailing_edge_fraction"] * edge,
+            turning_grid,
+        ]
+    )
+    grid = grid[np.r_[True, np.diff(grid) > 1e-13]]
+    grid[0], grid[-1] = 0.0, 1.0
+    return _build_section(
+        geometry.mapping,
+        control,
+        grid,
+        geometry.config["numerics"]["integration_points"],
+        rake=geometry.rake_control,
+    )
+
+
+def _add_profiles(figure, geometry, section, name, color, count):
+    section = _profile_section(geometry, section, count)
+    # Pressure/suction sides share their rounded LE/TE endpoints. Traverse one
+    # side downstream, then the other upstream, closing on the original LE.
+    outline = np.vstack((section.plus_chart, section.minus_chart[-2::-1]))
+    coordinates = _coordinates(section, outline[:, 0])
+    pitch = 2 * np.pi / geometry.blade_count
+    for blade_index in (-1, 0, 1):
+        figure.add_trace(
+            go.Scatter(
+                x=outline[:, 0],
+                y=outline[:, 1] + blade_index * pitch,
+                name=name,
+                legendgroup=name,
+                showlegend=blade_index == 0,
+                mode="lines",
+                line=dict(
+                    color=color,
+                    width=2.2 if blade_index == 0 else 1.5,
+                    dash="solid" if name == "Hub" else "dash",
+                ),
+                opacity=1 if blade_index == 0 else 0.68,
+                meta={
+                    "coordinates": coordinates,
+                    "x_kind": "m_prime",
+                    "section": name,
+                    "kind": "profile",
+                    "blade_index": blade_index,
+                },
+                hovertemplate=name
+                + f" · blade {blade_index:+d}"
+                + "<br>m′=%{x:.5f}<br>θ=%{y:.5f} rad<extra></extra>",
+            )
+        )
+
+
+def build_figures(
+    geometry,
+    *,
+    disk=None,
+    display_points=None,
+    stacking_points=None,
+    include_stacking=True,
+):
     figures = {
-        "angles": _figure("angles", "Conformal station u", "Metal angle β [deg]"),
-        "thickness": _figure("thickness", "Conformal station u", "Thickness [mm]"),
+        "angles": _coordinate_figure("angles", "Metal angle β [deg]"),
+        "thickness": _coordinate_figure("thickness", "Thickness [mm]"),
+        "profiles": _coordinate_figure(
+            "profiles", "Circumferential position θ [rad]", equal_scale=True
+        ),
         "channel": _figure("channel", "Axial coordinate z [mm]", "Radius r [mm]"),
-        "stacking": _figure(
+    }
+    if include_stacking:
+        figures["stacking"] = _figure(
             "stacking",
             "Span v · hub = 0, shroud = 1",
             "Circumferential position θ [deg]",
-        ),
-    }
+        )
     for index, name, color in ((0, "Hub", HUB_COLOR), (-1, "Shroud", SHROUD_COLOR)):
         section = geometry.sections[index]
         if display_points is None:
@@ -138,27 +256,39 @@ def build_figures(geometry, *, disk=None, display_points=None, stacking_points=N
             )
         figures["angles"].add_trace(
             go.Scatter(
-                x=angle_u,
+                x=section.mapping.prime_length * angle_u,
                 y=np.degrees(beta),
                 name=name,
                 mode="lines",
                 line=dict(color=color, width=2.3),
-                hovertemplate=name + "<br>u=%{x:.3f}<br>β=%{y:.3f}°<extra></extra>",
+                meta=_coordinate_meta(
+                    section, section.mapping.prime_length * angle_u, name, "angle"
+                ),
+                hovertemplate=name + "<br>m′=%{x:.5f}<br>β=%{y:.3f}°<extra></extra>",
             )
         )
         figures["thickness"].add_trace(
             go.Scatter(
-                x=thickness_u,
+                x=section.mapping.prime_length * thickness_u,
                 y=full * 1000,
                 name=name,
                 mode="lines",
                 line=dict(color=color, width=2.3),
-                hovertemplate=name + "<br>u=%{x:.3f}<br>t=%{y:.4f} mm<extra></extra>",
+                meta=_coordinate_meta(
+                    section,
+                    section.mapping.prime_length * thickness_u,
+                    name,
+                    "thickness",
+                ),
+                hovertemplate=name + "<br>m′=%{x:.5f}<br>t=%{y:.4f} mm<extra></extra>",
             )
         )
         # Dashed shroud remains distinguishable when both thickness laws coincide.
         if index == -1:
             figures["thickness"].data[-1].line.dash = "dash"
+        _add_profiles(
+            figures["profiles"], geometry, section, name, color, display_points
+        )
         points = (
             geometry.channel.point(
                 np.linspace(0, 1, 201 if display_points is None else display_points),
@@ -213,28 +343,29 @@ def build_figures(geometry, *, disk=None, display_points=None, stacking_points=N
                 hovertemplate="Hub nose<br>z=%{x:.2f} mm<br>r=%{y:.2f} mm<extra></extra>",
             )
         )
-    if stacking_points is None:
-        stacking_v = geometry.v
-        stacking_theta = np.asarray(
-            [[s.theta[0], s.theta[-1]] for s in geometry.sections]
-        )
-    else:
-        stacking_v, stacking_theta = _stacking_samples(geometry, stacking_points)
-    for edge, index, color in (
-        ("Leading edge", 0, HUB_COLOR),
-        ("Trailing edge", -1, SHROUD_COLOR),
-    ):
-        theta = np.degrees(stacking_theta[:, index])
-        figures["stacking"].add_trace(
-            go.Scatter(
-                x=stacking_v,
-                y=theta,
-                name=edge,
-                mode="lines",
-                line=dict(color=color, width=2.2),
-                hovertemplate=edge + "<br>v=%{x:.3f}<br>θ=%{y:.3f}°<extra></extra>",
+    if include_stacking:
+        if stacking_points is None:
+            stacking_v = geometry.v
+            stacking_theta = np.asarray(
+                [[s.theta[0], s.theta[-1]] for s in geometry.sections]
             )
-        )
+        else:
+            stacking_v, stacking_theta = _stacking_samples(geometry, stacking_points)
+        for edge, index, color in (
+            ("Leading edge", 0, HUB_COLOR),
+            ("Trailing edge", -1, SHROUD_COLOR),
+        ):
+            theta = np.degrees(stacking_theta[:, index])
+            figures["stacking"].add_trace(
+                go.Scatter(
+                    x=stacking_v,
+                    y=theta,
+                    name=edge,
+                    mode="lines",
+                    line=dict(color=color, width=2.2),
+                    hovertemplate=edge + "<br>v=%{x:.3f}<br>θ=%{y:.3f}°<extra></extra>",
+                )
+            )
     figures["channel"].update_yaxes(scaleanchor="x", scaleratio=1)
     return figures
 

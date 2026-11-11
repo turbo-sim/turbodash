@@ -1,0 +1,183 @@
+"""Automatic wall transactions and read-only meridional context."""
+
+from copy import deepcopy
+from importlib.util import find_spec
+from pathlib import Path
+import shutil
+import subprocess
+
+from dash import Dash
+import numpy as np
+import pytest
+
+from turbodash.apps.app_impeller import model, walls
+from turbodash.apps.shared.wall_editor import WallEditor
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def accepted():
+    config = model.default_config()
+    config["numerics"].update(streamwise_points=61, spanwise_points=5, integration_points=501)
+    geometry = model.validate_config(config)
+    return geometry, walls.overlay_data(geometry, geometry._app_disk, 7)
+
+
+def test_context_uses_physical_meridional_edges_and_nose_in_mm(accepted):
+    geometry, overlay = accepted
+    assert overlay["revision"] == 7
+    assert overlay["fingerprint"] == geometry.fingerprint
+    assert overlay["wall_identity"] == walls.identity(geometry.config)
+    lines = {line["name"]: line for line in overlay["lines"]}
+    v = np.linspace(0, 1, 33)
+    np.testing.assert_array_equal(lines["Leading edge"]["points"], 1000 * geometry.mapping.point(0, v))
+    np.testing.assert_array_equal(lines["Trailing edge"]["points"], 1000 * geometry.mapping.point(1, v))
+    np.testing.assert_array_equal(lines["Hub nose"]["points"], 1000 * geometry._app_disk.nose_profile_zr)
+
+
+def test_context_is_readonly_and_native_initial_fit_includes_nose(accepted):
+    geometry, overlay = accepted
+    scene = walls.make_scene(geometry.config, overlay=overlay)
+    assert set(scene["state"]["objects"]) == {"hub", "shroud"}
+    assert scene["auto_commit"] is True
+    assert scene["overlay"] == overlay
+    marker_x = np.concatenate([record["points"][0] for record in scene["state"]["markers"]])
+    nose = np.asarray(next(line["points"] for line in overlay["lines"] if line["name"] == "Hub nose"))
+    assert marker_x.min() <= nose[:, 0].min()
+    result = walls.config_from_state(geometry.config, scene["state"])
+    assert result == geometry.config
+
+
+def test_shared_default_is_manual_and_impeller_registers_independent_updates(accepted):
+    geometry, overlay = accepted
+    assert WallEditor(walls._ChannelModel).auto_commit is False
+    app = Dash(__name__)
+    layout = walls.register(app, geometry.config, overlay=overlay)
+    for method, store in (("updateOverlay", "impeller-channel-overlay"),
+                          ("acknowledge", "impeller-wall-ack"),
+                          ("retryAuto", "impeller-wall-retry")):
+        callback = app.callback_map[f"wall-editor-{method}-ready.data"]
+        assert callback["inputs"] == [{"id": store, "property": "data"}]
+    assert layout.children[1].data["auto_commit"] is True
+    assert app.callback_map["wall-editor-scene.data"]["inputs"] == [
+        {"id": "impeller-wall-revision", "property": "data"}
+    ]
+
+
+def run_host(script):
+    node = shutil.which("node")
+    module = find_spec("playwright")
+    if not node and module and module.origin:
+        candidate = Path(module.origin).parent / "driver/node.exe"
+        if candidate.is_file():
+            node = str(candidate)
+    if not node:
+        pytest.skip("Node.js is needed for native host transaction checks")
+    source = ROOT / "turbodash/apps/shared/assets/wall_editor.mjs"
+    setup = r"""
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const updates=[],events=[];
+global.CustomEvent=class {constructor(type,options){this.type=type;this.detail=options.detail;}};
+global.window={__turbodashWallRevision:0,dispatchEvent:event=>events.push(event),
+  dash_clientside:{set_props:(id,props)=>updates.push({id,props})}};
+vm.runInThisContext(fs.readFileSync(process.argv[1],'utf8').replace(/^export /gm,''));
+const copy=value=>JSON.parse(JSON.stringify(value)),flush=()=>new Promise(setImmediate);
+const state=x=>({objects:Object.fromEntries(['hub','shroud'].map(name=>[name,{geometry:{parameters:{
+  control_points:{values:[[0,x,2],[1,2,3]]},weights:{values:[1,1,1]}}}}]))});
+const config={dimensions:{length:1},hub:{},shroud:{},control_point_displacements:{}};
+function session(snapshot,committed=state(0)) {
+  const s={identity:'i0',config:copy(config),state:copy(snapshot),auto:true,isCurrent:()=>true,
+    nativeSession:'session-1',serial:0,acknowledgedSerial:0,sent:new Map(),
+    committedKey:geometryKey(committed)};
+  s.controller={ready:async()=>{},snapshot:()=>copy(s.state)};current=s;return s;
+}
+const commits=()=>updates.filter(update=>update.id==='wall-commit');
+(async()=>{
+"""
+    result = subprocess.run(
+        [node, "-e", setup + script + "\n})().catch(error=>{console.error(error);process.exitCode=1;});", str(source)],
+        capture_output=True, text=True, encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_auto_waits_for_settled_geometry_and_ack_retains_newer_edits():
+    run_host(r"""
+const s=session(state(1));let release;
+s.controller.ready=()=>new Promise(resolve=>{release=resolve;});
+queueAuto(s);assert.equal(commits().length,0);release();await flush();
+assert.equal(commits().length,1);
+const first=commits()[0].props.data;
+assert.equal(first.automatic,true);assert.equal(first.serial,1);assert.equal(first.identity,'i0');
+assert.equal(events.at(-1).detail.pending,true);
+s.controller.ready=async()=>{};
+s.state.camera={zoom:2};s.state.active='shroud';queueAuto(s);await flush();
+assert.equal(commits().length,1,'camera and selection must not recommit geometry');
+// A second native edit completes before the first server result arrives.
+s.state=state(2);
+const next=copy(config);next.control_point_displacements={hub:{2:[.1,.2]}};
+acknowledge({native_session:s.nativeSession,serial:1,identity:'i1',config:next,wall_revision:0});
+await flush();assert.equal(commits().length,2);
+assert.equal(commits()[1].props.data.identity,'i1');
+assert.equal(commits()[1].props.data.serial,2);
+acknowledge({native_session:s.nativeSession,serial:2,identity:'i2',config:next,wall_revision:0});
+await flush();assert.equal(events.at(-1).detail.pending,false);
+queueAuto(s);await flush();assert.equal(commits().length,2,'ACK must not cause feedback');
+""")
+
+
+def test_noop_style_retry_and_rejected_auto_commit_are_scoped():
+    run_host(r"""
+const s=session(state(0));s.state.camera={zoom:3};queueAuto(s);await flush();
+assert.equal(commits().length,0);
+for(const object of Object.values(s.state.objects)) object.geometry.parameters.control_points.values.push([0,0,0]);
+queueAuto(s);await flush();assert.equal(commits().length,0,'zero planar padding is not a geometry edit');
+s.state=state(1);queueAuto(s);await flush();assert.equal(commits().length,1);
+const newer=copy(config);newer.blade_angle=-40;
+retryAuto({native_session:s.nativeSession,identity:'i0',config:newer,wall_revision:0});
+await flush();assert.equal(commits().length,2);assert.equal(s.config.blade_angle,-40);
+acknowledge({native_session:'other-session',serial:2,identity:'bad',config:newer,wall_revision:0});
+assert.equal(s.identity,'i0');
+acknowledge({native_session:s.nativeSession,serial:2,error:'Invalid candidate'});
+await flush();assert.equal(events.at(-1).detail.pending,false);
+assert.equal(events.at(-1).detail.error,'Invalid candidate');
+queueAuto(s);await flush();assert.equal(commits().length,2,'same rejected state must not loop');
+// Fixing an unrelated invalid draft produces an accepted packet and retries the
+// still-dirty native shape, without requiring another pointer gesture.
+retryAuto({accepted:true,identity:'i0',config:newer,wall_revision:0});
+await flush();assert.equal(commits().length,3);
+acknowledge({native_session:s.nativeSession,serial:3,identity:'i1',config:newer,wall_revision:0});
+await flush();
+retryAuto({accepted:true,identity:'i1',config:newer,wall_revision:0});
+await flush();assert.equal(commits().length,3,'clean accepted packets must not generate work');
+s.state=state(2);queueAuto(s);await flush();assert.equal(commits().length,4);
+s.isCurrent=()=>false;s.state=state(3);queueAuto(s);await flush();assert.equal(commits().length,4);
+""")
+
+
+def test_native_validation_blocks_exports_until_clean_settle_or_ack():
+    run_host(r"""
+const s=session(state(0));let release;
+const job=evaluateNative(s,()=>new Promise(resolve=>{release=resolve;}));
+assert.equal(events.at(-1).detail.pending,true);
+acceptNativeState(s,state(0));
+assert.equal(events.at(-1).detail.pending,true,'native validation is still in flight');
+assert.equal(commits().length,0,'pointer preview must not build the full design');
+release();await job;
+assert.equal(events.at(-1).detail.pending,true,'wait for native acceptance/reversion');
+acceptNativeState(s,state(0));assert.equal(events.at(-1).detail.pending,false);
+// Native 422/reversion returns to the accepted shape and releases the guard.
+await evaluateNative(s,async()=>{throw new Error('Invalid channel');}).catch(()=>{});
+assert.equal(events.at(-1).detail.pending,true);
+acceptNativeState(s,state(0));assert.equal(events.at(-1).detail.pending,false);
+// An accepted native shape remains guarded through its full server transaction.
+await evaluateNative(s,async()=>{});acceptNativeState(s,state(1));await flush();
+assert.equal(commits().length,1);assert.equal(events.at(-1).detail.pending,true);
+acceptNativeState(s,state(1));await flush();
+assert.equal(events.at(-1).detail.pending,true,'dirty state must not clear pending');
+acknowledge({native_session:s.nativeSession,serial:1,error:'Invalid design'});
+assert.equal(events.at(-1).detail.error,'Invalid design');
+acceptNativeState(s,state(1));await flush();
+assert.equal(events.at(-1).detail.error,'Invalid design','dirty style state must retain rejection');
+""")

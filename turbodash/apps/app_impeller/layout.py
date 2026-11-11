@@ -1,35 +1,50 @@
-"""Turbodash-style workspace: engineering diagrams above the 3D assembly."""
+"""Meridional editing, blade sections and a persistent assembly preview."""
 
 from dash import dcc, html
 
-from .controls import sidebar
+from .controls import sidebar, disk_controls
 from .plots import GRAPH_CONFIG
 
 
-def _plot(identifier, title, figure, caption):
-    return html.Div(
+def _plot(identifier, title, figure, caption, coordinate_id):
+    return html.Section(
         [
-            html.H5(title),
+            html.Div(
+                [
+                    html.H2(title),
+                    dcc.RadioItems(
+                        id=coordinate_id,
+                        options=[
+                            {"label": "m′ = ∫ dm/r", "value": "m_prime"},
+                            {"label": "m [mm]", "value": "m"},
+                        ],
+                        value="m_prime",
+                        inline=True,
+                        className="impeller-segmented impeller-coordinate-selector",
+                    ),
+                ],
+                className="impeller-plot-heading",
+            ),
             dcc.Graph(
                 id=identifier,
                 figure=figure,
                 config=GRAPH_CONFIG,
                 responsive=True,
-                style={"height": "100%"},
+                style={"height": "420px" if "profile" in identifier else "335px"},
             ),
             html.P(caption, className="td-blade-caption impeller-plot-caption"),
         ],
-        className="td-engineering-plot impeller-engineering-plot",
+        className="td-plot-group impeller-distribution-panel",
     )
 
 
 def build_layout(config, initial_figures, wall_layout, viewer_layout, *, stores=None):
-    """Root callbacks supply stores, evaluated figures and both shared viewers."""
     return html.Div(
         [
             *(stores or []),
             dcc.Download(id="impeller-yaml-download"),
             dcc.Download(id="impeller-stl-download"),
+            html.Div(id="impeller-tooltip", role="tooltip", style={"display": "none"}),
             html.Header(
                 [
                     html.Div(
@@ -73,7 +88,7 @@ def build_layout(config, initial_figures, wall_layout, viewer_layout, *, stores=
                                             ),
                                             html.H1("Shape the channel and blade"),
                                             html.P(
-                                                "Independent hub and shroud sections, explicit rake, and a shared three-dimensional geometry.",
+                                                "Meridional geometry, independent hub and shroud profiles, and prescribed rake.",
                                                 className="impeller-subtitle",
                                             ),
                                         ]
@@ -99,61 +114,50 @@ def build_layout(config, initial_figures, wall_layout, viewer_layout, *, stores=
                                 [
                                     html.Div(
                                         [
-                                            _plot(
-                                                "impeller-angle-plot",
-                                                "Metal-angle distribution · hub & shroud",
-                                                initial_figures["angles"],
-                                                "Both sections use the same conformal station u. Changes in turning remain visible together.",
-                                            ),
-                                            _plot(
-                                                "impeller-thickness-plot",
-                                                "Thickness distribution · hub & shroud",
-                                                initial_figures["thickness"],
-                                                "Hub is solid blue; shroud is dashed orange so matching thickness laws remain distinguishable.",
-                                            ),
-                                        ],
-                                        className="td-plot-pair",
-                                    ),
-                                    html.Div(
-                                        [
-                                            _plot(
-                                                "impeller-channel-plot",
-                                                "Meridional channel",
-                                                initial_figures["channel"],
-                                                "Equal axial and radial scale. Edit the engineering dimensions or drag the wall points below.",
-                                            ),
-                                            _plot(
-                                                "impeller-stacking-plot",
-                                                "Edge stacking · hub to shroud",
-                                                initial_figures["stacking"],
-                                                "Circumferential positions across the span. A horizontal trailing-edge curve has zero rake.",
-                                            ),
-                                        ],
-                                        className="td-plot-pair",
-                                    ),
-                                ],
-                                className="td-plot-group impeller-diagrams",
-                            ),
-                            html.Section(
-                                [
-                                    html.Div(
-                                        [
-                                            html.H2("Hub & shroud control points"),
+                                            html.H2("Meridional channel"),
                                             html.P(
-                                                "Select a wall, then drag its interior points. The inlet and outlet stations and tangent points stay fixed. Editor axes: x = axial z [mm], y = radius r [mm].",
+                                                "Drag interior hub or shroud control points. Valid changes update the blade automatically after release. Axes: axial z [mm], radius r [mm].",
                                                 className="td-blade-caption",
                                             ),
                                         ],
                                         className="impeller-section-heading",
                                     ),
-                                    html.Div(wall_layout, id="impeller-wall-editor"),
+                                    html.Div(
+                                        [
+                                            html.Div(
+                                                wall_layout, id="impeller-wall-editor"
+                                            ),
+                                            disk_controls(config),
+                                        ],
+                                        className="impeller-channel-workspace",
+                                    ),
+                                    html.Div(
+                                        [
+                                            html.Span(
+                                                [
+                                                    html.I(
+                                                        style={"backgroundColor": color}
+                                                    ),
+                                                    name,
+                                                ]
+                                            )
+                                            for name, color in (
+                                                ("Hub", "#176b89"),
+                                                ("Shroud", "#d16b27"),
+                                                ("Hub nose", "#c88a2c"),
+                                                ("Leading edge", "#32946a"),
+                                                ("Trailing edge", "#a8598d"),
+                                            )
+                                        ],
+                                        className="impeller-channel-legend",
+                                    ),
                                     html.Div(
                                         [
                                             html.Button(
                                                 "Apply wall edits",
                                                 id="wall-apply",
                                                 type="button",
-                                                className="impeller-primary",
+                                                style={"display": "none"},
                                             ),
                                             html.Button(
                                                 "Clear wall refinements",
@@ -161,6 +165,7 @@ def build_layout(config, initial_figures, wall_layout, viewer_layout, *, stores=
                                                 type="button",
                                             ),
                                             html.Div(
+                                                "Wall changes apply automatically.",
                                                 id="wall-notice",
                                                 role="status",
                                                 className="td-blade-caption",
@@ -168,8 +173,34 @@ def build_layout(config, initial_figures, wall_layout, viewer_layout, *, stores=
                                         ],
                                         className="impeller-wall-toolbar",
                                     ),
+                                    html.P(
+                                        "Hub and shroud walls with their control points, hub nose, and blade leading/trailing edges. Footprint stations locate the blade within the full channel.",
+                                        className="td-blade-caption impeller-plot-caption",
+                                    ),
                                 ],
                                 className="td-plot-group impeller-wall-panel",
+                                id="impeller-channel-panel",
+                            ),
+                            _plot(
+                                "impeller-profile-plot",
+                                "Hub and shroud blade profiles · three adjacent blades",
+                                initial_figures["profiles"],
+                                "Full profiles in meridional–azimuth coordinates. Adjacent blades differ by 2π / blade count in θ. Hub is solid blue; shroud is dashed orange. Distances start at each section’s reference leading edge.",
+                                "impeller-profile-coordinate",
+                            ),
+                            _plot(
+                                "impeller-angle-plot",
+                                "Metal-angle distribution · hub and shroud",
+                                initial_figures["angles"],
+                                "m′ is the integral of dm/r from each leading edge; m is physical meridional distance in mm. β is the blade metal angle from the meridional direction.",
+                                "impeller-angle-coordinate",
+                            ),
+                            _plot(
+                                "impeller-thickness-plot",
+                                "Thickness distribution · hub and shroud",
+                                initial_figures["thickness"],
+                                "Full target thickness of each blade section. Switching m′ / m changes only the plotted coordinate; it does not change the thickness law.",
+                                "impeller-thickness-coordinate",
                             ),
                             html.Section(
                                 [
@@ -177,7 +208,7 @@ def build_layout(config, initial_figures, wall_layout, viewer_layout, *, stores=
                                         [
                                             html.H2("Resulting impeller geometry"),
                                             html.P(
-                                                "The accepted channel and blade controls build this view. Use the orientation cube to inspect the inlet, outlet and leaned leading edge.",
+                                                "Inspect the blade sides and sharp tip-cap boundary. Camera and display settings remain in place as geometry updates.",
                                                 className="td-blade-caption",
                                             ),
                                         ],
@@ -206,7 +237,7 @@ def build_layout(config, initial_figures, wall_layout, viewer_layout, *, stores=
                                 className="td-plot-group impeller-assembly-panel",
                             ),
                             html.Footer(
-                                "Turbodash · geometry exploration · hub nose and disk dimensions are geometric design inputs",
+                                "Turbodash · geometry exploration · display sampling does not alter full-resolution exports",
                                 className="impeller-footer",
                             ),
                         ],

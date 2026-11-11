@@ -232,20 +232,81 @@ _field(
     help="Used by free/preserved-LE modes. Trailing-edge stacking derives this position.",
 )
 
-# Dash pattern-matched outputs follow layout order. Match the sidebar's first
-# stacking group, then the remaining groups, so batch synchronization is exact.
-FIELD_SPECS = {
-    **{
-        path: spec
-        for path, spec in FIELD_SPECS.items()
-        if spec["group"] == "Stacking and row"
-    },
-    **{
-        path: spec
-        for path, spec in FIELD_SPECS.items()
-        if spec["group"] != "Stacking and row"
-    },
+_HELP = {
+    "inlet_metal_angle_deg": "Blade camber-line angle at the leading edge, measured from the meridional direction toward circumferential rotation. Set independently at the hub and shroud.",
+    "outlet_metal_angle_deg": "Blade camber-line angle at the trailing edge, measured from the meridional direction toward circumferential rotation. This sets the exit metal angle of the selected section.",
+    "turning_location": "Position of half the prescribed turning, expressed as normalized conformal distance m′/m′total from the leading edge. Moving it downstream delays the change from inlet to outlet angle; this is not a fraction of physical meridional length.",
+    "turning_concentration": "Concentrates the angle change around the half-turning location. Larger values produce a more localized transition; smaller values spread turning along the blade.",
+    "maximum_thickness_m": "Target maximum full blade thickness in millimetres, measured approximately normal to the camber line. Hub and shroud thickness laws are independent.",
+    "maximum_thickness_location": "Location of the maximum body thickness in normalized conformal distance m′/m′total, measured from the leading edge.",
+    "leading_edge_thickness_m": "Full thickness at the leading-edge shoulder, where the rounded leading edge joins the blade body. This is not the thickness at the closed leading-edge point.",
+    "trailing_edge_thickness_m": "Full thickness at the trailing-edge shoulder, where the blade body joins the rounded trailing edge. The final trailing-edge point is closed.",
+    "leading_edge_fraction": "Fraction of normalized conformal blade length used by the rounded leading-edge part of the profile. This rounds the profile nose, not the spanwise blade tip.",
+    "trailing_edge_fraction": "Fraction of normalized conformal blade length used by the rounded trailing-edge part of the profile. This rounds the profile tail, not the spanwise blade tip.",
+    "leading_edge_rounding_exponent": "Controls the shape of the rounded leading-edge profile between its closed point and shoulder. It changes how rapidly thickness grows away from the leading edge.",
+    "trailing_edge_rounding_exponent": "Controls the rounded trailing-edge profile between its shoulder and closed point. It changes how rapidly thickness reduces toward the trailing edge.",
+    "leading_edge_fullness": "Adjusts fullness near the leading-edge shoulder while retaining the prescribed edge and body thickness conditions. Positive and negative values redistribute local thickness.",
+    "trailing_edge_fullness": "Adjusts fullness near the trailing-edge shoulder while retaining the prescribed edge and body thickness conditions.",
+    "shape_exponent": "Controls how broadly the body thickness is distributed around its maximum. Edge rounding is controlled separately.",
 }
+_CHANNEL_HELP = {
+    "inlet_hub_radius": "Radius of the hub at the channel inlet station, in millimetres.",
+    "inlet_shroud_radius": "Radius of the shroud at the channel inlet station, in millimetres. Together with the hub radius it defines the inlet annulus.",
+    "outlet_radius": "Radius at the centre of the channel outlet station, in millimetres.",
+    "outlet_width": "Hub-to-shroud width of the outlet station in the meridional plane, in millimetres.",
+    "axial_length": "Axial position z of the outlet station centre relative to the inlet reference, in millimetres.",
+    "inlet_flow_angle_deg": "Direction of the channel inlet station, expressed through the meridional flow direction: zero is axial. Also supplies wall inlet tangents when their explicit angles are omitted.",
+    "outlet_flow_angle_deg": "Meridional direction at the outlet: 90 degrees is radial. It sets the outlet station orientation and supplies wall outlet tangents when omitted.",
+    "inlet_angle_deg": "Direction of the wall tangent at the inlet, measured from the axial z direction toward increasing radius. It controls the inlet wall slope, not the blade metal angle.",
+    "outlet_angle_deg": "Direction of the wall tangent at the outlet, measured from the axial z direction toward increasing radius. It controls the outlet wall slope.",
+    "inlet_tangent_fraction": "Reach of the inlet tangent control points relative to the projected inlet-to-outlet chord. Increasing it holds the wall near its inlet direction for longer.",
+    "outlet_tangent_fraction": "Reach of the outlet tangent control points relative to the projected inlet-to-outlet chord. Increasing it holds the wall near its outlet direction for longer.",
+    "bow": "Signed interior wall displacement as a fraction of the inlet-to-outlet chord length. Positive points toward the chord's left normal in the z–r plane. Endpoint positions and tangent directions are retained.",
+}
+for _path, _spec in FIELD_SPECS.items():
+    _name = _path.rsplit(".", 1)[-1]
+    if _path.startswith("sections.") and _name in _HELP:
+        _spec["help"] = _HELP[_name]
+        if _name in {"turning_location", "maximum_thickness_location"}:
+            _spec["unit"] = "m′/m′total"
+    elif _path.startswith(("dimensions.", "hub.", "shroud.")):
+        _spec["help"] = _CHANNEL_HELP[_name]
+    elif _path.startswith("blade_edges."):
+        if _name.endswith("bow"):
+            _spec["help"] = (
+                "Additional midspan displacement of this blade edge, expressed as a fraction of full channel-wall length. Positive moves it downstream; negative moves it upstream. Hub and shroud endpoint stations remain fixed. See the edge line in the meridional view."
+            )
+        else:
+            _spec["help"] = (
+                "Blade-edge position as a fraction of the selected full wall's physical meridional length: 0 is channel inlet and 1 is channel outlet. For example, 0.04 means 4% along that wall. This controls the blade footprint, not its metal angle."
+            )
+FIELD_SPECS["blade_count"][
+    "help"
+] = "Number of equally spaced main blades in the full impeller row. The profile plot shows three adjacent blades with circumferential pitch 2π divided by this count."
+FIELD_SPECS["rake.angle_deg"][
+    "help"
+] = "Prescribed trailing-edge rake from hub toward shroud. Zero aligns trailing-edge azimuths; a signed nonzero value sets their circumferential slope relative to the meridional trailing-edge direction."
+FIELD_SPECS["sections.0.stacking_offset_deg"][
+    "help"
+] = "Hub leading-edge azimuth. With prescribed rake it sets the hub circumferential reference; other sections rotate to meet the trailing-edge rake while retaining their angle laws."
+FIELD_SPECS["sections.-1.stacking_offset_deg"][
+    "help"
+] = "Shroud leading-edge azimuth used in free-rake mode. With prescribed trailing-edge rake this position is derived and the control is disabled."
+_GROUP_ORDER = (
+    "Channel dimensions",
+    "Hub wall",
+    "Shroud wall",
+    "Blade footprint",
+    "Hub angles",
+    "Hub thickness",
+    "Shroud angles",
+    "Shroud thickness",
+    "Stacking and row",
+    "Hub nose and disk",
+)
+FIELD_SPECS = dict(
+    sorted(FIELD_SPECS.items(), key=lambda item: _GROUP_ORDER.index(item[1]["group"]))
+)
 FIELD_PATHS = tuple(FIELD_SPECS)
 GROUPS = tuple(dict.fromkeys(spec["group"] for spec in FIELD_SPECS.values()))
 
@@ -325,7 +386,7 @@ def field(path, config):
                             htmlFor=json.dumps(
                                 identifier, sort_keys=True, separators=(",", ":")
                             ),
-                            title=spec["help"],
+                            **{"data-tooltip": spec["help"]},
                         ),
                         className="td-blade-label",
                     ),
@@ -374,6 +435,24 @@ def group(name, config, *, opened=False):
     )
 
 
+def _label(text, help_text, **kwargs):
+    return html.Label(text, **kwargs, **{"data-tooltip": help_text})
+
+
+def disk_controls(config):
+    return html.Div(
+        [
+            html.H3("Hub nose and disk"),
+            *[
+                field(path, config)
+                for path in FIELD_PATHS
+                if FIELD_SPECS[path]["group"] == "Hub nose and disk"
+            ],
+        ],
+        className="impeller-nose-controls",
+    )
+
+
 def sidebar(config):
     return html.Aside(
         [
@@ -382,7 +461,7 @@ def sidebar(config):
                     html.Div("GEOMETRY INPUTS", className="impeller-eyebrow"),
                     html.H2("Engineering controls"),
                     html.P(
-                        "Drag a slider or type an exact value. Changes rebuild the geometry after release.",
+                        "Release a slider or commit a value to update. Hover a label for help.",
                         className="td-blade-caption",
                     ),
                 ],
@@ -403,13 +482,66 @@ def sidebar(config):
                 ],
                 className="td-blade-actions impeller-file-actions",
             ),
+            html.H3("Meridional channel", className="impeller-input-heading"),
+            group("Channel dimensions", config, opened=True),
+            group("Hub wall", config),
+            group("Shroud wall", config),
+            group("Blade footprint", config),
+            html.H3("Blade section", className="impeller-input-heading"),
+            dcc.RadioItems(
+                id="impeller-section-choice",
+                options=[
+                    {"label": "Hub", "value": "hub"},
+                    {"label": "Shroud", "value": "shroud"},
+                ],
+                value="hub",
+                inline=True,
+                className="impeller-segmented impeller-section-selector",
+            ),
+            html.Div(
+                [
+                    group("Hub angles", config, opened=True),
+                    group("Hub thickness", config),
+                ],
+                id="impeller-hub-controls",
+            ),
+            html.Div(
+                [
+                    group("Shroud angles", config, opened=True),
+                    group("Shroud thickness", config),
+                ],
+                id="impeller-shroud-controls",
+                style={"display": "none"},
+            ),
+            html.Div(
+                [
+                    _label(
+                        "Turning interpolation · both sections",
+                        "Interpolate either the metal angle itself or its tangent between inlet and outlet. This choice applies to both hub and shroud angle laws.",
+                        htmlFor="impeller-angle-interpolation",
+                    ),
+                    dcc.Dropdown(
+                        id="impeller-angle-interpolation",
+                        options=[
+                            {"label": "Metal angle", "value": "angle"},
+                            {"label": "Tangent of angle", "value": "slope"},
+                        ],
+                        value=config["sections"][0]["camberline"]["interpolation"],
+                        clearable=False,
+                        searchable=False,
+                    ),
+                ],
+                className="impeller-select-field impeller-interpolation",
+            ),
             html.Details(
                 [
-                    html.Summary("Stacking and row"),
+                    html.Summary("Stacking and blade row"),
                     html.Div(
                         [
-                            html.Label(
-                                "Rake construction", htmlFor="impeller-rake-mode"
+                            _label(
+                                "Rake construction",
+                                "Prescribe trailing-edge rake and let leading-edge lean follow the turning laws, or prescribe leading-edge stacking and let exit rake be an outcome.",
+                                htmlFor="impeller-rake-mode",
                             ),
                             dcc.Dropdown(
                                 id="impeller-rake-mode",
@@ -441,35 +573,10 @@ def sidebar(config):
                         if FIELD_SPECS[path]["group"] == "Stacking and row"
                     ],
                 ],
-                open=True,
                 className="td-row-settings td-blade-group",
             ),
-            html.Div(
-                [
-                    html.Label(
-                        "Turning interpolation", htmlFor="impeller-angle-interpolation"
-                    ),
-                    dcc.Dropdown(
-                        id="impeller-angle-interpolation",
-                        options=[
-                            {"label": "Metal angle", "value": "angle"},
-                            {"label": "Tangent of angle", "value": "slope"},
-                        ],
-                        value=config["sections"][0]["camberline"]["interpolation"],
-                        clearable=False,
-                        searchable=False,
-                        disabled=False,
-                    ),
-                ],
-                className="impeller-select-field impeller-interpolation",
-            ),
-            *[
-                group(name, config, opened=name in {"Hub angles", "Shroud angles"})
-                for name in GROUPS
-                if name != "Stacking and row"
-            ],
             html.P(
-                "All section lengths are displayed in mm. Saved geometry uses metres. The hub and shroud curves share the same blade model as the scripts.",
+                "Lengths are displayed in mm. Location controls retain their stated meridional or conformal fractions. Saved geometry uses metres.",
                 className="td-blade-caption",
             ),
         ],

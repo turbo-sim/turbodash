@@ -18,7 +18,9 @@ sys.path.insert(0, str(ROOT))
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", choices=["editing", "walls", "stl"])
+    parser.add_argument("--output-dir", type=Path, default=Path(__file__).parent)
     args = parser.parse_args()
+    args.output_dir.mkdir(parents=True, exist_ok=True)
 
     from werkzeug.serving import WSGIRequestHandler, make_server
     from turbodash.apps.app_impeller.app import create_app
@@ -40,8 +42,8 @@ def main():
             ROOT / "development/impeller/output/app/validation.json",
         ),
         "walls": (
-            ROOT / "tests/browser_impeller_walls.py",
-            ROOT / "development/impeller/output/app_wall_checks/validation.json",
+            ROOT / "development/impeller/check_workbench.py",
+            ROOT / "development/impeller/output/app_workbench_checks/validation.json",
         ),
         "stl": (
             ROOT / "development/impeller/check_stl_download.py",
@@ -55,7 +57,7 @@ def main():
             sys.argv = [str(script), "--url", url]
             runpy.run_path(str(script), run_name="__main__")
             result = json.loads(record.read_text(encoding="utf-8"))
-            Path(__file__).with_name(f"validation_{name}.json").write_text(
+            (args.output_dir / f"validation_{name}.json").write_text(
                 json.dumps(result, indent=2) + "\n", encoding="utf-8"
             )
     finally:

@@ -3,6 +3,30 @@
 (function () {
   'use strict';
   const clone = value => JSON.parse(JSON.stringify(value));
+  function coordinateFigure(figure, kind) {
+    if(!figure) return window.dash_clientside.no_update;
+    const result=clone(figure), prime=kind!=='m';
+    kind=prime ? 'm_prime':'m';
+    for(const trace of result.data || []) {
+      if(!trace.meta?.coordinates?.[kind]) continue;
+      trace.x=trace.meta.coordinates[kind];trace.meta.x_kind=kind;
+      const label=prime ? 'm′':'m [mm]';
+      const quantity=trace.meta.kind==='angle' ? 'β=%{y:.3f}°'
+        : trace.meta.kind==='thickness' ? 't=%{y:.4f} mm':'θ=%{y:.4f} rad';
+      trace.hovertemplate=(trace.name || '')+'<br>'+label+'=%{x:.4f}<br>'+quantity+'<extra></extra>';
+    }
+    result.layout ||= {};
+    result.layout.xaxis ||= {};
+    result.layout.xaxis.title={text:prime ? 'Conformal distance m′ = ∫ dm/r [−]':'Meridional distance m from LE [mm]'};
+    result.layout.meta={...(result.layout.meta || {}),coordinate_kind:kind};
+    result.layout.uirevision=(figure.layout?.uirevision || 'impeller')+'-'+kind;
+    if(result.layout.meta.coordinate_equal_scale) {
+      result.layout.yaxis ||= {};
+      result.layout.yaxis.scaleanchor=prime ? 'x':null;
+      result.layout.yaxis.scaleratio=1;
+    }
+    return result;
+  }
   function get(config, path) {
     return path.split('.').reduce((value, key) => Array.isArray(value)
       ? value[Number(key)<0 ? value.length+Number(key) : Number(key)] : value[key], config);
@@ -86,6 +110,23 @@
   }
   window.dash_clientside = Object.assign({}, window.dash_clientside, {
     impeller: {
+      coordinates: function(profiles,angles,thickness) {
+        const next={profiles,angles,thickness}, previous=window.__impellerCoordinates || {};
+        window.__impellerCoordinates=next;
+        for(const key of ['profiles','angles','thickness']) {
+          const figure=window.__impellerFigures?.[key];
+          if(figure && previous[key]!==next[key]) window.dash_clientside.set_props(
+            key==='profiles' ? 'impeller-profile-plot':'impeller-'+key.replace('angles','angle')+'-plot',
+            {figure:coordinateFigure(figure,next[key])});
+        }
+        return next;
+      },
+      selectSection: function(section) {
+        const dc=window.dash_clientside;
+        dc.set_props('impeller-hub-controls',{style:{display:section==='shroud' ? 'none':'block'}});
+        dc.set_props('impeller-shroud-controls',{style:{display:section==='shroud' ? 'block':'none'}});
+        return section;
+      },
       edit: function(numbers,sliders,mode,interpolation,reset,replacement,
                      draft,revision,baseline,specs,numberIds,sliderIds,wallRevision) {
         const dc=window.dash_clientside, unchanged=Array(3).fill(dc.no_update);
@@ -136,24 +177,41 @@
         } else if(triggered==='impeller-config-replacement') {
           if(!replacement) return unchanged;
           if(replacement.base_revision!==revision) {
+            if(replacement.native_wall_commit) {
+              if(wallKey(draft)===replacement.source_wall_key) dc.set_props('impeller-wall-retry',{data:{
+                native_session:replacement.native_session,identity:replacement.base_wall_identity,
+                config:draft,wall_revision:wallRevision || 0,nonce:Date.now()}});
+              return unchanged;
+            }
             dc.set_props('wall-notice',{children:'Inputs changed while this operation was being checked. Apply or load again.'});
             return unchanged;
           }
           if(replacement.error) {
             dc.set_props('impeller-error',{children:replacement.error});
             dc.set_props('wall-notice',{children:replacement.error});
+            if(replacement.native_wall_commit) dc.set_props('impeller-wall-ack',{data:{
+              native_session:replacement.native_session,serial:replacement.serial,error:replacement.error}});
             return unchanged;
           }
-          next=clone(replacement.config);notice=replacement.notice;bulk=true;
+          next=clone(replacement.config);notice=replacement.notice;bulk=!replacement.native_wall_commit;
           forceWall=!!replacement.force_wall_refresh;
         } else return unchanged;
+        if(replacement?.native_wall_commit && triggered==='impeller-config-replacement') {
+          dc.set_props('impeller-wall-ack',{data:{native_session:replacement.native_session,
+            serial:replacement.serial,identity:replacement.wall_identity,config:next,wall_revision:wallRevision || 0}});
+          if(JSON.stringify(next)===JSON.stringify(draft)) {
+            if(notice!==dc.no_update) dc.set_props('wall-notice',{children:notice});
+            return unchanged;
+          }
+        }
         if(JSON.stringify(next)===JSON.stringify(draft)
           && triggered!=='impeller-reset' && triggered!=='impeller-config-replacement') {
           if(notice!==dc.no_update) dc.set_props('wall-notice',{children:notice});
           return unchanged;
         }
         const currentRevision=(revision || 0)+1;
-        const changedWall=forceWall || wallKey(next)!==wallKey(draft);
+        const nativeCommit=triggered==='impeller-config-replacement' && replacement?.native_wall_commit;
+        const changedWall=forceWall || (!nativeCommit && wallKey(next)!==wallKey(draft));
         const currentWallRevision=(wallRevision || 0)+(changedWall ? 1:0);
         window.__impellerDraftRevision=currentRevision;
         window.__impellerDraftState={config:next,revision:currentRevision,wallRevision:currentWallRevision};
@@ -187,12 +245,22 @@
         }
         const accepted={config:packet.config,revision:packet.revision,fingerprint:packet.fingerprint};
         window.__impellerAccepted=accepted;
+        if(packet.meridional) dc.set_props('impeller-wall-retry',{data:{accepted:true,
+          config:packet.config,identity:packet.meridional.wall_identity,
+          wall_revision:window.__turbodashWallRevision || 0,revision:packet.revision}});
         previewStatus('Updating 3D preview…');
-        dc.set_props('impeller-stl-download-button',{disabled:!!window.__impellerStlBusy});
+        const blocked=!!window.__impellerWallPending || !!window.__impellerWallRejected;
+        dc.set_props('impeller-stl-download-button',{disabled:!!window.__impellerStlBusy || blocked});
         if(!window.__impellerStlBusy) dc.set_props('impeller-stl-status',{
           children:'Full disk and blade row, fused into one solid. STL coordinates are millimetres.'});
-        return [packet.figures.angles,packet.figures.thickness,packet.figures.channel,packet.figures.stacking,
-          packet.metrics,accepted,'Geometry up to date',packet.warnings.join(' '),false];
+        window.__impellerFigures=packet.figures;
+        const coordinates=window.__impellerCoordinates || {};
+        return [coordinateFigure(packet.figures.angles,coordinates.angles),
+          coordinateFigure(packet.figures.thickness,coordinates.thickness),
+          coordinateFigure(packet.figures.profiles,coordinates.profiles),packet.meridional,
+          packet.metrics,accepted,window.__impellerWallPending ? 'Updating wall geometry…'
+            : window.__impellerWallRejected ? 'Wall edit rejected — showing last valid geometry':'Geometry up to date',
+          packet.warnings.join(' '),blocked];
       },
       requestPreview: function(accepted) {
         const dc=window.dash_clientside;
@@ -229,7 +297,7 @@
       requestStl: function(clicks,accepted,revision) {
         const dc=window.dash_clientside;
         if(!clicks || window.__impellerStlBusy) return dc.no_update;
-        if(!accepted || accepted.revision!==revision
+        if(window.__impellerWallPending || window.__impellerWallRejected || !accepted || accepted.revision!==revision
           || (window.__impellerDraftRevision!==undefined && revision!==window.__impellerDraftRevision)) {
           dc.set_props('impeller-stl-status',{children:'Wait for a valid current geometry before exporting STL.'});
           return dc.no_update;
@@ -244,7 +312,7 @@
         const dc=window.dash_clientside;
         if(!packet || packet.request_id!==window.__impellerStlRequestId) return dc.no_update;
         window.__impellerStlBusy=false;
-        const current=accepted && accepted.revision===revision
+        const current=!window.__impellerWallPending && !window.__impellerWallRejected && accepted && accepted.revision===revision
           && (window.__impellerDraftRevision===undefined || revision===window.__impellerDraftRevision);
         dc.set_props('impeller-stl-download-button',{disabled:!current,children:'Download full STL'});
         if(!current || packet.revision!==revision || packet.fingerprint!==accepted.fingerprint) {

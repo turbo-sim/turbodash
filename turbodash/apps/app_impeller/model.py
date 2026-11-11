@@ -91,7 +91,7 @@ def evaluate(config, revision, *, include_viewer=True):
     The interactive graph callback omits the independent 3-D payload so mesh
     preparation and transport cannot delay plot acceptance.
     """
-    from . import plots, viewer
+    from . import plots, viewer, walls
 
     try:
         geometry = validate_config(config)
@@ -104,9 +104,10 @@ def evaluate(config, revision, *, include_viewer=True):
                 geometry,
                 disk=geometry._app_disk,
                 display_points=601,
-                stacking_points=65,
+                include_stacking=False,
             ),
             "metrics": plots.metric_cards(geometry),
+            "meridional": walls.overlay_data(geometry, geometry._app_disk, revision),
             "warnings": geometry.diagnostics["warnings"],
         }
         if include_viewer:

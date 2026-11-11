@@ -3,6 +3,200 @@
 let current = null;
 let rendered = null;
 let mounting = Promise.resolve();
+let sessionSerial = 0;
+let overlayPacket = null;
+const overlayHosts = new WeakMap();
+
+const clone = value => JSON.parse(JSON.stringify(value));
+const geometryKey = state => JSON.stringify(['hub','shroud'].map(name => {
+    const p=state.objects[name].geometry.parameters;
+    return [p.control_points.values.slice(0,2),p.weights.values];
+}));
+const wallKey = config => JSON.stringify({dimensions:config.dimensions,
+    hub:config.hub,shroud:config.shroud,
+    control_point_displacements:config.control_point_displacements || {}});
+
+function pending(session,value,error=null) {
+    if(current!==session || !session.isCurrent()) return;
+    if(session.pending===value && !error) return;
+    session.pending=value;
+    window.dispatchEvent(new CustomEvent('turbodash-wall-pending',{detail:{
+        pending:value,error,native_session:session.nativeSession,serial:session.serial}}));
+}
+
+async function evaluateNative(session,task) {
+    session.nativeEvaluations=(session.nativeEvaluations || 0)+1;
+    if(session.auto) pending(session,true);
+    try {return await task();}
+    finally {session.nativeEvaluations-=1;}
+}
+
+function acceptNativeState(session,state) {
+    session.state=state;
+    window.dash_clientside.set_props('wall-editor-state',{data:state});
+    if(session.auto && !session.nativeEvaluations && !session.sent.size
+        && geometryKey(state)===session.committedKey) pending(session,false);
+    queueAuto(session);
+}
+
+function queueAuto(session) {
+    if(!session.auto || session.autoQueued || session.nativeEvaluations
+        || !session.controller || !session.isCurrent()) return;
+    if(geometryKey(session.state)===session.committedKey) return;
+    session.autoQueued=true;
+    (async()=>{
+        await session.controller.ready();
+        if(current!==session || !session.isCurrent()) return;
+        const state=session.controller.snapshot(),key=geometryKey(state);
+        session.state=state;
+        if(key===session.committedKey || (session.sentKey===key && session.sentIdentity===session.identity)) return;
+        const serial=++session.serial;
+        session.sent.set(serial,{key});session.sentKey=key;session.sentIdentity=session.identity;
+        pending(session,true);
+        window.dash_clientside.set_props('wall-commit',{data:{automatic:true,
+            native_session:session.nativeSession,serial,identity:session.identity,
+            source_wall_key:wallKey(session.config),state,nonce:Date.now()}});
+    })().catch(()=>{
+        // A new gesture or camera motion may begin after ready(). Its settled
+        // onState callback retries; no intermediate geometry is committed.
+    }).finally(()=>{session.autoQueued=false;});
+}
+
+export function acknowledge(data) {
+    const session=current;
+    if(!session || data.native_session!==session.nativeSession || !session.isCurrent()) return {superseded:true};
+    if(!Number.isInteger(data.serial) || data.serial<=session.acknowledgedSerial) return {ignored:true};
+    const sent=session.sent.get(data.serial);
+    if(!sent) return {ignored:true};
+    if(data.error) {
+        session.acknowledgedSerial=data.serial;
+        for(const serial of session.sent.keys()) if(serial<=data.serial) session.sent.delete(serial);
+        window.dash_clientside.set_props('wall-notice',{children:String(data.error)});
+        const newer=geometryKey(session.state)!==sent.key;
+        pending(session,newer,newer ? null:String(data.error));
+        if(newer) queueAuto(session);
+        return {rejected:true,native_session:session.nativeSession,serial:data.serial};
+    }
+    if(!data.config || !data.identity) return {ignored:true};
+    if(data.wall_revision!==undefined && data.wall_revision!==window.__turbodashWallRevision) return {superseded:true};
+    session.identity=data.identity;session.config=clone(data.config);
+    session.committedKey=sent.key;session.acknowledgedSerial=data.serial;
+    for(const serial of session.sent.keys()) if(serial<=data.serial) session.sent.delete(serial);
+    useOverlay(session,overlayPacket);
+    pending(session,geometryKey(session.state)!==session.committedKey);
+    queueAuto(session);
+    return {acknowledged:true,native_session:session.nativeSession,serial:data.serial};
+}
+
+export function retryAuto(data) {
+    const session=current;
+    const accepted=data.accepted===true && data.native_session===undefined;
+    if(!session || (!accepted && data.native_session!==session.nativeSession) || !session.isCurrent()
+        || data.identity!==session.identity || !data.config
+        || wallKey(data.config)!==wallKey(session.config)) return {superseded:true};
+    if(data.wall_revision!==undefined && data.wall_revision!==window.__turbodashWallRevision) return {superseded:true};
+    session.config=clone(data.config);
+    if(geometryKey(session.state)===session.committedKey) return {clean:true};
+    session.sentIdentity=null;
+    queueAuto(session);
+    return {retrying:true,native_session:session.nativeSession};
+}
+
+function useOverlay(session,data) {
+    if(!data || data.wall_identity!==session.identity) return false;
+    session.overlay=data;session.overlayVersion=(session.overlayVersion || 0)+1;
+    session.owner?.render();
+    return true;
+}
+
+export function updateOverlay(data) {
+    if(!data || (window.__impellerDraftRevision!==undefined && data.revision!==window.__impellerDraftRevision))
+        return {superseded:true};
+    overlayPacket=data;
+    if(current?.isCurrent()) useOverlay(current,data);
+    return {revision:data.revision,fingerprint:data.fingerprint};
+}
+
+async function prepareOverlay(session,base,root) {
+    const {Explorer}=await import(base+'/assets/explorer.js');
+    session.THREE=await import(base+'/assets/vendor/three.module.js');
+    overlayHosts.set(root,session);
+    // Decorate the native render lifecycle only for registered host viewports.
+    // Its actual camera and plot rectangle drive projection on every frame.
+    // Existing native state/history publication remains the original callback.
+    if(!Explorer.prototype.__turbodashOverlayRender) {
+        const original=Explorer.prototype.render;
+        Explorer.prototype.render=function(...args) {
+            const host=overlayHosts.get(this.root);
+            if(host && this.__turbodashOverlayHost!==host) {
+                const after=this.options.afterRender;
+                this.options.afterRender=()=>{after?.();drawOverlay(host,this);};
+                this.__turbodashOverlayHost=host;
+            }
+            return original.apply(this,args);
+        };
+        Explorer.prototype.__turbodashOverlayRender=true;
+    }
+}
+
+function drawOverlay(session,owner) {
+    if(current!==session || !session.isCurrent()) return;
+    if(session.owner!==owner) session.overlayDrawKey=null;
+    session.owner=owner;
+    if(!owner.__turbodashOverlayBounds) {
+        owner.options.bounds=()=>{
+            const points=[];
+            for(const name of ['hub','shroud']) {
+                const p=session.state.objects[name].geometry.parameters.control_points.values;
+                for(let i=0;i<p[0].length;i++) points.push(new session.THREE.Vector3(p[0][i],p[1][i],p[2]?.[i] || 0));
+            }
+            for(const line of session.overlay?.lines || [])
+                for(const point of line.points) points.push(new session.THREE.Vector3(point[0],point[1],0));
+            return new session.THREE.Box3().setFromPoints(points);
+        };
+        owner.__turbodashOverlayBounds=true;
+    }
+    if(!session.svg || !session.overlay) return;
+    if(session.svg.parentNode!==owner.viewport) owner.viewport.append(session.svg);
+    const width=owner.viewport.clientWidth,height=owner.viewport.clientHeight;
+    const nativeRect=owner.plotRectangle(width,height),camera=owner.camera;
+    // WebGL viewports use bottom-origin coordinates. Fixed Figure aspect can
+    // add vertical letterboxing, so derive SVG's top from the actual viewport.
+    const rect={...nativeRect,top:height-nativeRect.bottom-nativeRect.height};
+    const axes=owner.viewport.querySelector('.nrb-planar-axes');
+    if(axes) axes.style.transform=`translateY(${rect.top-nativeRect.top}px)`;
+    const key=[session.overlayVersion,width,height,...camera.matrixWorld.elements,
+        ...camera.projectionMatrix.elements,rect.left,rect.top,rect.width,rect.height].join(',');
+    if(key===session.overlayDrawKey) return;
+    session.overlayDrawKey=key;
+    const ns='http://www.w3.org/2000/svg',make=(tag,attrs={})=>{
+        const node=document.createElementNS(ns,tag);
+        for(const [name,value] of Object.entries(attrs))node.setAttribute(name,value);
+        return node;
+    };
+    session.svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    session.svg.dataset.revision=String(session.overlay.revision);
+    session.svg.dataset.fingerprint=session.overlay.fingerprint;
+    session.svg.dataset.wallIdentity=session.overlay.wall_identity;
+    const clip=make('clipPath',{id:'wall-overlay-clip'});
+    clip.append(make('rect',{x:rect.left,y:rect.top,width:rect.width,height:rect.height}));
+    const defs=make('defs');defs.append(clip);
+    const group=make('g',{'clip-path':'url(#wall-overlay-clip)'});
+    for(const line of session.overlay.lines) {
+        const points=line.points.map(point=>{
+            const p=new session.THREE.Vector3(point[0],point[1],0).project(camera);
+            return `${rect.left+(p.x+1)*rect.width/2},${rect.top+(1-p.y)*rect.height/2}`;
+        }).join(' ');
+        const path=make('polyline',{points,fill:'none',stroke:line.color,'stroke-width':1.8,
+            'data-name':line.name,'vector-effect':'non-scaling-stroke'});
+        group.append(path);
+    }
+    session.svg.replaceChildren(defs,group);
+    if(owner.is2D && owner.viewMode==='xy') {
+        const labels=owner.viewport.querySelectorAll('.nrb-axis-title');
+        if(labels.length===2){labels[0].textContent='z [mm]';labels[1].textContent='r [mm]';}
+    }
+}
 
 function coordinatePolicy(root) {
     // Native controls remain responsible for edits. Suppress an untouched
@@ -46,7 +240,11 @@ async function post(base, path, body) {
 export function mount(scene, base, isCurrent = () => true) {
     if (!isCurrent()) return Promise.resolve({superseded: true});
     const session = {identity: scene.identity, config: scene.host_config,
-        state: scene.state, controller: null, isCurrent};
+        state: scene.state, controller: null, isCurrent,auto:!!scene.auto_commit,
+        nativeSession:Date.now()+'-'+(++sessionSerial),serial:0,acknowledgedSerial:0,
+        sent:new Map(),committedKey:geometryKey(scene.state),overlay:scene.overlay};
+    if(overlayPacket?.wall_identity===session.identity) session.overlay=overlayPacket;
+    session.overlayVersion=1;
     current = session;
     window.dash_clientside.set_props('wall-apply', {disabled: true});
     // Dash may deliver several geometry generations while native mounting is
@@ -60,19 +258,25 @@ export function mount(scene, base, isCurrent = () => true) {
 async function mountSession(session, scene, base) {
     if (current !== session || !session.isCurrent()) return {superseded: true};
     rendered?.cleanup?.();
+    rendered?.svg?.remove();
     rendered?.controller?.dispose();
     rendered = null;
     try {
         const {mountFigure} = await import(base + '/assets/figure.js');
         if (current !== session || !session.isCurrent()) return {superseded: true};
+        const root=document.getElementById('wall-editor-viewport');
+        if(session.overlay || session.auto) await prepareOverlay(session,base,root);
+        if(current!==session || !session.isCurrent()) return {superseded:true};
         session.controller = await mountFigure('wall-editor-viewport', scene, {
             inspect: (name, packet) => post(base, '/inspect', {config: session.config, name, packet}),
             evaluate: async (name, packet) => {
-                const result = await post(base, '/evaluate', {
-                    config: session.config, state: session.state, name, packet,
+                return evaluateNative(session,async()=>{
+                    const result = await post(base, '/evaluate', {
+                        config: session.config, state: session.state, name, packet,
+                    });
+                    const bytes = Uint8Array.from(atob(result.vertices), c => c.charCodeAt(0));
+                    return {...result, positions: new Float32Array(bytes.buffer)};
                 });
-                const bytes = Uint8Array.from(atob(result.vertices), c => c.charCodeAt(0));
-                return {...result, positions: new Float32Array(bytes.buffer)};
             },
             scenes: async state => {
                 session.state = state;
@@ -80,8 +284,7 @@ async function mountSession(session, scene, base) {
             },
             onState: state => {
                 if (current !== session || !session.isCurrent()) return;
-                session.state = state;
-                window.dash_clientside.set_props('wall-editor-state', {data: state});
+                acceptNativeState(session,state);
             },
         });
         if (current !== session || !session.isCurrent()) {
@@ -89,6 +292,16 @@ async function mountSession(session, scene, base) {
             return {superseded: true};
         }
         rendered = session;
+        if(session.auto) pending(session,false);
+        if(session.overlay || session.auto) {
+            session.svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+            session.svg.id='wall-editor-overlay';session.svg.setAttribute('aria-hidden','true');
+            Object.assign(session.svg.style,{position:'absolute',inset:'0',width:'100%',height:'100%',
+                pointerEvents:'none',zIndex:'2',overflow:'hidden'});
+            root.querySelector('.nrb-canvas').append(session.svg);
+            session.controller.setMarkersVisible(false);
+            session.owner?.render();
+        }
         session.cleanup = coordinatePolicy(document.getElementById('wall-editor-viewport'));
         if (current === session && session.isCurrent()) window.dash_clientside.set_props('wall-apply', {disabled: false});
         return {mounted: true, identity: scene.identity};

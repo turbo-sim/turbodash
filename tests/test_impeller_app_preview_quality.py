@@ -38,7 +38,8 @@ def test_graph_packet_does_not_construct_or_transport_the_viewer(config, monkeyp
     assert packet["revision"] == 7
     assert len(packet["figures"]["angles"].data[0].x) >= 601
     assert len(packet["figures"]["channel"].data[0].x) >= 601
-    assert len(packet["figures"]["stacking"].data[0].x) >= 65
+    assert len(packet["figures"]["profiles"].data) == 6
+    assert "stacking" not in packet["figures"]
 
 
 @pytest.mark.parametrize(
@@ -80,12 +81,21 @@ def test_dense_graph_lines_resolve_maintained_laws_without_spline_overshoot(
             ).ravel()
 
         aq = probes(angle)
-        expected = np.degrees(turning_angle(aq, section.parameters["camberline"]))
+        expected = np.degrees(
+            turning_angle(
+                aq / section.mapping.prime_length,
+                section.parameters["camberline"],
+            )
+        )
         actual = np.interp(aq, np.asarray(angle.x), np.asarray(angle.y))
         assert np.max(abs(actual - expected)) < 0.006
         tq = probes(thickness)
         parameters = _section_thickness(section.parameters, section.mapping.length_m)
-        expected = 1000 * section.mapping.length_m * denton_thickness(tq, parameters)[1]
+        expected = (
+            1000
+            * section.mapping.length_m
+            * denton_thickness(tq / section.mapping.prime_length, parameters)[1]
+        )
         actual = np.interp(tq, np.asarray(thickness.x), np.asarray(thickness.y))
         assert np.max(abs(actual - expected)) < 0.0011
         assert len(angle.x) <= 4000 and len(thickness.x) <= 4000

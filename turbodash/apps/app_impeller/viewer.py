@@ -112,13 +112,31 @@ def payload(geometry, disk=None):
         return {"vertices": mesh.vertices.tolist(), "faces": mesh.faces.tolist()}
 
     display = _display_geometry(geometry)
+    blade = blade_surface(display, cap_samples=3)
+    # blade_surface orders the side faces first, then the hub and tip caps.
+    # The welded topology is kept intact; regions split only display normals.
+    ring_size = 2 * len(display.u) - 2
+    side_faces = 2 * (len(display.v) - 1) * ring_size
+    cap_faces = (len(blade.faces) - side_faces) // 2
+    face_regions = np.repeat([0, 1, 2], [side_faces, cap_faces, cap_faces])
+    rings = blade.vertices[: len(display.v) * ring_size].reshape(
+        len(display.v), ring_size, 3
+    )
     disk_mesh, disk_regions, disk_hub_samples = _display_disk(disk)
     shroud_points = geometry.channel.point(np.linspace(0, 1, 17), 1.0)
     shroud = _grid_surface(
         _xyz(shroud_points[:, None, :], np.linspace(0, 2 * np.pi, 49)), "shroud"
     )
     return {
-        "blade": mesh_data(blade_surface(display, cap_samples=3)),
+        "blade": mesh_data(blade)
+        | {
+            "face_regions": face_regions.tolist(),
+            "sample_grid": {
+                "spanwise_samples": len(display.v),
+                "streamwise_samples": len(display.u),
+                "ring_size": ring_size,
+            },
+        },
         "disk": mesh_data(disk_mesh)
         | {
             "angular_samples": 48,
@@ -130,6 +148,8 @@ def payload(geometry, disk=None):
         "edges": {
             "leading": geometry.camber[:, 0].tolist(),
             "trailing": geometry.camber[:, -1].tolist(),
+            "hub": np.vstack((rings[0], rings[0, 0])).tolist(),
+            "tip": np.vstack((rings[-1], rings[-1, 0])).tolist(),
         },
         "fingerprint": geometry.fingerprint,
         "preview": {
@@ -192,16 +212,30 @@ def _frame_html():
     <span class="viewer-units">z = shaft axis · coordinates in metres</span>
     <span id="viewer-status" role="status">Loading 3D viewer…</span>
   </div>
-  <aside class="display-controls"><h3>Display</h3>
-    <label for="blade-mode">Blades</label>
-    <select id="blade-mode"><option value="row">Full row</option><option value="single">Single blade</option></select>
-    <div class="display-toggles">
-      <label><input type="checkbox" id="show-disk" checked> Impeller disk</label>
-      <label><input type="checkbox" id="show-shroud"> Shroud reference</label>
-      <label><input type="checkbox" id="show-edges"> Leading / trailing edges</label>
-    </div>
-    <label for="disk-opacity">Disk opacity</label>
-    <input type="range" id="disk-opacity" min="0.1" max="1" step="0.05" value="1">
+  <aside class="display-controls" aria-label="3D display settings"><h3>Display</h3>
+    <details class="display-section" open><summary>Camera</summary>
+      <label class="display-row" for="camera-view">Projection
+        <select id="camera-view"><option value="3d">3D perspective</option><option value="xy">X–Y</option><option value="yz">Y–Z</option><option value="zx">Z–X</option></select></label>
+      <label class="display-row" for="blade-mode">Blade display
+        <select id="blade-mode"><option value="row">Full row</option><option value="single">Single blade</option></select></label>
+      <label class="display-row" for="background-color">Background
+        <input type="color" id="background-color" value="#edf3f6" aria-label="Background color"></label>
+    </details>
+    <details class="display-section" open><summary>Geometry</summary>
+      <div class="object-style"><label><input type="checkbox" id="show-blades" checked> Blades</label><input type="color" id="blade-color" value="#438d9e" aria-label="Blade color"></div>
+      <label class="display-row" for="blade-opacity">Opacity <input type="range" id="blade-opacity" min="0" max="1" step="0.05" value="1" aria-label="Blade opacity"></label>
+      <div class="object-style"><label><input type="checkbox" id="show-disk" checked> Impeller disk</label><input type="color" id="disk-color" value="#a7b4be" aria-label="Disk color"></div>
+      <label class="display-row" for="disk-opacity">Opacity <input type="range" id="disk-opacity" min="0" max="1" step="0.05" value="1" aria-label="Disk opacity"></label>
+      <div class="object-style"><label><input type="checkbox" id="show-shroud"> Shroud reference</label><input type="color" id="shroud-color" value="#7da2b2" aria-label="Shroud color"></div>
+      <label class="display-row" for="shroud-opacity">Opacity <input type="range" id="shroud-opacity" min="0" max="1" step="0.01" value="0.16" aria-label="Shroud opacity"></label>
+      <label class="display-check"><input type="checkbox" id="show-edges"> Blade boundaries</label>
+    </details>
+    <details class="display-section"><summary>Blade sampling</summary>
+      <div class="object-style"><label><input type="checkbox" id="show-sample-grid"> Sample grid</label><input type="color" id="sample-grid-color" value="#344e5e" aria-label="Sample grid color"></div>
+      <div class="object-style"><label><input type="checkbox" id="show-sample-points"> Sampled points</label><input type="color" id="sample-point-color" value="#ba6f1d" aria-label="Sample point color"></div>
+      <label class="display-row" for="sample-point-size">Point size <input type="range" id="sample-point-size" min="1" max="8" step="1" value="3" aria-label="Sample point size"></label>
+      <p>The grid joins the displayed chord and span samples. It omits triangulation diagonals. Sampling overlays do not change STL export.</p>
+    </details>
     <div class="display-actions"><button id="reset-view" type="button">Reset view</button>
       <button id="fullscreen-view" type="button">Fullscreen</button></div>
     <p>Drag to rotate. Scroll to zoom. Right-drag to pan.</p>
@@ -278,16 +312,17 @@ window.addEventListener('impeller-viewer-ready',()=>{
 _STYLE = """
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font:13px 'Segoe UI',Arial,sans-serif;color:#233541;background:#fafcfc}
 .preview-shell{height:100%;display:flex;min-width:0}.viewport-wrap{position:relative;flex:1 1 0;min-width:0;background:radial-gradient(ellipse at 40% 35%,#fff,#e7eef2)}
-.display-controls{flex:0 0 215px;width:215px;overflow:auto;padding:18px;background:#fafcfc;border-left:1px solid #d6e0e5}
-.display-controls h3{font-size:15px;margin:0 0 18px}.display-controls>label{display:block;font-size:12px;margin:14px 0 7px}
-.display-controls select{width:100%;border:1px solid #bbcbd3;border-radius:5px;background:white;padding:7px;font:inherit;color:inherit}
-.display-toggles{display:grid;gap:14px;margin:23px 0;font-size:12px}.display-toggles label{display:flex;align-items:center;gap:6px;cursor:pointer}.display-toggles input{margin:0;accent-color:#2462d1}
-input[type=range]{width:100%;accent-color:#2462d1}.display-actions{display:flex;gap:7px;flex-wrap:wrap;margin:20px 0}
+.display-controls{flex:0 0 240px;width:240px;overflow:auto;padding:16px;background:#fafcfc;border-left:1px solid #d6e0e5}
+.display-controls h3{font-size:15px;margin:0 0 10px}.display-section{border-bottom:1px solid #dce5ea;padding:12px 0}.display-section summary{font-size:12px;font-weight:600;cursor:pointer;margin-bottom:10px}.display-section:not([open]) summary{margin-bottom:0}
+.display-row{display:flex;align-items:center;justify-content:space-between;gap:9px;font-size:11px;margin:11px 0}.display-row select{width:126px;min-width:0}.display-row input[type=range]{width:112px;min-width:0}
+.display-controls select{border:1px solid #bbcbd3;border-radius:5px;background:white;padding:6px;font:inherit;color:inherit}
+.object-style{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 5px;font-size:12px}.object-style label,.display-check{display:flex;align-items:center;gap:6px;font-size:12px}.display-check{margin-top:17px}.display-controls input[type=checkbox]{margin:0;accent-color:#176b89}.display-controls input[type=color]{width:33px;height:27px;padding:2px;border:1px solid #bdcdd5;border-radius:5px;background:#fff;cursor:pointer;flex-shrink:0}
+input[type=range]{accent-color:#176b89}.display-actions{display:flex;gap:7px;flex-wrap:wrap;margin:18px 0}
 button{font:12px 'Segoe UI',sans-serif;border:1px solid #c1d0d8;background:white;color:#345563;padding:7px 9px;border-radius:5px;cursor:pointer}button:hover{background:#e8f0f8}
 .display-controls p{font-size:11px;line-height:1.65;color:#627888}.disk-caption{border-top:1px solid #d9e3e9;padding-top:13px;margin-top:24px}
 .viewer-units{position:absolute;left:14px;top:16px;pointer-events:none;font-size:10px;color:#718995}
 #viewer-status{position:absolute;bottom:15px;right:16px;left:190px;font-size:11px;color:#657d87;pointer-events:none}
 .viewport-wrap>.td-vtk-host#impeller-viewer{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;border:0;border-radius:0;background:transparent}
 .viewport-wrap:fullscreen{width:100vw;height:100vh;background:#edf3f6}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #2462d1;outline-offset:3px}
-@media(max-width:650px){.preview-shell{flex-direction:column}.viewport-wrap{min-height:390px}.display-controls{flex:0 0 auto;width:100%;padding:10px 14px;border-left:0;border-top:1px solid #d6e0e5}.display-controls h3,.display-controls p{display:none}.display-toggles{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}.display-controls>label{display:inline-block;margin:0 6px 0 0}.display-controls select{width:120px}.display-controls input[type=range]{width:130px;vertical-align:middle}.display-actions{display:inline-flex;margin:8px 0 0 8px}#viewer-status{left:150px;font-size:10px}.viewer-units{font-size:9px}}
+@media(max-width:650px){.preview-shell{flex-direction:column;overflow:auto}.viewport-wrap{flex:0 0 390px;min-height:390px}.display-controls{flex:0 0 auto;width:100%;overflow:visible;padding:10px 14px;border-left:0;border-top:1px solid #d6e0e5}.display-controls h3{display:none}.display-section{padding:10px 0}.display-row select,.display-row input[type=range]{width:140px}.display-actions{margin:12px 0}#viewer-status{left:150px;font-size:10px}.viewer-units{font-size:9px}}
 """

@@ -14,7 +14,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
-from dash import Input, Output, State, no_update
+from dash import Input, Output, State, dcc, no_update
 from dash.exceptions import PreventUpdate
 from flask import jsonify, request, send_from_directory
 
@@ -66,12 +66,13 @@ def _curve(wall):
 class WallEditor:
     """Host one hub/shroud editor against an injected configuration model."""
 
-    def __init__(self, model, *, height=640, identity_fields=None):
+    def __init__(self, model, *, height=640, identity_fields=None, auto_commit=False):
         self.model = model
         self.height = int(height)
         self.identity_fields = (
             None if identity_fields is None else tuple(identity_fields)
         )
+        self.auto_commit = bool(auto_commit)
 
     def identity(self, config):
         """Identify editor inputs, optionally scoped to selected top-level fields.
@@ -96,7 +97,7 @@ class WallEditor:
         canonical = numeric(canonical)
         return sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
 
-    def make_editor(self, config):
+    def make_editor(self, config, overlay=None):
         _, channel, _, _ = self.model.build_geometry(config)
         _, figure_type, editor_type, _ = nurbspy_api()
         figure = figure_type(
@@ -118,10 +119,19 @@ class WallEditor:
                     "orientation_cube": False,
                 },
             )
+        if overlay:
+            points = [point for line in overlay.get("lines", []) for point in line["points"]]
+            if points:
+                values = np.asarray(points, dtype=float)
+                # Read-only annotation extrema contribute to the native initial
+                # fit. The host draws the polylines and hides these tiny markers.
+                figure.scatter(values[[values[:, 0].argmin(), values[:, 0].argmax(),
+                                       values[:, 1].argmin(), values[:, 1].argmax()]].T,
+                               color="#8b9aa5", size=1)
         return editor_type(figure, id=EDITOR_ID, height=f"{self.height}px")
 
-    def make_scene(self, config, previous_state=None):
-        editor = self.make_editor(config)
+    def make_scene(self, config, previous_state=None, overlay=None):
+        editor = self.make_editor(config, overlay)
         # The evolving nurbspy Figure transport is confined to this adapter.
         figure = editor._figure
         if previous_state:
@@ -137,6 +147,8 @@ class WallEditor:
             **figure._payload(),
             "host_config": self.model.normalize_config(config),
             "identity": self.identity(config),
+            "auto_commit": self.auto_commit,
+            "overlay": overlay,
         }
 
     def config_from_state(self, config, state):
@@ -230,11 +242,15 @@ class WallEditor:
         base="/_mixed_flow_walls",
         manage_commit=True,
         refresh_trigger=None,
+        overlay=None,
+        overlay_store=None,
+        ack_store=None,
+        retry_store=None,
     ):
         """Mount native Figure graphics with stateless passage validation transport."""
-        editor = self.make_editor(config)
+        editor = self.make_editor(config, overlay)
         layout = editor.layout
-        layout.children[1].data = self.make_scene(config)
+        layout.children[1].data = self.make_scene(config, overlay=overlay)
         if refresh_trigger is not None:
             layout.children[1].data["host_revision"] = 0
         prefix = app.config.routes_pathname_prefix.rstrip("/")
@@ -299,6 +315,18 @@ class WallEditor:
             )
 
         module = json.dumps(app.get_relative_path(base + "/host.mjs"))
+        for store, method in ((overlay_store, "updateOverlay"),
+                              (ack_store, "acknowledge"), (retry_store, "retryAuto")):
+            if store is None:
+                continue
+            ready_id = f"{EDITOR_ID}-{method}-ready"
+            layout.children.append(dcc.Store(id=ready_id))
+            app.clientside_callback(
+                "async function(data) { if (!data) return dash_clientside.no_update; "
+                "const m = await import(" + module + "); return m."
+                + method + "(data); }",
+                Output(ready_id, "data"), Input(store, "data"),
+            )
         if refresh_trigger is None:
             app.clientside_callback(
                 "async function(scene) { const m = await import("

@@ -11,7 +11,13 @@ function start() {
   if (!host) throw new Error('Missing impeller viewer container.');
   host.classList.add('td-vtk-host');
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(36, 1, .00001, 100);
+  let camera = new THREE.PerspectiveCamera(36, 1, .00001, 100);
+  let viewMode = '3d', spatialView = null, orthoHalf = .5;
+  const projectionPlanes = {
+    xy:{direction:[0,0,1],up:[0,1,0]},
+    yz:{direction:[1,0,0],up:[0,0,1]},
+    zx:{direction:[0,1,0],up:[1,0,0]},
+  };
   camera.up.set(0, 0, 1);
   const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -23,11 +29,14 @@ function start() {
   renderer.domElement.tabIndex = 0;
   renderer.domElement.setAttribute('aria-label', 'Impeller model. Drag to rotate, right-drag to pan, scroll to zoom.');
 
-  const controls = new TrackballControls(camera, renderer.domElement);
-  controls.staticMoving = true;
-  controls.rotateSpeed = 3;
-  controls.zoomSpeed = 1.1;
-  controls.panSpeed = .5;
+  function navigation(nextCamera) {
+    const next = new TrackballControls(nextCamera, renderer.domElement);
+    next.staticMoving=true;next.rotateSpeed=3;next.zoomSpeed=1.1;next.panSpeed=.5;
+    next.noRotate=viewMode!=='3d';
+    if(next.noRotate) next.mouseButtons.LEFT=THREE.MOUSE.PAN;
+    return next;
+  }
+  let controls = navigation(camera);
   let model = new THREE.Group();
   scene.add(model);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x6c8590, 2.1));
@@ -41,8 +50,8 @@ function start() {
     let vertices = mesh.vertices, faces = mesh.faces;
     const angularSamples = mesh.angular_samples, hubSamples = mesh.hub_profile_samples;
     if(Array.isArray(mesh.face_regions) && mesh.face_regions.length === faces.length) {
-      // Geometry supplies regions for arbitrary profiles, including axis poles
-      // and rounded noses. Only the display mesh is split at sharp corners.
+      // Split display normals at region boundaries, including blade tip/hub
+      // caps. The original welded mesh and export topology remain unchanged.
       const displayVertices=[], displayFaces=[], indices=new Map();
       faces.forEach((face, faceIndex)=>{
         const region=mesh.face_regions[faceIndex];
@@ -81,6 +90,7 @@ function start() {
     return geometry;
   }
   let bladeGroup = new THREE.Group(), edgeGroup = new THREE.Group();
+  let sampleGridGroup = new THREE.Group(), samplePointGroup = new THREE.Group();
   let disk = null, shroud = null, count = 0, radius = .3, hasGeometry = false;
   const center = new THREE.Vector3();
   const homeDirection = new THREE.Vector3(1,-1,-1.25).normalize();
@@ -97,17 +107,43 @@ function start() {
     materials.forEach(item=>item.dispose());
   }
 
+  function sampling(mesh) {
+    const grid=mesh.sample_grid;
+    if(!grid) return null; // Older offline reports do not carry a sample grid.
+    const rows=grid.spanwise_samples, columns=grid.ring_size;
+    if(!Number.isInteger(rows) || !Number.isInteger(columns) || rows<2 || columns<4
+       || columns!==2*grid.streamwise_samples-2 || rows*columns>mesh.vertices.length)
+      throw new Error('The blade sampling grid is inconsistent.');
+    const positions=mesh.vertices.slice(0,rows*columns).flat(),indices=[];
+    for(let row=0;row<rows;row++) for(let column=0;column<columns;column++) {
+      const current=row*columns+column;
+      indices.push(current,row*columns+(column+1)%columns);
+      if(row<rows-1) indices.push(current,current+columns);
+    }
+    const lines=new THREE.BufferGeometry();
+    lines.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    lines.setIndex(indices);
+    const points=new THREE.BufferGeometry();
+    points.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    return {lines,points};
+  }
+
   function buildModel(next) {
     if(!next?.blade || !Number.isInteger(next.blade_count) || next.blade_count < 1)
       throw new Error('The viewer needs one blade and a positive integer blade count.');
     const replacement = new THREE.Group();
     const blades = new THREE.Group(), edges = new THREE.Group();
-    replacement.add(blades,edges);
+    const grids = new THREE.Group(), points = new THREE.Group();
+    replacement.add(blades,edges,grids,points);
     try {
       const bladeGeometry = geometry(next.blade);
-      const bladeMaterial = new THREE.MeshStandardMaterial({color:0x438d9e,metalness:.42,roughness:.34,side:THREE.DoubleSide});
+      const bladeMaterial = new THREE.MeshStandardMaterial({color:0x438d9e,metalness:.42,roughness:.34,side:THREE.DoubleSide,
+        polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+      const sample=sampling(next.blade);
+      const gridMaterial=sample && new THREE.LineBasicMaterial({color:0x344e5e,transparent:true,opacity:.7,depthWrite:false});
+      const pointMaterial=sample && new THREE.PointsMaterial({color:0xba6f1d,size:3,sizeAttenuation:false,depthTest:false,depthWrite:false});
       const edgeTemplates = [];
-      for(const [name,color] of [['leading',0xd3933a],['trailing',0x314f69]]) {
+      for(const [name,color] of [['leading',0xd3933a],['trailing',0x314f69],['hub',0x314f69],['tip',0x314f69]]) {
         const points = next.edges?.[name];
         if(points?.length > 1) edgeTemplates.push({
           geometry:new THREE.BufferGeometry().setFromPoints(points.map(point=>new THREE.Vector3(...point))),
@@ -120,6 +156,10 @@ function start() {
         blade.rotation.z=angle;blades.add(blade);
         const edge = new THREE.Group();edge.rotation.z=angle;edges.add(edge);
         for(const item of edgeTemplates) edge.add(new THREE.Line(item.geometry,item.material));
+        if(sample) {
+          const grid=new THREE.LineSegments(sample.lines,gridMaterial);grid.rotation.z=angle;grids.add(grid);
+          const cloud=new THREE.Points(sample.points,pointMaterial);cloud.rotation.z=angle;cloud.renderOrder=4;points.add(cloud);
+        }
       }
       let nextDisk=null,nextShroud=null;
       if(next.disk) {
@@ -141,7 +181,7 @@ function start() {
       for(const mesh of meshes) for(const [x,y,z] of mesh.vertices)
         radiusSquared=Math.max(radiusSquared,x*x+y*y+(z-nextCenter.z)**2);
       if(!Number.isFinite(radiusSquared) || radiusSquared<=0) throw new Error('Geometry bounds are invalid.');
-      return {model:replacement,blades,edges,disk:nextDisk,shroud:nextShroud,center:nextCenter,radius:Math.sqrt(radiusSquared)};
+      return {model:replacement,blades,edges,grids,points,disk:nextDisk,shroud:nextShroud,center:nextCenter,radius:Math.sqrt(radiusSquared)};
     } catch(error) {disposeModel(replacement);throw error;}
   }
 
@@ -150,6 +190,7 @@ function start() {
     const replacement=buildModel(next);
     const old=model;
     model=replacement.model;bladeGroup=replacement.blades;edgeGroup=replacement.edges;
+    sampleGridGroup=replacement.grids;samplePointGroup=replacement.points;
     disk=replacement.disk;shroud=replacement.shroud;
     center.copy(replacement.center);radius=replacement.radius;count=next.blade_count;
     scene.add(model);scene.remove(old);disposeModel(old);
@@ -174,7 +215,8 @@ function start() {
     if (frame !== null) return;
     frame = requestAnimationFrame(()=>{frame=null;controls.update();draw();});
   }
-  controls.addEventListener('change', ()=>{notify();requestDraw();});
+  function cameraChanged() {notify();requestDraw();}
+  controls.addEventListener('change',cameraChanged);
   // TrackballControls applies its accumulated pointer/wheel deltas on update;
   // event-driven frames keep the model idle when nobody is interacting.
   for (const event of ['pointerdown','pointermove','pointerup','wheel','touchmove'])
@@ -183,13 +225,42 @@ function start() {
   document.addEventListener('pointerup', requestDraw, {passive:true});
   function fit(resetOrientation=true) {
     controls.target.copy(center);
-    const vertical = THREE.MathUtils.degToRad(camera.fov)/2;
-    const horizontal = Math.atan(Math.tan(vertical)*camera.aspect);
-    const distance = radius/Math.sin(Math.min(vertical,horizontal))*1.10;
-    const direction = resetOrientation ? homeDirection : camera.position.clone().sub(controls.target).normalize();
-    camera.position.copy(center).addScaledVector(direction,distance);
-    if(resetOrientation) camera.up.set(0,0,1);
+    if(camera.isOrthographicCamera) {
+      const aspect=Math.max(1,host.clientWidth)/Math.max(1,host.clientHeight);
+      orthoHalf=radius*1.10/Math.min(1,aspect);
+      camera.left=-orthoHalf*aspect;camera.right=orthoHalf*aspect;
+      camera.top=orthoHalf;camera.bottom=-orthoHalf;camera.zoom=1;
+      const plane=projectionPlanes[viewMode];
+      camera.position.copy(center).addScaledVector(new THREE.Vector3(...plane.direction),radius*3);
+      camera.up.fromArray(plane.up);camera.updateProjectionMatrix();
+    } else {
+      const vertical = THREE.MathUtils.degToRad(camera.fov)/2;
+      const horizontal = Math.atan(Math.tan(vertical)*camera.aspect);
+      const distance = radius/Math.sin(Math.min(vertical,horizontal))*1.10;
+      const direction = resetOrientation ? homeDirection : camera.position.clone().sub(controls.target).normalize();
+      camera.position.copy(center).addScaledVector(direction,distance);
+      if(resetOrientation) camera.up.set(0,0,1);
+    }
     camera.lookAt(controls.target); controls.update();notify();requestDraw();
+  }
+  function setViewMode(mode) {
+    if(mode!=='3d' && !projectionPlanes[mode]) throw new Error('Unknown camera projection.');
+    if(mode===viewMode) return;
+    if(viewMode==='3d') spatialView={position:camera.position.clone(),up:camera.up.clone(),target:controls.target.clone(),zoom:camera.zoom};
+    controls.dispose();scene.remove(camera);viewMode=mode;
+    camera=mode==='3d' ? new THREE.PerspectiveCamera(36,1,radius/2000,radius*100)
+      : new THREE.OrthographicCamera(-1,1,1,-1,radius/2000,radius*100);
+    camera.add(lightGroup);scene.add(camera);
+    controls=navigation(camera);controls.minDistance=radius*.15;controls.maxDistance=radius*30;
+    controls.addEventListener('change',cameraChanged);
+    if(mode==='3d' && spatialView) {
+      camera.position.copy(spatialView.position);camera.up.copy(spatialView.up);camera.zoom=spatialView.zoom;
+      controls.target.copy(spatialView.target);camera.lookAt(controls.target);
+    } else fit(true);
+    if(cube) cube.setEnabled(mode==='3d');
+    const selector=document.getElementById('camera-view');if(selector) selector.value=mode;
+    host.dataset.viewMode=mode;
+    resize();notify();requestDraw();
   }
   const adapter = {
     camera: {
@@ -210,21 +281,44 @@ function start() {
     const single = document.getElementById('blade-mode')?.value === 'single';
     bladeGroup.children.forEach((mesh,index)=>mesh.visible=!single || index===0);
     edgeGroup.children.forEach((edge,index)=>edge.visible=!single || index===0);
+    sampleGridGroup.children.forEach((grid,index)=>grid.visible=!single || index===0);
+    samplePointGroup.children.forEach((points,index)=>points.visible=!single || index===0);
+    bladeGroup.visible=document.getElementById('show-blades')?.checked ?? true;
     edgeGroup.visible = document.getElementById('show-edges')?.checked ?? true;
+    sampleGridGroup.visible=document.getElementById('show-sample-grid')?.checked ?? false;
+    samplePointGroup.visible=document.getElementById('show-sample-points')?.checked ?? false;
     if(disk) disk.visible = document.getElementById('show-disk')?.checked ?? true;
     if(shroud) shroud.visible = document.getElementById('show-shroud')?.checked ?? false;
-    if(disk) {
-      let value = Number(document.getElementById('disk-opacity')?.value ?? 1);
+    function style(material,colorId,opacityId,fallback) {
+      const color=document.getElementById(colorId)?.value;
+      if(color) material.color.set(color);
+      let value=Number(document.getElementById(opacityId)?.value ?? fallback);
       if(value>1) value/=100;
-      disk.material.opacity = Math.min(1,Math.max(0,value));
-      disk.material.transparent = disk.material.opacity < 1;
-      disk.material.depthWrite = !disk.material.transparent;
-      disk.material.needsUpdate = true;
+      const opacity=Number.isFinite(value) ? Math.min(1,Math.max(0,value)):fallback;
+      const transparent=opacity<1;
+      if(material.transparent!==transparent) material.needsUpdate=true;
+      material.opacity=opacity;material.transparent=transparent;material.depthWrite=!transparent;
     }
+    const blade=bladeGroup.children[0];if(blade) style(blade.material,'blade-color','blade-opacity',1);
+    if(disk) style(disk.material,'disk-color','disk-opacity',1);
+    if(shroud) style(shroud.material,'shroud-color','shroud-opacity',.16);
+    const gridColor=document.getElementById('sample-grid-color')?.value;
+    const pointColor=document.getElementById('sample-point-color')?.value;
+    const pointSize=Number(document.getElementById('sample-point-size')?.value || 3);
+    if(sampleGridGroup.children[0] && gridColor) sampleGridGroup.children[0].material.color.set(gridColor);
+    if(samplePointGroup.children[0]) {
+      const material=samplePointGroup.children[0].material;
+      if(pointColor) material.color.set(pointColor);material.size=pointSize;
+    }
+    const background=document.getElementById('background-color')?.value;
+    if(background) renderer.setClearColor(background,1);
     requestDraw();
   }
-  for(const id of ['blade-mode','show-disk','show-shroud','show-edges','disk-opacity'])
+  for(const id of ['blade-mode','show-blades','show-disk','show-shroud','show-edges','blade-opacity','disk-opacity','shroud-opacity',
+    'blade-color','disk-color','shroud-color','background-color','show-sample-grid','show-sample-points',
+    'sample-grid-color','sample-point-color','sample-point-size'])
     document.getElementById(id)?.addEventListener('input',updateVisibility);
+  document.getElementById('camera-view')?.addEventListener('change',event=>setViewMode(event.target.value));
   document.getElementById('reset-view')?.addEventListener('click',()=>fit(true));
   const tools = document.createElement('div');tools.className='viewer-tools';
   const fitButton=document.createElement('button');fitButton.textContent='Fit';fitButton.title='Fit the complete impeller in the viewport';fitButton.addEventListener('click',()=>fit(false));
@@ -237,15 +331,22 @@ function start() {
     const hint=document.createElement('div');hint.className='viewer-hint';hint.textContent='Drag to rotate · scroll to zoom\nRight-drag to pan · cube to align';hint.style.whiteSpace='pre-line';host.append(hint);
   }
   let firstSize=true;
-  const resize = ()=>{
+  function resize() {
     const width=Math.max(1,host.clientWidth),height=Math.max(1,host.clientHeight);
-    camera.aspect=width/height;camera.updateProjectionMatrix();renderer.setSize(width,height,false);controls.handleResize();
+    if(camera.isOrthographicCamera) {
+      camera.left=-orthoHalf*width/height;camera.right=orthoHalf*width/height;
+      camera.top=orthoHalf;camera.bottom=-orthoHalf;
+    } else camera.aspect=width/height;
+    camera.updateProjectionMatrix();renderer.setSize(width,height,false);controls.handleResize();
     if(firstSize){firstSize=false;if(hasGeometry)fit(true);else requestDraw();}else requestDraw();
-  };
+  }
   new ResizeObserver(resize).observe(host);resize();updateVisibility();
   renderer.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();if(status)status.textContent='The graphics context was lost. Reload the report to restore the model.';});
-  window.impellerViewer = {camera,controls,scene,renderer,cube,fit,draw:requestDraw,updateGeometry,
-    get bladeGroup(){return bladeGroup;},get disk(){return disk;},get shroud(){return shroud;},get edgeGroup(){return edgeGroup;}};
+  host.dataset.viewMode=viewMode;
+  window.impellerViewer = {scene,renderer,cube,fit,setViewMode,draw:requestDraw,updateGeometry,
+    get camera(){return camera;},get controls(){return controls;},get viewMode(){return viewMode;},
+    get bladeGroup(){return bladeGroup;},get disk(){return disk;},get shroud(){return shroud;},get edgeGroup(){return edgeGroup;},
+    get sampleGridGroup(){return sampleGridGroup;},get samplePointGroup(){return samplePointGroup;}};
   if(data) updateGeometry(data);
   else {host.dataset.ready='waiting';if(status)status.textContent='Waiting for the first valid geometry…';}
   window.dispatchEvent(new CustomEvent('impeller-viewer-ready'));

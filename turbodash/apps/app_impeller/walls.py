@@ -6,6 +6,8 @@ the returned configuration through its full blade/disk validation pipeline.
 
 from copy import deepcopy
 
+import numpy as np
+
 from turbodash.apps.shared.wall_editor import WallEditor, nurbspy_api
 from turbodash.geometry.impeller import (
     MeanlineDimensions,
@@ -38,12 +40,34 @@ WALL_IDENTITY_FIELDS = (
 )
 
 _editor = WallEditor(
-    _ChannelModel, height=510, identity_fields=WALL_IDENTITY_FIELDS
+    _ChannelModel, height=510, identity_fields=WALL_IDENTITY_FIELDS, auto_commit=True
 )
 identity = _editor.identity
 make_scene = _editor.make_scene
 config_from_state = _editor.config_from_state
 evaluate_edit = _editor.evaluate_edit
+
+
+def overlay_data(geometry, disk, revision):
+    """Read-only meridional context from the already accepted geometry, in mm."""
+    spans = np.linspace(0.0, 1.0, 33)
+    lines = []
+
+    def add(name, color, points):
+        values = np.asarray(points, dtype=float)
+        if values.ndim == 2 and len(values) > 1:
+            lines.append({"name": name, "color": color,
+                          "points": (1000.0 * values).tolist()})
+
+    add("Inlet station", "#a8b6bf", geometry.channel.point(0.0, np.array([0., 1.])))
+    add("Outlet station", "#a8b6bf", geometry.channel.point(1.0, np.array([0., 1.])))
+    add("Leading edge", "#32946a", geometry.mapping.point(0.0, spans))
+    add("Trailing edge", "#a8598d", geometry.mapping.point(1.0, spans))
+    nose = getattr(disk, "nose_profile_zr", None)
+    if nose is not None:
+        add("Hub nose", "#c88a2c", nose)
+    return {"revision": revision, "fingerprint": geometry.fingerprint,
+            "wall_identity": identity(geometry.config), "lines": lines}
 
 
 def apply_commit(config, commit=None, *, clear=False):
@@ -71,7 +95,7 @@ def apply_commit(config, commit=None, *, clear=False):
     return config_from_state(config, commit["state"])
 
 
-def register(app, config):
+def register(app, config, overlay=None):
     """Return native editor layout and register its local preview transport.
 
     Host layout must provide draft-config, impeller-wall-revision, wall-commit,
@@ -85,4 +109,8 @@ def register(app, config):
         base="/_impeller_walls",
         manage_commit=False,
         refresh_trigger="impeller-wall-revision",
+        overlay=overlay,
+        overlay_store="impeller-channel-overlay",
+        ack_store="impeller-wall-ack",
+        retry_store="impeller-wall-retry",
     )

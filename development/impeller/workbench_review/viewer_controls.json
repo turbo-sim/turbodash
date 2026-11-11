@@ -1,0 +1,17 @@
+{
+  "cap_crease_vertices": 332,
+  "grid_lines": 2822,
+  "points": 1494,
+  "page_errors": [],
+  "browser": "157.0.4341.46",
+  "checks": [
+    "orthographic XY/YZ/ZX projection and axis directions",
+    "locked planar rotation",
+    "3D camera restoration",
+    "native color pickers and opacity",
+    "structured sample-grid and sampled-point overlays",
+    "single blade overlay visibility",
+    "distinct sharp cap normals",
+    "camera zoom and display settings survive geometry refresh"
+  ]
+}

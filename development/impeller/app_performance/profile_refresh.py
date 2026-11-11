@@ -27,7 +27,10 @@ sys.path.insert(0, str(ROOT))
 
 
 INSTALL = r"""() => {
- const ids=['impeller-angle-plot','impeller-thickness-plot','impeller-channel-plot','impeller-stacking-plot'];
+ const plotIds=['impeller-angle-plot','impeller-thickness-plot','impeller-channel-plot','impeller-stacking-plot','impeller-profile-plot']
+   .filter(id=>document.querySelector('#'+id+' .js-plotly-plot'));
+ const channel=document.getElementById('wall-editor-overlay');
+ const ids=channel ? [...plotIds,'impeller-channel-panel']:plotIds;
  window.__appProfile={samples:[],active:null,longtasks:[],installed:performance.now()};
  const profile=window.__appProfile;
  if(PerformanceObserver.supportedEntryTypes.includes('longtask')) {
@@ -50,7 +53,7 @@ INSTALL = r"""() => {
    }
    return result;
  };
- for(const id of ids) document.querySelector('#'+id+' .js-plotly-plot').on('plotly_afterplot',()=>{
+ for(const id of plotIds) document.querySelector('#'+id+' .js-plotly-plot').on('plotly_afterplot',()=>{
    if(profile.active?.accept && !profile.active.plots[id]) profile.active.plots[id]=performance.now();
  });
  const setProps=window.dash_clientside.set_props;
@@ -81,6 +84,10 @@ INSTALL = r"""() => {
  };
  function monitor() {
    const sample=profile.active;
+   const overlay=document.getElementById('wall-editor-overlay');
+   if(channel && sample?.accept && !sample.plots['impeller-channel-panel']
+      && overlay?.dataset.fingerprint===sample.fingerprint)
+     sample.plots['impeller-channel-panel']=performance.now();
    if(sample && !sample.graphComplete && sample.accept && ids.every(id=>sample.plots[id])) {
      sample.graphComplete=-1;
      requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -224,7 +231,7 @@ def main():
     results = {
         "method": {
             "start": "Actual synchronous clientside edit callback entry for a committed numeric edit (blur after typed value); no typing time/debounce waiting included.",
-            "end": "Primary: all four Plotly afterplot events followed by two requestAnimationFrame callbacks. Secondary: all four plots plus Three.js renderer.render of matching accepted fingerprint, followed by two animation frames. Wall remount is observed but not required for unrelated blade edits.",
+            "end": "Primary: all four engineering views followed by two requestAnimationFrame callbacks. The current UI requires three Plotly afterplot events plus a native meridional SVG carrying the accepted fingerprint; legacy UI requires four Plotly events. Secondary also requires Three.js renderer.render of matching accepted fingerprint. Wall remount is observed but not required for unrelated blade edits.",
             "paint_limit": "Two animation frames are a presentation proxy; no claim about physical display scanout. Headless Edge uses software WebGL (SwiftShader). Main plots may be below viewport; their update events are still required.",
             "network": "Loopback HTTP, no network throttling/compression; response bytes are serialized Content-Length. Separate wall-scene and evaluation requests run in parallel.",
             "stages": "Inclusive wall times; nested functions must not be summed. Browser totals are unprofiled except low-overhead wrappers and timestamp collection.",
@@ -274,8 +281,11 @@ def main():
                 """() => document.getElementById('impeller-status')?.textContent==='Geometry up to date'
               && document.querySelector('#impeller-angle-plot .js-plotly-plot')?.data?.length===2
               && document.querySelector('#impeller-thickness-plot .js-plotly-plot')?.data?.length===2
-              && document.querySelector('#impeller-channel-plot .js-plotly-plot')?.data?.length>=4
-              && document.querySelector('#impeller-stacking-plot .js-plotly-plot')?.data?.length===2
+              && (document.getElementById('impeller-profile-plot')
+                ? document.querySelector('#impeller-profile-plot .js-plotly-plot')?.data?.length===6
+                  && document.getElementById('wall-editor-overlay')?.dataset.fingerprint===window.__impellerAccepted?.fingerprint
+                : document.querySelector('#impeller-channel-plot .js-plotly-plot')?.data?.length>=4
+                  && document.querySelector('#impeller-stacking-plot .js-plotly-plot')?.data?.length===2)
               && !document.getElementById('wall-apply')?.disabled
               && document.getElementById('impeller-3d-frame')?.contentWindow.impellerReport?.fingerprint"""
             )

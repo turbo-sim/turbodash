@@ -35,12 +35,17 @@ def create_app(initial_config=None):
     )
     register_app_assets(app, SHARED_ASSETS_DIRECTORY, "impeller-shared")
     viewer.register(app)
-    wall_layout = walls.register(app, config)
+    wall_layout = walls.register(app, config, overlay=initial["meridional"])
     stores = [
         dcc.Store(id="draft-config", data=config),
         dcc.Store(id="impeller-baseline", data=config),
         dcc.Store(id="impeller-revision", data=0),
         dcc.Store(id="impeller-wall-revision", data=0),
+        dcc.Store(id="impeller-channel-overlay", data=initial["meridional"]),
+        dcc.Store(id="impeller-wall-ack"),
+        dcc.Store(id="impeller-wall-retry"),
+        dcc.Store(id="impeller-plot-view-status"),
+        dcc.Store(id="impeller-section-view-status"),
         dcc.Store(id="impeller-fields", data=controls.FIELD_SPECS),
         dcc.Store(id="impeller-evaluation", data=initial),
         dcc.Store(id="impeller-accepted"),
@@ -95,8 +100,8 @@ def create_app(initial_config=None):
         ClientsideFunction(namespace="impeller", function_name="accept"),
         Output("impeller-angle-plot", "figure"),
         Output("impeller-thickness-plot", "figure"),
-        Output("impeller-channel-plot", "figure"),
-        Output("impeller-stacking-plot", "figure"),
+        Output("impeller-profile-plot", "figure"),
+        Output("impeller-channel-overlay", "data"),
         Output("impeller-metrics", "children"),
         Output("impeller-accepted", "data"),
         Output("impeller-status", "children"),
@@ -104,6 +109,19 @@ def create_app(initial_config=None):
         Output("impeller-yaml-download-button", "disabled"),
         Input("impeller-evaluation", "data"),
         State("impeller-revision", "data"),
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="impeller", function_name="coordinates"),
+        Output("impeller-plot-view-status", "data"),
+        Input("impeller-profile-coordinate", "value"),
+        Input("impeller-angle-coordinate", "value"),
+        Input("impeller-thickness-coordinate", "value"),
+    )
+    app.clientside_callback(
+        ClientsideFunction(namespace="impeller", function_name="selectSection"),
+        Output("impeller-section-view-status", "data"),
+        Input("impeller-section-choice", "value"),
     )
 
     app.clientside_callback(
@@ -139,6 +157,15 @@ def create_app(initial_config=None):
         prevent_initial_call=True,
     )
     def replace(contents, commit, clear, draft, revision):
+        native = {}
+        if ctx.triggered_id == "wall-commit" and commit and commit.get("automatic"):
+            native = {
+                "native_wall_commit": True,
+                "native_session": commit.get("native_session"),
+                "serial": commit.get("serial"),
+                "source_wall_key": commit.get("source_wall_key"),
+                "base_wall_identity": commit.get("identity"),
+            }
         try:
             if ctx.triggered_id == "impeller-yaml-upload":
                 if not contents:
@@ -155,17 +182,19 @@ def create_app(initial_config=None):
                 notice = (
                     "Wall refinements cleared."
                     if ctx.triggered_id == "wall-clear"
-                    else "Wall edits applied to the complete impeller."
+                    else "Wall changes updated the blade automatically."
                 )
             return {
+                **native,
                 "base_revision": revision,
                 "config": candidate,
+                "wall_identity": walls.identity(candidate),
                 "notice": notice,
                 "force_wall_refresh": ctx.triggered_id
                 in {"impeller-yaml-upload", "wall-clear"},
             }
         except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
-            return {"base_revision": revision, "error": str(error)}
+            return {**native, "base_revision": revision, "error": str(error)}
 
     @app.callback(
         Output("impeller-yaml-download", "data"),
@@ -219,7 +248,7 @@ def create_app(initial_config=None):
 <h1>Impeller geometry</h1><p>The app uses the same channel, blade and stacking construction as the script workflow.</p>
 <ul><li><a href="/_impeller/docs/README.md">Workflow and controls (Markdown)</a></li>
 <li><a href="/_impeller/docs/impeller_geometry_theory.md">Theory and equations (Markdown)</a></li></ul>
-<p>Move sliders or type values to update the geometry. Use the native wall editor to drag interior hub or shroud points, then apply the refinements. Invalid drafts retain the last valid geometry and disable configuration export.</p></body></html>""",
+<p>Move sliders or type values to update the geometry. Completed hub/shroud wall edits apply automatically. The three-blade profile, angle and thickness plots select actual conformal distance m′ or meridional distance m. Hover engineering labels for help. Invalid drafts retain the last valid geometry and disable configuration export.</p></body></html>""",
             mimetype="text/html",
         )
 

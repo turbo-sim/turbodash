@@ -193,3 +193,65 @@ def test_deferred_preview_rejects_stale_revision_and_wrong_fingerprint():
   assert.equal(app.acceptPreview({valid:true,revision:9,fingerprint:'design-10',viewer:{fingerprint:'design-10'}},newest),noUpdate);
 })().catch(error=>{console.error(error);process.exitCode=1});
 """)
+
+
+def test_coordinate_switches_reuse_accepted_figures_and_keep_design_state():
+    run_client(r"""
+const figure=kind=>({data:[{name:'Hub',x:[0,1],y:[10,20],meta:{kind,
+  coordinates:{m_prime:[0,1],m:[0,100]}}}],layout:{uirevision:kind,
+  meta:{coordinate_equal_scale:kind==='profile'},yaxis:{scaleanchor:'x'}}});
+const figures={angles:figure('angle'),thickness:figure('thickness'),profiles:figure('profile')};
+app.coordinates('m','m_prime','m');
+window.__impellerDraftRevision=2;
+const result=app.accept({valid:true,revision:2,fingerprint:'accepted',config:{},figures,metrics:[],warnings:[]},2);
+assert.deepEqual(result[0].data[0].x,[0,1]);
+assert.deepEqual(result[1].data[0].x,[0,100]);
+assert.deepEqual(result[2].data[0].x,[0,100]);
+assert.equal(result[2].layout.yaxis.scaleanchor,null);
+assert.deepEqual(figures.profiles.data[0].x,[0,1]);
+updates.length=0;
+app.coordinates('m_prime','m_prime','m_prime');
+const graphs=updates.filter(u=>u.props.figure);
+assert.equal(graphs.length,2);
+assert.equal(graphs.find(u=>u.id==='impeller-profile-plot').props.figure.layout.yaxis.scaleanchor,'x');
+assert.equal(window.__impellerDraftRevision,2);
+app.selectSection('shroud');
+assert.equal(updates.find(u=>u.id==='impeller-shroud-controls').props.style.display,'block');
+window.__impellerWallPending=true;
+assert.equal(app.requestStl(1,result[5],2),noUpdate);
+window.__impellerWallPending=false;window.__impellerWallRejected=true;
+assert.equal(app.requestStl(1,result[5],2),noUpdate);
+""")
+
+
+def test_native_wall_ack_preserves_revision_and_retries_compatible_stale_edits():
+    run_client(r"""
+const config={dimensions:{axial_length:.1},hub:{},shroud:{},control_point_displacements:{},
+  disk:{nose_length_m:0},rake:{mode:'trailing_edge',angle_deg:0},
+  sections:[{camberline:{interpolation:'angle',inlet_metal_angle_deg:-30}}]};
+const candidate=JSON.parse(JSON.stringify(config));candidate.control_point_displacements={hub:{3:[.01,0]}};
+const wallKey=c=>JSON.stringify({dimensions:c.dimensions,hub:c.hub,shroud:c.shroud,
+  control_point_displacements:c.control_point_displacements||{}});
+dc.callback_context={triggered_id:'impeller-config-replacement'};
+const replace={native_wall_commit:true,native_session:'session',serial:1,base_revision:0,
+  source_wall_key:wallKey(config),base_wall_identity:'old',wall_identity:'new',config:candidate};
+const invoke=(replacement,draft,revision)=>app.edit([],[],'trailing_edge','angle',0,replacement,
+  draft,revision,config,{},[],[],0);
+const result=invoke(replace,config,0);
+assert.equal(result[1],1);assert.equal(result[2],noUpdate);
+assert.equal(updates.find(u=>u.id==='impeller-wall-ack').props.data.wall_revision,0);
+assert.equal(window.__turbodashWallRevision,undefined);
+const latest=JSON.parse(JSON.stringify(candidate));latest.sections[0].camberline.inlet_metal_angle_deg=-35;
+window.__impellerDraftState={config:latest,revision:2,wallRevision:0};
+updates.length=0;
+const stale={...replace,serial:2,base_revision:1,source_wall_key:wallKey(candidate),base_wall_identity:'new'};
+assert(invoke(stale,candidate,1).every(v=>v===noUpdate));
+const retry=updates.find(u=>u.id==='impeller-wall-retry').props.data;
+assert.equal(retry.config.sections[0].camberline.inlet_metal_angle_deg,-35);
+assert.equal(retry.identity,'new');
+updates.length=0;
+const noop={...stale,base_revision:2,config:latest};
+assert(invoke(noop,latest,2).every(v=>v===noUpdate));
+assert(updates.some(u=>u.id==='impeller-wall-ack'));
+assert.equal(window.__impellerDraftRevision,1);
+""")

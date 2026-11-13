@@ -1,7 +1,7 @@
 /* Meridional Three.js adapter. All wall and nose evaluation stays in Python. */
 (function () {
   'use strict';
-  const colors={hub:'#0072bd',shroud:'#d95319',nose:'#edb120'};
+  const colors={hub:'#0072bd',shroud:'#d95319',nose:'#edb120',backface:'#70577e'};
   const copy=value=>JSON.parse(JSON.stringify(value));
   const state={plot:null,scene:null,preview:null,gesture:null,queued:null,fetching:false,epoch:0,finalizing:false,pending:false,undo:[],redo:[]};
   const current=()=>window.__impellerDraftState?.config || window.__impellerAccepted?.config;
@@ -11,7 +11,7 @@
   function status(message='',important=false) {if(important)window.dash_clientside?.set_props('impeller-error',{children:message});}
   function reveal(handle,angular=false,held=false) {
     const path=angular ? handle.angle_path:handle.path;
-    window.__impellerRevealParameter?.({panel:'channel',section:handle.section,path,held,dragging:held});
+    window.__impellerRevealParameter?.({panel:handle.section==='backface'?'row':'channel',section:handle.section,path,held,dragging:held});
   }
   function buttons() {
     for(const [name,stack] of [['undo',state.undo],['redo',state.redo]]) {
@@ -21,11 +21,10 @@
   }
   function data() {
     const scene=state.scene || {},preview=state.preview || {};
-    const walls=preview.curves || scene.wall_curves || {};
     const curves=[];
-    for(const section of ['hub','shroud']) if(walls[section]) curves.push({points:walls[section],section,color:colors[section],width:2.4});
+    for(const section of ['hub','shroud']) {const points=preview.curves?.[section] || scene.wall_curves?.[section];if(points)curves.push({points,section,color:colors[section],width:2.4});}
     for(const line of scene.lines || []) {
-      const key=line.name==='Hub nose' ? 'nose':line.name==='Hub continuation' ? 'hub_continuation':null;
+      const key=line.name==='Hub nose' ? 'nose':line.name==='Hub continuation' ? 'hub_continuation':line.name==='Disk backface' ? 'backface':null;
       const points=key && preview.curves?.[key] || line.points;
       curves.push({points,color:line.color,width:key?2:1.2,opacity:key?1:0.65,name:line.name});
     }
@@ -47,8 +46,9 @@
     const noseHandles=preview.nose_handles || scene.nose_handles || [];
     nosePoints.forEach((position,index)=>{if(!noseHandles.some(h=>h.index===index)) handles.push({position,index,section:'nose',kind:'derived',editable:false,label:'Derived nose control point '+index,color:colors.nose});});
     for(const handle of noseHandles) handles.push({...handle,section:'nose',name:'nose',color:colors.nose,editable:true});
+    for(const handle of preview.backface_handles || scene.backface_handles || []) handles.push({...handle,section:'backface',name:'backface',color:colors.backface,editable:true});
     if(state.gesture) for(const handle of handles) if(handle.section===state.gesture.handle.section && handle.index===state.gesture.handle.index) handle.selected=true;
-    return {curves,handles,showLegend:false,patches:scene.patches||[],xLabel:'Axial position [mm]',yLabel:'Radius [mm]',equalScale:true};
+    return {curves,handles,showLegend:false,patches:preview.patches||scene.patches||[],xLabel:'Axial position [mm]',yLabel:'Radius [mm]',equalScale:true};
   }
   function draw() {if(ensure()) state.plot.setData(data());buttons();}
   function ensure() {
@@ -71,6 +71,7 @@
     return {config:gesture.source,identity:gesture.identity,name:gesture.handle.section,index:gesture.handle.index,
       position:gesture.position,mode:gesture.angular?'angle':'reach',preview_only:true,
       ...(gesture.handle.section==='nose'?{nose_handle:gesture.handle}:{}),
+      ...(gesture.handle.section==='backface'?{backface_context:gesture.backface_context}:{}),
       ...(gesture.parameter_delta!==undefined?{parameter_delta:gesture.parameter_delta}:{})};
   }
   async function request(payload) {
@@ -94,7 +95,8 @@
     event.preventDefault();event.stopPropagation();
     const source=copy(current());state.epoch++;
     state.gesture={handle:copy(handle),source,sourceRevision:revision(),identity:state.scene.wall_identity,
-      id:event.pointerId,button:event.button,angular,pointer:state.plot.world(event),position:handle.position.slice(),moved:false};
+      id:event.pointerId,button:event.button,angular,pointer:state.plot.world(event),position:handle.position.slice(),moved:false,
+      backface_context:handle.section==='backface'?copy(state.scene.backface_context):undefined};
     window.__impellerHandleDragging=true;
     state.plot.canvas.setPointerCapture?.(event.pointerId);
     reveal(handle,angular,true);status(handle.label+' - release to apply');buttons();
@@ -159,10 +161,13 @@
   }
   async function key(event,handle) {
     if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key) || handle.editable===false || state.gesture || state.finalizing || state.pending) return;
+    const axis=event.key==='ArrowLeft'||event.key==='ArrowRight'?0:1;
+    if(handle.section==='backface' && handle.direction?.[axis]===0) return;
     event.preventDefault();
     const source=copy(current()),base=revision(),step=(event.shiftKey?5:event.ctrlKey?0.1:1);
     const position=handle.position.slice();position[event.key==='ArrowLeft'||event.key==='ArrowRight'?0:1]+=(event.key==='ArrowLeft'||event.key==='ArrowDown'?-1:1)*step;
-    const gesture={source,identity:state.scene.wall_identity,handle,position,angular:handle.kind==='tangent'&&event.altKey};
+    const gesture={source,identity:state.scene.wall_identity,handle,position,angular:handle.kind==='tangent'&&event.altKey,
+      backface_context:handle.section==='backface'?copy(state.scene.backface_context):undefined};
     if(handle.kind==='nose_radius') gesture.parameter_delta=(event.key==='ArrowDown'||event.key==='ArrowLeft'?-1:1)*step;
     reveal(handle,gesture.angular);
     try {const packet=await request(body(gesture));commit(packet.config,base,source);} catch(error) {status(error.message,true);}

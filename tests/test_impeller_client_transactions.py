@@ -88,6 +88,25 @@ assert.equal(window.__impellerDraftState.config.construction.splitters,false);
 """)
 
 
+def test_legacy_backface_typed_rim_edit_keeps_the_original_central_depth():
+    run_client(r"""
+const config={dimensions:{outlet_radius:.3,outlet_width:.02},hub:{},shroud:{},
+ control_point_displacements:{},disk:{back_thickness_m:.02,nose_length_m:0,bore_radius_m:0},
+ rake:{mode:'trailing_edge',angle_deg:0,reference_azimuth_deg:null},
+ sections:[{camberline:{interpolation:'angle'}},{camberline:{interpolation:'angle'}}]};
+const path='disk.back_thickness_m',number={type:'impeller-number',path},slider={type:'impeller-slider',path};
+dc.callback_context={triggered_id:number,triggered:[{prop_id:JSON.stringify(number)+'.value'}]};
+const result=app.edit([25],[20],'trailing_edge','angle',0,null,config,0,config,
+ {[path]:{scale:1000,min:1,max:100}},[number],[slider],0);
+assert.equal(result[0].disk.back_thickness_m,.025);
+assert.equal(result[0].disk.backface_center_depth_m,.02);
+assert.equal(result[0].disk.backface_transition_radius_m,.15);
+assert.equal(result[2],1);
+assert.equal(config.disk.back_thickness_m,.02);
+assert.equal(config.disk.backface_center_depth_m,undefined);
+""")
+
+
 def test_edit_graph_has_no_pattern_output_fanout():
     tree = ast.parse(
         (ROOT / "turbodash/apps/app_impeller/app.py").read_text(encoding="utf-8")

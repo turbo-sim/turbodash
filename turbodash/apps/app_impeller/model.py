@@ -40,8 +40,14 @@ def default_config(path=None):
             0.8 * config["sections"][0]["thickness"]["maximum_thickness_m"]
         )
         config["meridional_family"] = "cubic_bezier"
+        diameter = 2 * config["dimensions"]["outlet_radius"]
         config.setdefault("disk", {}).update(
-            nose_length_m=0.09, nose_tip_radius_m=0.28, bore_radius_m=0.0
+            nose_length_m=0.09,
+            nose_tip_radius_m=0.28,
+            bore_radius_m=0.0,
+            back_thickness_m=0.015 * diameter,
+            backface_center_depth_m=0.055 * diameter,
+            backface_transition_radius_m=0.5 * config["dimensions"]["outlet_radius"],
         )
         for section in config["sections"]:
             section["camberline"]["family"] = "turning"

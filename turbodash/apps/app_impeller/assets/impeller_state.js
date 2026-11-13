@@ -37,6 +37,10 @@
     return result;
   }
   function get(config, path) {
+    if(path==='disk.backface_center_depth_m') return Object.hasOwn(config.disk || {},'backface_center_depth_m')
+      ? config.disk.backface_center_depth_m : config.disk?.back_thickness_m ?? Math.max(config.dimensions.outlet_width,.05*config.dimensions.outlet_radius);
+    if(path==='disk.backface_transition_radius_m') return Object.hasOwn(config.disk || {},'backface_transition_radius_m')
+      ? config.disk.backface_transition_radius_m : .5*config.dimensions.outlet_radius;
     if(path==='construction.splitter_length_fraction') return config.construction?.splitter_length_fraction ?? .7;
     if(path==='disk.nose_tip_radius_m' && config.disk?.nose_tip_radius_m==null)
       return window.__impellerNoseTipRadius ?? null;
@@ -57,6 +61,13 @@
     return Number.isFinite(value) ? value : window.__impellerAccepted?.config.dimensions[name];
   }
   function put(config, path, value) {
+    if(['disk.back_thickness_m','disk.backface_center_depth_m','disk.backface_transition_radius_m'].includes(path)) {
+      const settings=config.disk ||= {};
+      if(!Object.hasOwn(settings,'backface_center_depth_m')) settings.backface_center_depth_m=get(config,'disk.backface_center_depth_m');
+      if(!Object.hasOwn(settings,'backface_transition_radius_m')) settings.backface_transition_radius_m=get(config,'disk.backface_transition_radius_m');
+      settings[path.split('.')[1]]=value;
+      return;
+    }
     if(path==='construction.splitter_length_fraction') {
       (config.construction ||= {shrouded:true,splitters:false}).splitter_length_fraction=value;
       return;

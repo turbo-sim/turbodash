@@ -287,6 +287,118 @@ def nose_preview(
     return candidate, scene, scene["curve"]
 
 
+def _backface_scene(config, context, *, samples=81):
+    """Build a backface-only scene from the accepted front-boundary snapshot."""
+    from turbodash.geometry.impeller.backface import backface_scene as profile_scene
+
+    scene = profile_scene(config.get("disk", {}), context, samples=samples)
+    anchor = scene["backface_reference_z_m"]
+    rim = scene["back_thickness_m"]
+    center = scene["backface_center_depth_m"]
+    transition = scene["backface_transition_radius_m"]
+    outer = context["outer_radius_m"]
+    bore = context["bore_radius_m"]
+    definitions = (
+        (
+            "back_thickness_m",
+            "Disk rim thickness",
+            [anchor + rim, 0.5 * (outer + transition)],
+            [1.0, 0.0],
+            rim,
+        ),
+        (
+            "backface_center_depth_m",
+            "Central backface depth",
+            [anchor + center, bore],
+            [1.0, 0.0],
+            center,
+        ),
+        (
+            "backface_transition_radius_m",
+            "Backface transition radius",
+            [anchor + rim, transition],
+            [0.0, 1.0],
+            transition,
+        ),
+    )
+    handles = []
+    for index, (field, label, position, direction, value) in enumerate(definitions):
+        path = "disk." + field
+        handles.append(
+            dict(
+                index=index,
+                kind="backface",
+                name="backface",
+                path=path,
+                label=label,
+                position=(1000 * np.asarray(position)).tolist(),
+                direction=direction,
+                displacement_per_value=direction,
+                value=1000 * value,
+                unit="mm",
+                panel="row",
+                gestures={
+                    "left": dict(
+                        direction=direction,
+                        kind="axis",
+                        mode="reach",
+                        path=path,
+                        label=label,
+                    )
+                },
+            )
+        )
+    return {
+        "backface_context": deepcopy(context),
+        "backface_handles": handles,
+        "backface_control_points": (
+            1000 * np.asarray(scene["backface_control_points_zr_m"])
+        ).tolist(),
+        "curve": (1000 * np.asarray(scene["backface_profile_zr_m"])).tolist(),
+        "profile": (1000 * np.asarray(scene["profile_zr_m"])).tolist(),
+    }
+
+
+def backface_scene(config, disk):
+    """Expose the physical backface inputs on the accepted disk boundary."""
+    return _backface_scene(config, disk.metadata["backface_context"])
+
+
+def backface_preview(config, position, *, index, context, samples=81):
+    """Update one physical backface input without rebuilding blade or disk."""
+    if (
+        isinstance(index, bool)
+        or not isinstance(index, Integral)
+        or index not in (0, 1, 2)
+    ):
+        raise ValueError("Select a rim, central-depth, or transition-radius handle.")
+    position = np.asarray(position, dtype=float)
+    if position.shape != (2,) or not np.isfinite(position).all():
+        raise ValueError(
+            "A backface handle needs finite [axial position, radius] coordinates."
+        )
+    if not isinstance(context, dict):
+        raise ValueError("Wait for the accepted disk before editing its backface.")
+    source = promote_config(config)
+    from turbodash.geometry.impeller.backface import backface_scene as profile_scene
+
+    resolved = profile_scene(source.get("disk", {}), context, samples=samples)
+    candidate = deepcopy(source)
+    settings = candidate.setdefault("disk", {})
+    for field in (
+        "back_thickness_m",
+        "backface_center_depth_m",
+        "backface_transition_radius_m",
+    ):
+        settings[field] = resolved[field]
+    if index == 2:
+        settings["backface_transition_radius_m"] = float(position[1] / 1000)
+    else:
+        field = "back_thickness_m" if index == 0 else "backface_center_depth_m"
+        settings[field] = float(position[0] / 1000 - resolved["backface_reference_z_m"])
+    return candidate, _backface_scene(candidate, context, samples=samples)
+
+
 def tangent_maximum(config, name, end):
     """Maximum proportion for a visible handle distance of two outlet diameters.
 

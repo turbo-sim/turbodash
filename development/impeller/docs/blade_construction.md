@@ -263,7 +263,7 @@ The thickness law is evaluated anew over the splitter's own normalized conformal
 
 ## Disk, nose, calculation and output
 
-The disk and nose form a separate axisymmetric metal body around the same meridional channel. They do not determine the angle or thickness distributions. Their construction and curvature-continuous nose are covered in the [hub/shroud note](hub_shroud_parametrization.md). A printable rotor export joins blade roots to that body using a separate solid-union step.
+The disk and nose form a separate axisymmetric metal body around the same meridional channel. They do not determine the angle or thickness distributions. The [hub/shroud note](hub_shroud_parametrization.md) covers the curvature-continuous nose, and the [disk backface note](disk_backface_parametrization.md) derives the rim thickness, central depth and radial transition. A printable rotor export joins blade roots to that body using a separate solid-union step.
 
 Python evaluates the geometry, scalar laws, parameter-handle inverses and drag previews. Three.js displays the resulting coordinates and supplies camera/view interaction. During a control-point drag, the edited plot and its linked inputs update; the remaining geometry rebuilds after release. Viewing another span samples the accepted Python result without rebuilding the blade or disk.
 

@@ -172,6 +172,8 @@ def overlay_data(geometry, disk, revision):
         add("Hub continuation", "#8b6b3c", continuation)
     patches = [_filled_patch(1000.0 * np.asarray(disk.profile_zr))]
     nose_scene = wall_handles.nose_scene(geometry.config, disk)
+    backface_scene = wall_handles.backface_scene(geometry.config, disk)
+    add("Disk backface", "#70577e", np.asarray(backface_scene["curve"]) / 1000)
     return {
         "revision": revision,
         "fingerprint": geometry.fingerprint,
@@ -191,6 +193,11 @@ def overlay_data(geometry, disk, revision):
         "lines": lines,
         "patches": patches,
         "nose_tip_radius_m": disk.metadata["nose_tip_radius_m"],
+        **{
+            key: value
+            for key, value in backface_scene.items()
+            if key not in ("curve", "profile")
+        },
         **{
             key: value
             for key, value in nose_scene.items()
@@ -306,7 +313,45 @@ def register(app, config, overlay=None, *, native=True):
                 raise ValueError(
                     "Engineering inputs changed. Wait for the refreshed editor."
                 )
-            nose_scene, nose = None, None
+            nose_scene, nose, backface_scene = None, None, None
+            if payload.get("name") == "backface":
+                if payload.get("mode", "reach") != "reach":
+                    raise ValueError(
+                        "Backface handles change one physical dimension at a time."
+                    )
+                context = payload.get("backface_context")
+                if (
+                    context is None
+                    and overlay
+                    and overlay.get("wall_identity") == identity(source)
+                ):
+                    context = overlay.get("backface_context")
+                candidate, backface_scene = wall_handles.backface_preview(
+                    source,
+                    payload.get("position"),
+                    index=payload.get("index"),
+                    context=context,
+                )
+                values, limits = _preview_controls(candidate)
+                source_values, source_limits = _preview_controls(source)
+                paths = {
+                    "disk.back_thickness_m",
+                    "disk.backface_center_depth_m",
+                    "disk.backface_transition_radius_m",
+                }
+                return jsonify(
+                    config=candidate,
+                    identity=identity(candidate),
+                    backface_context=backface_scene["backface_context"],
+                    backface_handles=backface_scene["backface_handles"],
+                    backface_control_points=backface_scene["backface_control_points"],
+                    curves={"backface": backface_scene["curve"]},
+                    patches=[_filled_patch(backface_scene["profile"])],
+                    control_values={path: values[path] for path in paths},
+                    control_limits={path: limits[path] for path in paths},
+                    source_control_values={path: source_values[path] for path in paths},
+                    source_control_limits={path: source_limits[path] for path in paths},
+                )
             if payload.get("name") == "nose":
                 if (
                     isinstance(payload.get("index"), bool)

@@ -14,6 +14,7 @@ from dash import Input, Output, dcc, html
 from flask import Response
 
 from turbodash.geometry.impeller.disk import build_disk, _revolve_profile
+from turbodash.geometry.impeller.backface import backface_scene
 from turbodash.geometry.impeller.geometry import _SectionInterpolator, thickness_context
 from turbodash.geometry.blade_parametrization.thickness_models import (
     family_of as thickness_family_of,
@@ -83,6 +84,27 @@ def _sample_rows(points, count):
 
 def _display_disk(disk):
     """Reuse the accepted display profile without validation or a root union."""
+    if disk.metadata.get("backface_kind") == "quintic_smoothstep":
+        # Divide the existing display budget between the front and curved rear.
+        # The full-resolution disk and its engineering exports are unchanged.
+        hub = _sample_rows(disk.hub_profile_zr, 33)
+        nose = getattr(disk, "nose_profile_zr", None)
+        front = hub if nose is None else np.vstack((_sample_rows(nose, 21)[:-1], hub))
+        context = dict(disk.metadata["backface_context"])
+        context["front_boundary_zr_m"] = front.tolist()
+        settings = {
+            name: disk.metadata[name]
+            for name in (
+                "back_thickness_m",
+                "backface_center_depth_m",
+                "backface_transition_radius_m",
+            )
+        }
+        scene = backface_scene(settings, context, samples=13)
+        mesh, regions = _revolve_profile(
+            np.asarray(scene["profile_zr_m"]), 48, np.asarray(scene["edge_regions"])
+        )
+        return mesh, regions, len(hub)
     hub = _sample_rows(disk.hub_profile_zr, 41)
     nose = getattr(disk, "nose_profile_zr", None)
     if nose is not None:

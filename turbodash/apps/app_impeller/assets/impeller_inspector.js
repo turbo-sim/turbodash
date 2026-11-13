@@ -42,7 +42,7 @@
     if(path?.includes('.camberline.')) return 'angles';
     if(path?.includes('.thickness.')) return 'thickness';
     if(path?.startsWith('rake.') || path?.includes('.stacking_offset_deg')) return 'angles';
-    if(['disk.back_thickness_m','disk.bore_radius_m'].includes(path)) return 'row';
+    if(path?.startsWith('disk.') && !path.startsWith('disk.nose_')) return 'row';
     return 'channel';
   }
   window.__impellerRevealParameter=function(request) {

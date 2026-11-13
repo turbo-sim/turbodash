@@ -17,12 +17,13 @@ Use $content$ for inline LaTeX and $$content$$ for display math. Do not use back
 
 ## Impeller documentation
 
-Keep the authoritative standalone geometry notes in `development/impeller/docs/`: hub/shroud/nose parametrization, angle distributions, thickness parametrizations, and 3D blade construction. Link them from the documentation index and app. Derivations must describe the current Python implementation; historical development material remains separate. Generate engineering SVG figures from the actual geometry code, with reproducible scripts and numerical inputs in the impeller development directory.
+Keep the authoritative standalone geometry notes in `development/impeller/docs/`: hub/shroud/nose parametrization, angle distributions, thickness parametrizations, 3D blade construction, and disk backface parametrization. Link them from the documentation index and app. Derivations must describe the current Python implementation; historical development material remains separate. Generate engineering SVG figures from the actual geometry code, with reproducible scripts and numerical inputs in the impeller development directory.
 
 ## Geometry workbench controls
 
 - Use descriptive user-facing parameter names. Spell out leading edge and trailing edge; do not use mathematical symbols as the primary variable labels.
 - Keep main blade count and optional splitter controls together above the geometry menus. One splitter sits halfway between each main-blade pair. Its length fraction refers to the local physical meridional length, preserving downstream main camber and forming a new leading edge with the inherited thickness law. Splitter meshing is outside the current feature scope.
+- Keep disk-backface shaping compact: rim thickness, total central backface depth and transition radius define a derived smooth profile. Use separate scalar plot handles, preview the grey meridional body in Python during dragging, and rebuild 3D only on release. The backface is a geometry model inspired by Casey and Robinson's hub-disc discussion, not a stress-optimized solution.
 - Offer exactly two angle families: Turning location and concentration (default), and five-point Bezier. Its interior points use left-drag for angle and right-drag for horizontal location, with both arrow directions visible; the endpoint horizontal coordinates remain fixed at zero and one.
 - Offer exactly two thickness families: Modified NACA (default) and Modified Denton. NACA has independent hub/shroud cut-off or rounded trailing-edge finishes, defaulting to cut-off. Keep four basic NACA numerical inputs and put its wedge angle in advanced controls. Rounded trailing thickness refers to the body/cap connection, where its handle belongs.
 - Convert old Simple impeller inputs directly to NACA without a notice. Do not retain a third thickness law for backward compatibility.

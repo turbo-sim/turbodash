@@ -259,7 +259,9 @@ def normalize_config(data):
             "back_thickness_m": None,
             "nose_tip_radius_m": None,
         }
-        disk.update(_mapping(data["disk"], "disk", disk))
+        backface_fields = {"backface_center_depth_m", "backface_transition_radius_m"}
+        disk.update(_mapping(data["disk"], "disk", set(disk) | backface_fields))
+        shaped_backface = bool(backface_fields & set(disk))
         # Omitted automatic roundness does not change historical identities.
         if disk["nose_tip_radius_m"] is None:
             disk.pop("nose_tip_radius_m")
@@ -267,6 +269,10 @@ def normalize_config(data):
             if value is None and key == "back_thickness_m":
                 continue
             disk[key] = _number(value, f"disk.{key}")
+            if key in backface_fields or (
+                key == "back_thickness_m" and shaped_backface
+            ):
+                continue
             if disk[key] < 0 or (
                 key in ("back_thickness_m", "nose_tip_radius_m") and disk[key] == 0
             ):

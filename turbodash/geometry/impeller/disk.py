@@ -2,7 +2,8 @@
 
 The gas-path face follows the evaluated hub, including the upstream continuation
 needed by rounded blade roots. A rounded nose uses a curvature-matched
-continuation. A planar back face closes the body. A shaft bore is optional; a solid centre may have a curvature-continuous rounded nose.
+continuation. The backface is planar or a dimension-driven smooth profile.
+A shaft bore is optional; a solid centre may have a curvature-continuous nose.
 This is an illustrative solid, not a shaft or stress design, and it is not
 Boolean-fused to the blades. All dimensions are metres.
 """
@@ -17,6 +18,7 @@ import numpy as np
 
 from ..blade_parametrization.geometry import curves_intersect
 from .nose import bezier_points, default_nose_tip_radius, hub_continuation, nose_profile
+from .backface import backface_scene
 
 if TYPE_CHECKING:
     from .output import SurfaceMesh
@@ -183,6 +185,8 @@ def build_disk(
     *,
     bore_radius_m=_UNSET,
     back_thickness_m=_UNSET,
+    backface_center_depth_m=_UNSET,
+    backface_transition_radius_m=_UNSET,
     nose_length_m=_UNSET,
     nose_tip_radius_m=_UNSET,
     stream_samples=161,
@@ -194,11 +198,16 @@ def build_disk(
     """Revolve the full hub wall into a closed disk, with an optional nose/bore.
 
     The default bore radius is half the minimum sampled hub radius. The back
-    face lies behind the maximum hub z by ``back_thickness_m``, defaulting to
+    legacy flat face lies behind the maximum hub z by ``back_thickness_m``, defaulting to
     the larger of outlet width and 5% of outlet radius. These are visualization
     assumptions, independent of meanline shaft sizing. Supplying explicit
     dimensions overrides the assumptions without changing the blade geometry.
     Omitted dimensions are read from ``result.config['disk']`` when present.
+    ``backface_center_depth_m`` or ``backface_transition_radius_m`` enables a
+    shaped backface. Rim thickness and total centre depth then share the
+    actual outlet-hub axial reference. An outer flat land joins a quintic
+    transition at the selected radius; it ends at the bore or axis. These
+    exploratory dimensions require finite values, without shape screening.
     ``bore_radius_m=0`` closes the centre. Positive ``nose_length_m`` adds an
     upstream quintic nose with controlled tip radius and geometric curvature
     continuity to the hub. An upstream straight continuation is replaced by a
@@ -228,6 +237,16 @@ def build_disk(
         bore_radius_m = settings.get("bore_radius_m", None)
     if back_thickness_m is _UNSET:
         back_thickness_m = settings.get("back_thickness_m", None)
+    if backface_center_depth_m is _UNSET:
+        backface_center_depth_m = settings.get("backface_center_depth_m", _UNSET)
+    if backface_transition_radius_m is _UNSET:
+        backface_transition_radius_m = settings.get(
+            "backface_transition_radius_m", _UNSET
+        )
+    shaped_backface = (
+        backface_center_depth_m is not _UNSET
+        or backface_transition_radius_m is not _UNSET
+    )
     if nose_length_m is _UNSET:
         nose_length_m = settings.get("nose_length_m", 0.0)
     nose_length_m = _nonnegative_length(nose_length_m, "nose_length_m")
@@ -339,10 +358,19 @@ def build_disk(
     if back_default:
         back_thickness_m = max(dimensions.outlet_width, 0.05 * dimensions.outlet_radius)
     bore_radius_m = _nonnegative_length(bore_radius_m, "bore_radius_m")
-    back_thickness_m = _positive_length(back_thickness_m, "back_thickness_m")
+    if shaped_backface:
+        if (
+            isinstance(back_thickness_m, (bool, np.bool_))
+            or not isinstance(back_thickness_m, Real)
+            or not np.isfinite(back_thickness_m)
+        ):
+            raise ValueError("back_thickness_m must be a finite length in metres.")
+        back_thickness_m = float(back_thickness_m)
+    else:
+        back_thickness_m = _positive_length(back_thickness_m, "back_thickness_m")
     if bore_radius_m >= float(hub[:, 1].min()) - tolerance:
         raise ValueError("bore_radius_m must be smaller than every hub radius.")
-    if back_thickness_m <= tolerance:
+    if not shaped_backface and back_thickness_m <= tolerance:
         raise ValueError(
             "back_thickness_m is too small relative to the disk dimensions."
         )
@@ -374,20 +402,31 @@ def build_disk(
         nose, nose_controls, nose_info = nose_profile(
             *nose_context, nose_length_m, resolved_tip_radius, nose_samples
         )
-        profile = np.vstack((nose[:-1], hub, (back_z, hub[-1, 1]), (back_z, 0.0)))
-        edge_regions = np.zeros(len(profile), dtype=np.int64)
-        edge_regions[-3:] = [1, 2, 3]
+        front = np.vstack((nose[:-1], hub))
     else:
-        profile = np.vstack(
-            (
-                hub,
-                (back_z, hub[-1, 1]),
-                (back_z, bore_radius_m),
-                (hub[0, 0], bore_radius_m),
-            )
-        )
-        edge_regions = np.zeros(len(profile), dtype=np.int64)
-        edge_regions[-4:] = [1, 2, 3, 4]
+        front = hub
+    back_settings = {"back_thickness_m": back_thickness_m}
+    if backface_center_depth_m is not _UNSET:
+        back_settings["backface_center_depth_m"] = backface_center_depth_m
+    if backface_transition_radius_m is not _UNSET:
+        back_settings["backface_transition_radius_m"] = backface_transition_radius_m
+    back_scene = backface_scene(
+        back_settings,
+        {
+            "front_boundary_zr_m": front.tolist(),
+            "hub_reference_z_m": float(hub[-1, 0]),
+            "legacy_reference_z_m": float(hub[:, 0].max()),
+            "outer_radius_m": float(hub[-1, 1]),
+            "bore_radius_m": bore_radius_m,
+            "hub_start_z_m": float(hub[0, 0]),
+            "nose_active": bool(nose_length_m > 0),
+            "resolved_rim_thickness_m": back_thickness_m,
+        },
+        samples=stream_samples,
+    )
+    profile = np.asarray(back_scene["profile_zr_m"])
+    edge_regions = np.asarray(back_scene["edge_regions"], dtype=np.int64)
+    back_z = back_scene["back_face_z_m"]
     if validate_geometry and curves_intersect(np.vstack((profile, profile[0]))):
         raise ValueError(
             "The hub crosses the simple disk closing faces; change the hub or disk construction."
@@ -402,6 +441,12 @@ def build_disk(
     metadata = {
         **nose_info,
         **continuation_info,
+        **{
+            key: value
+            for key, value in back_scene.items()
+            if key not in ("profile_zr_m", "edge_regions")
+        },
+        "profile_edge_regions": edge_regions.tolist(),
         "kind": "axisymmetric_reference_disk",
         "units": "m",
         "structural_design": False,

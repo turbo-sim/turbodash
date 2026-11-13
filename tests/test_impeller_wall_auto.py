@@ -82,7 +82,12 @@ def test_disk_patch_is_the_actual_material_profile_including_back_and_bore(
     assert 0 < patch["opacity"] < 0.5
     actual = np.asarray(patch["points"])
     np.testing.assert_array_equal(actual, 1000 * geometry._app_disk.profile_zr)
-    assert actual[:, 0].max() == 1000 * geometry._app_disk.metadata["back_face_z_m"]
+    disk = geometry._app_disk
+    assert actual[:, 0].max() == 1000 * max(
+        disk.metadata["back_face_z_m"],
+        disk.metadata["backface_center_z_m"],
+        disk.hub_profile_zr[:, 0].max(),
+    )
     if bore:
         assert actual[:, 1].min() == 25.0
     else:

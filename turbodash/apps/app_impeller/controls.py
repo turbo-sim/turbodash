@@ -295,10 +295,24 @@ for name, label, low, high, help_text in (
     ),
     (
         "back_thickness_m",
-        "Disk back thickness",
+        "Rim thickness",
         1,
         100,
-        "Thickness behind the hub outlet. Included in the 3D view and the full STL.",
+        "Axial thickness behind the hub outlet at the outer rim. Drag the outer backface handle axially; the central backface depth stays independent.",
+    ),
+    (
+        "backface_center_depth_m",
+        "Central backface depth",
+        1,
+        100,
+        "Total axial depth of the central backface from the outer hub reference plane. This is independent of rim thickness. Drag the centre backface handle axially.",
+    ),
+    (
+        "backface_transition_radius_m",
+        "Transition radius",
+        0,
+        400,
+        "Radius where the flat outer backface joins the smooth inner transition. Drag its handle radially. The profile and its first two derivatives join smoothly without another fillet input.",
     ),
     (
         "bore_radius_m",
@@ -442,6 +456,19 @@ GROUPS = tuple(dict.fromkeys(spec["group"] for spec in FIELD_SPECS.values()))
 
 
 def get_value(config, path):
+    if path in ("disk.backface_center_depth_m", "disk.backface_transition_radius_m"):
+        settings = config.get("disk", {})
+        key = path.split(".", 1)[1]
+        if key in settings:
+            return settings[key]
+        if key == "backface_center_depth_m":
+            if settings.get("back_thickness_m") is not None:
+                return settings["back_thickness_m"]
+            return max(
+                config["dimensions"]["outlet_width"],
+                0.05 * config["dimensions"]["outlet_radius"],
+            )
+        return 0.5 * config["dimensions"]["outlet_radius"]
     if path == "construction.splitter_length_fraction":
         return config.get("construction", {}).get("splitter_length_fraction", 0.7)
     if path.startswith("sections.") and ".thickness." in path:
@@ -1224,6 +1251,8 @@ def _row_panel(config):
         html.Div(
             [
                 field("disk.back_thickness_m", config),
+                field("disk.backface_center_depth_m", config),
+                field("disk.backface_transition_radius_m", config),
                 field("disk.bore_radius_m", config),
             ],
             id="impeller-disk-settings",

@@ -27,6 +27,7 @@ def client():
         "angle_distributions.md",
         "thickness_parametrizations.md",
         "blade_construction.md",
+        "disk_backface_parametrization.md",
     ],
 )
 def test_document_route_serves_the_canonical_note(client, filename):
@@ -36,7 +37,7 @@ def test_document_route_serves_the_canonical_note(client, filename):
     assert response.data == (DOCS / filename).read_bytes()
 
 
-def test_documentation_index_lists_all_four_geometry_notes(client):
+def test_documentation_index_lists_all_geometry_notes(client):
     response = client.get("/_impeller/docs")
     assert response.status_code == 200
     for filename in (
@@ -44,6 +45,7 @@ def test_documentation_index_lists_all_four_geometry_notes(client):
         "angle_distributions.md",
         "thickness_parametrizations.md",
         "blade_construction.md",
+        "disk_backface_parametrization.md",
     ):
         assert f'href="/_impeller/docs/{filename}"' in response.text
     assert "impeller_geometry_theory.md" not in response.text

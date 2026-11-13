@@ -12,9 +12,9 @@ const geometryKey = state => JSON.stringify(['hub','shroud'].map(name => {
     const p=state.objects[name].geometry.parameters;
     return [p.control_points.values.slice(0,2),p.weights.values];
 }));
-const wallKey = config => JSON.stringify({dimensions:config.dimensions,
+const wallKey = config => JSON.stringify({meridional_family:config.meridional_family || 'smooth_bezier',dimensions:config.dimensions,
     hub:config.hub,shroud:config.shroud,
-    control_point_displacements:config.control_point_displacements || {}});
+    control_point_displacements:config.control_point_displacements || {},disk:config.disk || {}});
 
 function pending(session,value,error=null) {
     if(current!==session || !session.isCurrent()) return;
@@ -22,6 +22,7 @@ function pending(session,value,error=null) {
     session.pending=value;
     window.dispatchEvent(new CustomEvent('turbodash-wall-pending',{detail:{
         pending:value,error,native_session:session.nativeSession,serial:session.serial}}));
+    session.owner?.render();
 }
 
 async function evaluateNative(session,task) {
@@ -71,6 +72,7 @@ export function acknowledge(data) {
     if(data.error) {
         session.acknowledgedSerial=data.serial;
         for(const serial of session.sent.keys()) if(serial<=data.serial) session.sent.delete(serial);
+        session.engineering?.rejected(sent);
         window.dash_clientside.set_props('wall-notice',{children:String(data.error)});
         const newer=geometryKey(session.state)!==sent.key;
         pending(session,newer,newer ? null:String(data.error));
@@ -80,6 +82,7 @@ export function acknowledge(data) {
     if(!data.config || !data.identity) return {ignored:true};
     if(data.wall_revision!==undefined && data.wall_revision!==window.__turbodashWallRevision) return {superseded:true};
     session.identity=data.identity;session.config=clone(data.config);
+    session.engineering?.accepted(data.config,sent);
     session.committedKey=sent.key;session.acknowledgedSerial=data.serial;
     for(const serial of session.sent.keys()) if(serial<=data.serial) session.sent.delete(serial);
     useOverlay(session,overlayPacket);
@@ -96,6 +99,11 @@ export function retryAuto(data) {
         || wallKey(data.config)!==wallKey(session.config)) return {superseded:true};
     if(data.wall_revision!==undefined && data.wall_revision!==window.__turbodashWallRevision) return {superseded:true};
     session.config=clone(data.config);
+    const command=[...session.sent.values()].reverse().find(sent=>sent.command);
+    if(!accepted && command && session.sendEngineering) {
+        session.sendEngineering({commit:command.command,history:{historyTarget:command.historyTarget}});
+        return {retrying:true,native_session:session.nativeSession};
+    }
     if(geometryKey(session.state)===session.committedKey) return {clean:true};
     session.sentIdentity=null;
     queueAuto(session);
@@ -174,6 +182,7 @@ function drawOverlay(session,owner) {
     if(current!==session || !session.isCurrent()) return;
     if(session.owner!==owner) session.overlayDrawKey=null;
     session.owner=owner;
+    session.engineering?.draw(owner);
     if(!owner.__turbodashOverlayBounds) {
         owner.options.bounds=()=>{
             const points=[];
@@ -280,8 +289,10 @@ async function post(base, path, body) {
 
 export function mount(scene, base, isCurrent = () => true) {
     if (!isCurrent()) return Promise.resolve({superseded: true});
+    window.__turbodashWallAcknowledge=acknowledge;
     const session = {identity: scene.identity, config: scene.host_config,
         state: scene.state, controller: null, isCurrent,auto:!!scene.auto_commit,
+        controlFields:{control_values:scene.control_values,control_limits:scene.control_limits},
         nativeSession:Date.now()+'-'+(++sessionSerial),serial:0,acknowledgedSerial:0,
         sent:new Map(),committedKey:geometryKey(scene.state),overlay:scene.overlay};
     if(overlayPacket?.wall_identity===session.identity) session.overlay=overlayPacket;
@@ -298,7 +309,19 @@ export function mount(scene, base, isCurrent = () => true) {
 
 async function mountSession(session, scene, base) {
     if (current !== session || !session.isCurrent()) return {superseded: true};
+    if(scene.parameter_handles && rendered?.controller) {
+        // Native selection/camera publication is debounced. Preserve the live
+        // view while replacing only the regenerated engineering geometry.
+        try {
+            await rendered.controller.ready();
+            if(current!==session || !session.isCurrent()) return {superseded:true};
+            const previous=rendered.controller.snapshot();
+            scene={...scene,state:{...scene.state,camera:previous.camera,active:previous.active}};
+            session.state=scene.state;
+        } catch (_) { /* The server scene already carries the last settled view. */ }
+    }
     rendered?.cleanup?.();
+    rendered?.engineering?.dispose();
     if(rendered) disposePatches(rendered);
     rendered?.svg?.remove();
     rendered?.controller?.dispose();
@@ -334,6 +357,27 @@ async function mountSession(session, scene, base) {
             return {superseded: true};
         }
         rendered = session;
+        if(scene.parameter_handles) {
+            const {installHandles}=await import(base+'/handles.mjs');
+            if(current!==session || !session.isCurrent()) return {superseded:true};
+            session.sendEngineering=body=>{
+                const serial=++session.serial;
+                session.sent.set(serial,{key:geometryKey(session.state),command:body.commit,...body.history});
+                pending(session,true);
+                window.dash_clientside.set_props('wall-commit',{data:{automatic:true,
+                    native_session:session.nativeSession,serial,identity:session.identity,
+                    source_wall_key:wallKey(session.config),...body.commit,nonce:Date.now()}});
+            };
+            session.engineering=installHandles(session,scene.parameter_handles,{
+                post:body=>post(base,'/parameter',body),
+                controlPoints:scene.wall_control_points,
+                preview:(packet,options)=>window.__impellerPreviewFields?.(packet,
+                    options?.disposed ? {...options,restore:current?.controlFields}:options),
+                commit:session.sendEngineering,
+                busy:()=>session.pending || !session.isCurrent(),
+                pending:value=>pending(session,value),
+            });
+        }
         if(session.auto) pending(session,false);
         if(session.overlay || session.auto) {
             session.svg=document.createElementNS('http://www.w3.org/2000/svg','svg');

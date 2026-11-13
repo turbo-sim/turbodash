@@ -17,6 +17,7 @@ def baseline():
         Path(__file__).parents[1]
         / "development/impeller/examples/reversible_impeller_zero_rake.yaml"
     )
+    config = walls._ChannelModel.normalize_config(config)
     return config, walls.make_scene(config)
 
 
@@ -90,7 +91,7 @@ def test_non_wall_changes_are_rejected(baseline, mutation):
 
 @pytest.mark.parametrize(
     "edit",
-    ["angles", "rake", "thickness", "disk", "footprint", "count", "numerics", "metadata"],
+    ["angles", "rake", "thickness", "footprint", "count", "numerics", "metadata"],
 )
 def test_wall_apply_preserves_unrelated_current_draft_edits(baseline, edit):
     config, scene = baseline
@@ -101,8 +102,6 @@ def test_wall_apply_preserves_unrelated_current_draft_edits(baseline, edit):
         updated["rake"]["angle_deg"] = -12.375
     elif edit == "thickness":
         updated["sections"][-1]["thickness"]["maximum_thickness_m"] *= 1.05
-    elif edit == "disk":
-        updated["disk"]["nose_length_m"] += 0.005
     elif edit == "footprint":
         updated["blade_edges"]["leading_shroud"] = 0.02
     elif edit == "count":
@@ -130,7 +129,9 @@ def test_wall_apply_preserves_unrelated_current_draft_edits(baseline, edit):
     }
 
 
-@pytest.mark.parametrize("edit", ["dimensions", "hub", "shroud", "refinements"])
+@pytest.mark.parametrize(
+    "edit", ["dimensions", "hub", "shroud", "refinements", "nose", "disk_back", "bore"]
+)
 def test_stale_commit_does_not_replace_newer_wall_inputs(baseline, edit):
     config, scene = baseline
     updated = deepcopy(config)
@@ -138,6 +139,12 @@ def test_stale_commit_does_not_replace_newer_wall_inputs(baseline, edit):
         updated["dimensions"]["outlet_radius"] *= 1.01
     elif edit in ("hub", "shroud"):
         updated[edit]["bow"] += 0.001
+    elif edit == "nose":
+        updated["disk"]["nose_length_m"] += 0.005
+    elif edit == "disk_back":
+        updated["disk"]["back_thickness_m"] += 0.005
+    elif edit == "bore":
+        updated["disk"].update(nose_length_m=0.0, bore_radius_m=0.01)
     else:
         updated["control_point_displacements"] = {"hub": {"2": [0.001, 0.001]}}
     before = deepcopy(updated)
@@ -176,7 +183,7 @@ def test_dragged_channel_enters_same_geometry_pipeline_and_clear_restores_it(bas
     assert restored["sections"] == config["sections"]
 
 
-def test_channel_crossing_is_rejected_before_native_editor_acceptance(baseline):
+def test_channel_crossing_is_not_rejected_by_native_editor(baseline):
     config, scene = baseline
     native = scene["scenes"]["hub"]["model"]
     packet = {
@@ -187,8 +194,8 @@ def test_channel_crossing_is_rejected_before_native_editor_acceptance(baseline):
         "weights": native["weights"],
     }
     packet["control_points"][1][3] += 1000
-    with pytest.raises(ValueError, match="folds|radius|tangent"):
-        walls.evaluate_edit(config, scene["state"], "hub", packet)
+    result = walls.evaluate_edit(config, scene["state"], "hub", packet)
+    assert result["revision"] == packet["revision"]
 
 
 def test_wall_revision_forces_refresh_and_tags_out_of_order_responses(baseline):

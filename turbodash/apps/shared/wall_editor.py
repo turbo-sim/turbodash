@@ -54,6 +54,14 @@ def nurbspy_api():
 
 def _curve(wall):
     curve_type = nurbspy_api()[0]
+    if hasattr(wall, "as_nurbs"):
+        data = wall.as_nurbs()
+        return curve_type(
+            control_points=np.asarray(data["control_points"]).T * 1000,
+            weights=data["weights"],
+            degree=data["degree"],
+            knots=data["knots"],
+        )
     spline = wall.as_bspline()
     return curve_type(
         control_points=spline.c.T * 1000,
@@ -66,7 +74,9 @@ def _curve(wall):
 class WallEditor:
     """Host one hub/shroud editor against an injected configuration model."""
 
-    def __init__(self, model, *, height=640, width=1100, identity_fields=None, auto_commit=False):
+    def __init__(
+        self, model, *, height=640, width=1100, identity_fields=None, auto_commit=False
+    ):
         self.model = model
         self.height = int(height)
         self.width = int(width)
@@ -82,6 +92,7 @@ class WallEditor:
         by existing hosts. A host may exclude unrelated design inputs when its
         refresh trigger follows the same wall-specific dependency policy.
         """
+
         def numeric(value):
             if isinstance(value, dict):
                 return {str(key): numeric(item) for key, item in value.items()}
@@ -94,7 +105,14 @@ class WallEditor:
         # Browser JSON roundtrips turn 0.0 into 0; that is the same configuration.
         canonical = self.model.normalize_config(config)
         if self.identity_fields is not None:
-            canonical = {key: canonical[key] for key in self.identity_fields}
+            canonical = {
+                key: (
+                    canonical.get(key, "smooth_bezier")
+                    if key == "meridional_family"
+                    else canonical[key]
+                )
+                for key in self.identity_fields
+            }
         canonical = numeric(canonical)
         return sha256(json.dumps(canonical, sort_keys=True).encode()).hexdigest()
 
@@ -127,9 +145,18 @@ class WallEditor:
                 values = np.asarray(points, dtype=float)
                 # Read-only annotation extrema contribute to the native initial
                 # fit. The host draws read-only overlays and hides these markers.
-                figure.scatter(values[[values[:, 0].argmin(), values[:, 0].argmax(),
-                                       values[:, 1].argmin(), values[:, 1].argmax()]].T,
-                               color="#8b9aa5", size=1)
+                figure.scatter(
+                    values[
+                        [
+                            values[:, 0].argmin(),
+                            values[:, 0].argmax(),
+                            values[:, 1].argmin(),
+                            values[:, 1].argmax(),
+                        ]
+                    ].T,
+                    color="#8b9aa5",
+                    size=1,
+                )
         return editor_type(figure, id=EDITOR_ID, height=f"{self.height}px")
 
     def make_scene(self, config, previous_state=None, overlay=None):
@@ -168,6 +195,24 @@ class WallEditor:
             raise ValueError(
                 "The editor must contain exactly the hub and shroud walls."
             )
+        if canonical.get("meridional_family", "smooth_bezier") != "smooth_bezier":
+            for name in WALLS:
+                trusted = _curve(getattr(current, name))
+                geometry = figure.geometry(name)
+                points = np.asarray(geometry.P, dtype=float)
+                original = np.asarray(trusted.P, dtype=float)
+                if (
+                    geometry.p != trusted.p
+                    or not np.array_equal(geometry.U, trusted.U)
+                    or not np.array_equal(geometry.W, trusted.W)
+                    or points.shape[0] not in (2, 3)
+                    or not np.array_equal(points[:2], original[:2])
+                    or (points.shape[0] == 3 and np.any(points[2]))
+                ):
+                    raise ValueError(
+                        "Use the engineering parameter handles to edit this wall family."
+                    )
+            return canonical
         offsets = {}
         for name in WALLS:
             wall = getattr(baseline, name)
@@ -211,7 +256,7 @@ class WallEditor:
         result.pop("control_point_displacements", None)
         if offsets:
             result["control_point_displacements"] = offsets
-        # Same radius, Jacobian and arclength checks as scripts and diagnostic plots.
+        # Regenerate the same parameter-defined wall geometry used by scripts.
         return self.model.build_geometry(result)[0]
 
     def evaluate_edit(self, config, state, name, packet):
@@ -316,18 +361,31 @@ class WallEditor:
                 Path(__file__).with_name("assets"), "wall_editor.mjs"
             )
 
+        @app.server.route(prefix + base + "/handles.mjs")
+        def handles_module():
+            return send_from_directory(
+                Path(__file__).with_name("assets"), "wall_handles.mjs"
+            )
+
         module = json.dumps(app.get_relative_path(base + "/host.mjs"))
-        for store, method in ((overlay_store, "updateOverlay"),
-                              (ack_store, "acknowledge"), (retry_store, "retryAuto")):
+        for store, method in (
+            (overlay_store, "updateOverlay"),
+            (ack_store, "acknowledge"),
+            (retry_store, "retryAuto"),
+        ):
             if store is None:
                 continue
             ready_id = f"{EDITOR_ID}-{method}-ready"
             layout.children.append(dcc.Store(id=ready_id))
             app.clientside_callback(
                 "async function(data) { if (!data) return dash_clientside.no_update; "
-                "const m = await import(" + module + "); return m."
-                + method + "(data); }",
-                Output(ready_id, "data"), Input(store, "data"),
+                "const m = await import("
+                + module
+                + "); return m."
+                + method
+                + "(data); }",
+                Output(ready_id, "data"),
+                Input(store, "data"),
             )
         if refresh_trigger is None:
             app.clientside_callback(

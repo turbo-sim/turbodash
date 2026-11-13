@@ -2,8 +2,12 @@
 
 import base64
 import binascii
+from collections import OrderedDict
+from copy import deepcopy
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import RLock
 
 import yaml
 
@@ -22,17 +26,63 @@ DEFAULT_CASE = (
 
 
 def default_config(path=None):
+    use_default = path is None
     path = Path(path) if path is not None else DEFAULT_CASE
     if not path.is_file():
         raise ValueError(
             "Supply --config with an impeller YAML, or run from the Turbodash checkout containing development/impeller/examples."
         )
-    return load_config(path)
+    from .wall_handles import promote_config
+
+    config = load_config(path)
+    if use_default:
+        config["meridional_family"] = "cubic_bezier"
+    return promote_config(config)
+
+
+_completed_geometry = OrderedDict()
+_completed_geometry_lock = RLock()
+
+
+def _completed_key(config):
+    return json.dumps(config, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def clear_completed_geometry_cache():
+    """Release the bounded app cache of fully evaluated blade/disk results."""
+    with _completed_geometry_lock:
+        _completed_geometry.clear()
 
 
 def validate_config(config):
-    """Evaluate authoritative inputs and a bounded disk validation preview."""
-    config = normalize_config(config)
+    """Build one Python result per design and return an isolated snapshot.
+
+    Release validation, engineering plots, and the independent 3-D payload use
+    the same completed calculation. Private templates never escape this cache.
+    Raw meridional drag previews do not call this function.
+    """
+    from .wall_handles import promote_config
+
+    config = promote_config(config)
+    key = _completed_key(config)
+    with _completed_geometry_lock:
+        geometry = _completed_geometry.get(key)
+        if geometry is None:
+            geometry = _build_config(config)
+            _completed_geometry[key] = geometry
+            # Automatic disk dimensions resolve into explicit saved inputs.
+            _completed_geometry[_completed_key(geometry.config)] = geometry
+            while len(_completed_geometry) > 8:
+                _completed_geometry.popitem(last=False)
+        _completed_geometry.move_to_end(key)
+    return deepcopy(geometry)
+
+
+def _build_config(config):
+    """Evaluate a cache miss, including the bounded display disk."""
+    from .wall_handles import validate_tangent_reaches
+
+    validate_tangent_reaches(config)
     for key, maximum in (
         ("streamwise_points", 641),
         ("spanwise_points", 65),
@@ -64,7 +114,9 @@ def validate_config(config):
             key: disk.metadata.get(key, 0.0)
             for key in ("bore_radius_m", "back_thickness_m", "nose_length_m")
         }
-        geometry = build_impeller(config)
+        # These display-body settings do not change the already built blade.
+        geometry.config = config
+        geometry.fingerprint = config_fingerprint(config)
     # Keep one checked disk for figures and the independent 3-D preview; this
     # app-only attachment never changes the accepted configuration or exports.
     geometry._app_disk = disk

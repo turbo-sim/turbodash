@@ -53,3 +53,8 @@
   .impeller-mesh-fields { grid-template-columns: minmax(0, 1fr); }
   .impeller-meshing .td-vtk-host { height: 470px; }
 }
+
+@media (max-width: 600px) {
+  .impeller-workbench-tabs { display: flex !important; flex-direction: row !important; height: 42px; }
+  .impeller-workbench-tabs .tab { flex: 1 1 0 !important; min-width: 0; }
+}

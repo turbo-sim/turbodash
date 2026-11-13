@@ -50,6 +50,7 @@ def create_app(initial_config=None):
         dcc.Store(id="impeller-plot-view-status"),
         dcc.Store(id="impeller-section-view-status"),
         dcc.Store(id="impeller-fields", data=controls.FIELD_SPECS),
+        dcc.Store(id="impeller-family-ui-ready"),
         dcc.Store(id="impeller-evaluation", data=initial),
         dcc.Store(id="impeller-accepted"),
         dcc.Store(id="impeller-config-replacement"),
@@ -89,6 +90,13 @@ def create_app(initial_config=None):
         State(numbers, "id"),
         State(sliders, "id"),
         State("impeller-wall-revision", "data"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="impeller", function_name="selectFamily"),
+        Output("impeller-family-ui-ready", "data"),
+        Input("impeller-meridional-family", "value"),
         prevent_initial_call=True,
     )
 
@@ -196,8 +204,13 @@ def create_app(initial_config=None):
                 "config": candidate,
                 "wall_identity": walls.identity(candidate),
                 "notice": notice,
-                "force_wall_refresh": ctx.triggered_id
-                in {"impeller-yaml-upload", "wall-clear"},
+                "force_wall_refresh": (
+                    ctx.triggered_id in {"impeller-yaml-upload", "wall-clear"}
+                    or bool(
+                        commit
+                        and (commit.get("parameter_edit") or commit.get("wall_restore"))
+                    )
+                ),
             }
         except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
             return {**native, "base_revision": revision, "error": str(error)}

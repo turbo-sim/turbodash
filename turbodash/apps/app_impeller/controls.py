@@ -112,7 +112,7 @@ for name, label, low, high in (
     ("inlet_shroud_radius", "Inlet shroud radius", 20, 400),
     ("outlet_radius", "Outlet radius", 30, 600),
     ("outlet_width", "Outlet passage width", 1, 100),
-    ("axial_length", "Outlet axial centre", 10, 300),
+    ("hub_outlet_axial_position", "Hub outlet axial position", 10, 300),
 ):
     _field(
         f"dimensions.{name}",
@@ -158,10 +158,24 @@ for wall in ("hub", "shroud"):
         unit="°",
     )
     _field(
-        f"{wall}.inlet_tangent_fraction", "Inlet tangent reach", group, 0.05, 1, 0.01
+        f"{wall}.inlet_tangent_length_m",
+        "Inlet tangent length",
+        group,
+        0.01,
+        200.0,
+        0.01,
+        unit="mm",
+        scale=1000,
     )
     _field(
-        f"{wall}.outlet_tangent_fraction", "Outlet tangent reach", group, 0.05, 1, 0.01
+        f"{wall}.outlet_tangent_length_m",
+        "Outlet tangent length",
+        group,
+        0.01,
+        200.0,
+        0.01,
+        unit="mm",
+        scale=1000,
     )
     _field(f"{wall}.bow", "Interior bow", group, -0.25, 0.25, 0.005)
 
@@ -253,15 +267,15 @@ _CHANNEL_HELP = {
     "inlet_hub_radius": "Radius of the hub at the channel inlet station, in millimetres.",
     "inlet_shroud_radius": "Radius of the shroud at the channel inlet station, in millimetres. Together with the hub radius it defines the inlet annulus.",
     "outlet_radius": "Radius at the centre of the channel outlet station, in millimetres.",
-    "outlet_width": "Hub-to-shroud width of the outlet station in the meridional plane, in millimetres.",
-    "axial_length": "Axial position z of the outlet station centre relative to the inlet reference, in millimetres.",
+    "outlet_width": "Hub-to-shroud width of the outlet station in the meridional plane, in millimetres. Changing width anchors the hub outlet endpoint and moves the shroud along the outlet station.",
+    "hub_outlet_axial_position": "Axial position z of the hub outlet endpoint relative to the inlet reference, in millimetres. Moving it translates the outlet station axially at the selected passage width.",
     "inlet_flow_angle_deg": "Direction of the channel inlet station, expressed through the meridional flow direction: zero is axial. Also supplies wall inlet tangents when their explicit angles are omitted.",
     "outlet_flow_angle_deg": "Meridional direction at the outlet: 90 degrees is radial. It sets the outlet station orientation and supplies wall outlet tangents when omitted.",
-    "inlet_angle_deg": "Direction of the wall tangent at the inlet, measured from the axial z direction toward increasing radius. It controls the inlet wall slope, not the blade metal angle.",
-    "outlet_angle_deg": "Direction of the wall tangent at the outlet, measured from the axial z direction toward increasing radius. It controls the outlet wall slope.",
-    "inlet_tangent_fraction": "Reach of the inlet tangent control points relative to the projected inlet-to-outlet chord. Increasing it holds the wall near its inlet direction for longer.",
-    "outlet_tangent_fraction": "Reach of the outlet tangent control points relative to the projected inlet-to-outlet chord. Increasing it holds the wall near its outlet direction for longer.",
-    "bow": "Signed interior wall displacement as a fraction of the inlet-to-outlet chord length. Positive points toward the chord's left normal in the z–r plane. Endpoint positions and tangent directions are retained.",
+    "inlet_angle_deg": "Direction of the wall tangent at the inlet, measured from the axial z direction toward increasing radius. Right-drag or Alt+left-drag the adjacent tangent point to rotate at fixed length. This is the wall slope, not the blade metal angle.",
+    "outlet_angle_deg": "Direction of the wall tangent at the outlet, measured from the axial z direction toward increasing radius. Right-drag or Alt+left-drag the adjacent tangent point to rotate at fixed length.",
+    "inlet_tangent_length_m": "Straight-line Cartesian distance from the inlet endpoint to its adjacent tangent control point, in millimetres. Left-drag the point to change length; right-drag or Alt+left-drag rotates it at fixed length. Arrow keys change length; Alt+arrows change angle. The maximum is twice the impeller outlet diameter.",
+    "outlet_tangent_length_m": "Straight-line Cartesian distance from the outlet endpoint to its adjacent tangent control point, in millimetres. Left-drag the point to change length; right-drag or Alt+left-drag rotates it at fixed length. Arrow keys change length; Alt+arrows change angle. The maximum is twice the impeller outlet diameter.",
+    "bow": "Signed interior wall displacement as a fraction of the inlet-to-outlet chord length. In the smooth Bezier family, the bow handle moves perpendicular to the chord and updates this value. Positive points toward the chord's left normal in the z–r plane.",
 }
 for _path, _spec in FIELD_SPECS.items():
     _name = _path.rsplit(".", 1)[-1]
@@ -312,6 +326,18 @@ GROUPS = tuple(dict.fromkeys(spec["group"] for spec in FIELD_SPECS.values()))
 
 
 def get_value(config, path):
+    if path.startswith(("hub.", "shroud.")) and path.endswith("_tangent_length_m"):
+        wall, parameter = path.split(".")
+        if config[wall].get(parameter) is None:
+            from .wall_handles import promote_config
+
+            return promote_config(config)[wall][parameter]
+    if path == "dimensions.hub_outlet_axial_position":
+        dimensions = config["dimensions"]
+        angle = math.radians(dimensions["outlet_flow_angle_deg"])
+        return dimensions["axial_length"] + 0.5 * dimensions["outlet_width"] * math.sin(
+            angle
+        )
     value = config
     for key in path.split("."):
         value = value[int(key)] if isinstance(value, list) else value[key]
@@ -351,6 +377,15 @@ def field_values(config):
     return [to_display(path, get_value(config, path)) for path in FIELD_PATHS]
 
 
+def slider_maximum(config, path, value):
+    if path.startswith(("hub.", "shroud.")) and path.endswith("_tangent_length_m"):
+        from .wall_handles import tangent_length_maximum
+
+        maximum = 1000 * tangent_length_maximum(config)
+        return max(maximum, value)
+    return max(FIELD_SPECS[path]["max"], value)
+
+
 def control_view(config):
     values = field_values(config)
     mode = config["rake"]["mode"]
@@ -360,13 +395,14 @@ def control_view(config):
             (path == "rake.angle_deg" and mode == "free")
             or (path == "sections.-1.stacking_offset_deg" and mode == "trailing_edge")
             or (path == "disk.bore_radius_m" and config["disk"]["nose_length_m"] > 0)
+            or (path == "disk.nose_length_m" and config["disk"]["bore_radius_m"] > 0)
         )
     return dict(
         numbers=values,
         sliders=values,
         disabled=disabled,
         minimums=[min(FIELD_SPECS[p]["min"], v) for p, v in zip(FIELD_PATHS, values)],
-        maximums=[max(FIELD_SPECS[p]["max"], v) for p, v in zip(FIELD_PATHS, values)],
+        maximums=[slider_maximum(config, p, v) for p, v in zip(FIELD_PATHS, values)],
     )
 
 
@@ -375,7 +411,9 @@ def field(path, config):
     value = to_display(path, get_value(config, path))
     identifier = {"type": "impeller-number", "path": path}
     label = spec["label"] + (f" [{spec['unit']}]" if spec["unit"] else "")
-    disabled = control_view(config)["disabled"][FIELD_PATHS.index(path)]
+    view = control_view(config)
+    index = FIELD_PATHS.index(path)
+    disabled = view["disabled"][index]
     return html.Div(
         [
             html.Div(
@@ -405,7 +443,7 @@ def field(path, config):
             dcc.Slider(
                 id={"type": "impeller-slider", "path": path},
                 min=min(spec["min"], value),
-                max=max(spec["max"], value),
+                max=view["maximums"][index],
                 value=value,
                 step=spec["step"],
                 marks=None,
@@ -421,17 +459,34 @@ def field(path, config):
 
 
 def group(name, config, *, opened=False):
+    family = config.get("meridional_family", "smooth_bezier")
+    children = [html.Summary(name)]
+    for path in FIELD_PATHS:
+        if FIELD_SPECS[path]["group"] != name:
+            continue
+        if path in ("hub.bow", "shroud.bow"):
+            wall = path.split(".", 1)[0]
+            children.append(
+                html.Div(
+                    field(path, config),
+                    id=f"impeller-{wall}-bow-controls",
+                    style={"display": "block" if family == "smooth_bezier" else "none"},
+                )
+            )
+        else:
+            children.append(field(path, config))
+    options = {}
+    if name in ("Hub wall", "Shroud wall"):
+        wall = name.split()[0].lower()
+        options = {
+            "id": f"impeller-{wall}-wall-controls",
+            "style": {"display": "none" if family == "ellipse" else "block"},
+        }
     return html.Details(
-        [
-            html.Summary(name),
-            *[
-                field(path, config)
-                for path in FIELD_PATHS
-                if FIELD_SPECS[path]["group"] == name
-            ],
-        ],
+        children,
         open=opened,
         className="td-row-settings td-blade-group",
+        **options,
     )
 
 
@@ -442,7 +497,6 @@ def _label(text, help_text, **kwargs):
 def disk_controls(config):
     return html.Div(
         [
-            html.H3("Hub nose and disk"),
             *[
                 field(path, config)
                 for path in FIELD_PATHS
@@ -450,6 +504,40 @@ def disk_controls(config):
             ],
         ],
         className="impeller-nose-controls",
+    )
+
+
+def disk_settings(config):
+    return html.Details(
+        [
+            html.Summary("Hub nose and disk"),
+            disk_controls(config),
+            html.Div(
+                [
+                    html.Button(
+                        "Clear saved refinements",
+                        id="wall-clear",
+                        type="button",
+                    ),
+                    html.Button(
+                        "Apply wall edits",
+                        id="wall-apply",
+                        type="button",
+                        style={"display": "none"},
+                    ),
+                    html.Div(
+                        "",
+                        id="wall-notice",
+                        role="status",
+                        className="td-blade-caption",
+                    ),
+                ],
+                className="impeller-sidebar-wall-actions",
+            ),
+        ],
+        id="impeller-disk-settings",
+        open=False,
+        className="td-row-settings td-blade-group impeller-disk-settings",
     )
 
 
@@ -483,6 +571,33 @@ def sidebar(config):
                 className="td-blade-actions impeller-file-actions",
             ),
             html.H3("Meridional channel", className="impeller-input-heading"),
+            html.Div(
+                [
+                    _label(
+                        "Channel parametrization",
+                        "Choose one wall family for both hub and shroud. Elliptic arcs use meanline dimensions; cubic Bezier uses four points; the custom smooth family adds interior bow.",
+                        htmlFor="impeller-meridional-family",
+                    ),
+                    dcc.Dropdown(
+                        id="impeller-meridional-family",
+                        options=[
+                            {"label": "Elliptic arcs", "value": "ellipse"},
+                            {
+                                "label": "Cubic Bézier (4 points)",
+                                "value": "cubic_bezier",
+                            },
+                            {
+                                "label": "Smooth Bézier + bow (custom)",
+                                "value": "smooth_bezier",
+                            },
+                        ],
+                        value=config.get("meridional_family", "smooth_bezier"),
+                        clearable=False,
+                        searchable=False,
+                    ),
+                ],
+                className="impeller-select-field impeller-family-selector",
+            ),
             group("Channel dimensions", config, opened=True),
             group("Hub wall", config),
             group("Shroud wall", config),
@@ -575,6 +690,7 @@ def sidebar(config):
                 ],
                 className="td-row-settings td-blade-group",
             ),
+            disk_settings(config),
             html.P(
                 "Lengths are displayed in mm. Location controls retain their stated meridional or conformal fractions. Saved geometry uses metres.",
                 className="td-blade-caption",

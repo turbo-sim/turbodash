@@ -33,7 +33,7 @@ def test_yaml_roundtrip_preserves_full_precision_and_independent_sections(config
 
 def test_invalid_candidate_cannot_publish_geometry_or_change_previous_config(config):
     bad = deepcopy(config)
-    bad["dimensions"]["inlet_hub_radius"] = bad["dimensions"]["inlet_shroud_radius"] * 2
+    bad["dimensions"]["inlet_hub_radius"] = float("nan")
     original = deepcopy(config)
     packet = model.evaluate(bad, 5)
     assert packet["revision"] == 5 and packet["valid"] is False
@@ -48,9 +48,10 @@ def test_removed_preserve_le_draft_and_yaml_are_rejected(config):
     assert packet["valid"] is False
     assert "preserve_le" in packet["error"] and "removed" in packet["error"]
     assert "viewer" not in packet and "figures" not in packet
-    encoded = "data:application/yaml;base64," + base64.b64encode(
-        yaml.safe_dump(changed).encode()
-    ).decode()
+    encoded = (
+        "data:application/yaml;base64,"
+        + base64.b64encode(yaml.safe_dump(changed).encode()).decode()
+    )
     with pytest.raises(ValueError, match="preserve_le.*removed"):
         model.uploaded_config(encoded)
 
@@ -84,3 +85,14 @@ def test_interactive_sampling_is_bounded_without_changing_kernel(config):
     changed["numerics"]["spanwise_points"] = 1001
     with pytest.raises(ValueError, match="Interactive spanwise_points"):
         model.validate_config(changed)
+
+
+def test_tangent_handle_beyond_two_diameters_cannot_publish(config):
+    from turbodash.apps.app_impeller.wall_handles import tangent_length_maximum
+
+    candidate = deepcopy(config)
+    candidate["hub"]["inlet_tangent_length_m"] = tangent_length_maximum(config) * 1.001
+    packet = model.evaluate(candidate, 12)
+    assert packet["valid"] is False
+    assert "twice the impeller outlet diameter" in packet["error"]
+    assert "figures" not in packet and "viewer" not in packet

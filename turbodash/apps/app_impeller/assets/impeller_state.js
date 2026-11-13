@@ -37,10 +37,37 @@
     return result;
   }
   function get(config, path) {
+    if(path==='dimensions.hub_outlet_axial_position') {
+      if(config.dimensions.axial_length===null) return null;
+      return config.dimensions.axial_length+0.5*dimension(config,'outlet_width')
+        *Math.sin(dimension(config,'outlet_flow_angle_deg')*Math.PI/180);
+    }
     return path.split('.').reduce((value, key) => Array.isArray(value)
       ? value[Number(key)<0 ? value.length+Number(key) : Number(key)] : value[key], config);
   }
+  function dimension(config,name) {
+    const value=config.dimensions[name];
+    return Number.isFinite(value) ? value : window.__impellerAccepted?.config.dimensions[name];
+  }
   function put(config, path, value) {
+    const d=config.dimensions;
+    if(path==='dimensions.hub_outlet_axial_position') {
+      d.axial_length=value===null ? null : value-0.5*dimension(config,'outlet_width')
+        *Math.sin(dimension(config,'outlet_flow_angle_deg')*Math.PI/180);
+      return;
+    }
+    if(path==='dimensions.outlet_width' && value!==null) {
+      const change=value-dimension(config,'outlet_width');
+      const angle=dimension(config,'outlet_flow_angle_deg')*Math.PI/180;
+      if(d.axial_length!==null) d.axial_length-=0.5*change*Math.sin(angle);
+      if(d.outlet_radius!==null) d.outlet_radius+=0.5*change*Math.cos(angle);
+    }
+    if(path==='dimensions.outlet_flow_angle_deg' && value!==null) {
+      const oldAngle=dimension(config,'outlet_flow_angle_deg')*Math.PI/180;
+      const newAngle=value*Math.PI/180,width=dimension(config,'outlet_width');
+      if(d.axial_length!==null) d.axial_length+=0.5*width*(Math.sin(oldAngle)-Math.sin(newAngle));
+      if(d.outlet_radius!==null) d.outlet_radius+=0.5*width*(Math.cos(newAngle)-Math.cos(oldAngle));
+    }
     const keys=path.split('.'),key=keys.pop();
     const parent=keys.length ? get(config, keys.join('.')) : config;
     parent[Array.isArray(parent) && Number(key)<0 ? parent.length+Number(key) : key]=value;
@@ -55,12 +82,14 @@
     trailing_edge:'Zero rake aligns the trailing edges. The original turning laws are retained; leading-edge lean is an outcome.',
     free:'Leading-edge stacking and turning laws are prescribed. Exit rake is an outcome.'
   };
-  const wallKey = config => JSON.stringify({dimensions:config.dimensions,
+  const familyOf = config => config.meridional_family || 'smooth_bezier';
+  const wallKey = config => JSON.stringify({meridional_family:familyOf(config),dimensions:config.dimensions,
     hub:config.hub,shroud:config.shroud,
-    control_point_displacements:config.control_point_displacements || {}});
+    control_point_displacements:config.control_point_displacements || {},disk:config.disk || {}});
   const disabled = (config,path) => (path==='rake.angle_deg' && config.rake.mode==='free')
     || (path==='sections.-1.stacking_offset_deg' && config.rake.mode==='trailing_edge')
-    || (path==='disk.bore_radius_m' && config.disk?.nose_length_m>0);
+    || (path==='disk.bore_radius_m' && config.disk?.nose_length_m>0)
+    || (path==='disk.nose_length_m' && config.disk?.bore_radius_m>0);
   const fieldKey = id => id.type+'|'+id.path;
   function fieldTriggers(dc,fallback) {
     const ids=[];
@@ -74,6 +103,29 @@
     }
     return ids.length ? ids:[fallback];
   }
+  function sliderMaximum(config,path,spec,value) {
+    if(!/^(hub|shroud)\.(inlet|outlet)_tangent_length_m$/.test(path))
+      return Math.max(spec.max,value ?? spec.max);
+    // This is an absolute handle distance in display millimetres. Its travel
+    // bound depends only on diameter and never on the tangent angle.
+    return Math.max(value ?? spec.max,4000*Math.abs(config.dimensions.outlet_radius));
+  }
+  // A controlled slider may round a supplied value to its step when its range
+  // changes. Such notifications must not change a precise independent input.
+  // The next actual interaction explicitly releases this synchronization guard.
+  window.__impellerSliderIntent = function(id) {
+    if(id?.type==='impeller-slider') delete (window.__impellerSynchronizedSliders ||= {})[fieldKey(id)];
+  };
+  if(typeof document!=='undefined') {
+    const intent=event=>{
+      for(let node=event.target;node;node=node.parentElement) {
+        if(!node.id || node.id[0]!=='{') continue;
+        try {window.__impellerSliderIntent(JSON.parse(node.id));} catch (_) {}
+      }
+    };
+    document.addEventListener('pointerdown',intent,true);
+    document.addEventListener('keydown',intent,true);
+  }
   function syncControls(previous,next,specs,numberIds,sliderIds,numbers,sliders,triggered,bulk,forcedValues) {
     const dc=window.dash_clientside, views=window.__impellerControlViews ||= {};
     const pending=window.__impellerSynchronizedInputs ||= {};
@@ -82,7 +134,7 @@
       const id=numberIds[index],path=id.path,spec=specs[path],si=sliderIndex[path];
       const before=display(previous,path,spec),value=display(next,path,spec);
       const view=views[path] ||= {min:Math.min(spec.min,before ?? spec.min),
-        max:Math.max(spec.max,before ?? spec.max),disabled:disabled(previous,path)};
+        max:sliderMaximum(previous,path,spec,before),disabled:disabled(previous,path)};
       const numberProps={},sliderProps={};
       if(bulk || before!==value || forcedValues.has(path)) {
         if(bulk || (numbers[index]!==value && !triggered.has(fieldKey(id))))
@@ -93,9 +145,11 @@
           sliderProps.value=value;
       }
       if(value!==null) {
-        const minimum=Math.min(spec.min,value),maximum=Math.max(spec.max,value);
+        const minimum=Math.min(spec.min,value),maximum=sliderMaximum(next,path,spec,value);
         if(view.min!==minimum) sliderProps.min=minimum;
         if(view.max!==maximum) sliderProps.max=maximum;
+        if((view.min!==minimum || view.max!==maximum)
+          && /^(hub|shroud)\.(inlet|outlet)_tangent_length_m$/.test(path)) sliderProps.value=value;
         view.min=minimum;view.max=maximum;
       }
       const blocked=disabled(next,path);
@@ -106,11 +160,77 @@
         dc.set_props(id,numberProps);
       }
       if(Object.keys(sliderProps).length) {
+        if(/^(hub|shroud)\.(inlet|outlet)_tangent_length_m$/.test(path)
+          && ('value' in sliderProps || 'min' in sliderProps || 'max' in sliderProps))
+          (window.__impellerSynchronizedSliders ||= {})[fieldKey(sliderIds[si])]=value;
         if('value' in sliderProps) pending[fieldKey(sliderIds[si])]=sliderProps.value;
         dc.set_props(sliderIds[si],sliderProps);
       }
     }
   }
+  function syncFamilyControls(config, reset=false) {
+    const family=familyOf(config), dc=window.dash_clientside;
+    if(reset) window.__impellerFamilySequence=(window.__impellerFamilySequence || 0)+1;
+    for(const wall of ['hub','shroud']) {
+      dc.set_props('impeller-'+wall+'-wall-controls',{style:{display:family==='ellipse' ? 'none':'block'}});
+      dc.set_props('impeller-'+wall+'-bow-controls',{style:{display:family==='smooth_bezier' ? 'block':'none'}});
+    }
+    if(window.__impellerFamilyView!==family) dc.set_props('impeller-meridional-family',{value:family});
+    window.__impellerFamilyView=family;
+  }
+  // Preview values are painted without publishing Dash input properties. This
+  // keeps the authoritative draft and all downstream callbacks unchanged until
+  // the gesture commits. Python supplies both values and slider limits.
+  let wallFieldPreview = null;
+  window.__impellerPreviewFields = function(packet, options = {}) {
+    if(typeof document==='undefined') return;
+    if(!packet) {
+      if(wallFieldPreview && options.disposed && options.restore?.control_values) {
+        // A new scene supplies authoritative Python values. Old preview paint
+        // must not survive a session replacement or overwrite the new draft.
+        window.__impellerPreviewFields(options.restore);
+        wallFieldPreview=null;
+        return;
+      }
+      if(wallFieldPreview && !options.accepted) {
+        for(const [node, snapshot] of wallFieldPreview.nodes) {
+          if(!node.isConnected) continue;
+          if(snapshot.value!==undefined) node.value=snapshot.value;
+          if(snapshot.left!==undefined) node.style.left=snapshot.left;
+          if(snapshot.width!==undefined) node.style.width=snapshot.width;
+          for(const [name,value] of Object.entries(snapshot.attributes || {})) {
+            if(value===null) node.removeAttribute(name); else node.setAttribute(name,value);
+          }
+        }
+      }
+      wallFieldPreview=null;
+      return;
+    }
+    wallFieldPreview ||= {nodes:new Map()};
+    const remember=(node,snapshot)=>{
+      if(node && !wallFieldPreview.nodes.has(node)) wallFieldPreview.nodes.set(node,snapshot);
+    };
+    for(const [path,value] of Object.entries(packet.control_values || {})) {
+      const number=document.getElementById(JSON.stringify({path,type:'impeller-number'}));
+      if(number) {
+        remember(number,{value:number.value});
+        number.value=value===null ? '':String(value);
+      }
+      const slider=document.getElementById(JSON.stringify({path,type:'impeller-slider'}));
+      const handle=slider?.querySelector('[role="slider"]'),track=slider?.querySelector('.rc-slider-track');
+      const limits=packet.control_limits?.[path];
+      if(!handle || !limits || !Number.isFinite(value)) continue;
+      remember(handle,{left:handle.style.left,attributes:Object.fromEntries(
+        ['aria-valuenow','aria-valuemin','aria-valuemax'].map(name=>[name,handle.getAttribute(name)]))});
+      const range=limits.max-limits.min;
+      const percent=range>0 ? Math.max(0,Math.min(100,100*(value-limits.min)/range)):0;
+      handle.style.left=percent+'%';
+      handle.setAttribute('aria-valuenow',value);
+      handle.setAttribute('aria-valuemin',limits.min);handle.setAttribute('aria-valuemax',limits.max);
+      if(track) {remember(track,{width:track.style.width});track.style.width=percent+'%';}
+    }
+  };
+
   function previewStatus(message) {
     if(typeof document==='undefined') return;
     const frame=document.getElementById('impeller-3d-frame');
@@ -132,6 +252,16 @@
             {figure:coordinateFigure(figure,next[key])});
         }
         return {...next,section:window.__impellerProfileSection};
+      },
+      selectFamily: function(family) {
+        const dc=window.dash_clientside;
+        if(!['ellipse','cubic_bezier','smooth_bezier'].includes(family)) return dc.no_update;
+        const current=window.__impellerDraftState?.config || window.__impellerAccepted?.config;
+        if(current && familyOf(current)===family) return dc.no_update;
+        const sequence=(window.__impellerFamilySequence || 0)+1;
+        window.__impellerFamilySequence=sequence;
+        dc.set_props('impeller-config-replacement',{data:{family_change:family,family_sequence:sequence}});
+        return {family,sequence};
       },
       selectSection: function(section) {
         const dc=window.dash_clientside;
@@ -161,10 +291,17 @@
             const index=ids.findIndex(id=>id.path===field.path);
             if(index<0 || !specs[field.path]) continue;
             const value=values[index],key=fieldKey(field);
+            const synchronizedSliders=window.__impellerSynchronizedSliders || {};
+            if(field.type==='impeller-slider' && Object.hasOwn(synchronizedSliders,key)) {
+              delete pending[key];
+              continue;
+            }
             if(Object.prototype.hasOwnProperty.call(pending,key)) {
               const synchronized=pending[key];delete pending[key];
               if(value===synchronized) continue;
             }
+            if(/^(hub|shroud)\./.test(field.path)
+              && (familyOf(next)==='ellipse' || (field.path.endsWith('.bow') && familyOf(next)!=='smooth_bezier'))) continue;
             edited.add(key);
             if(display(next,field.path,specs[field.path])!==value)
               put(next,field.path,value===null ? null : value/specs[field.path].scale);
@@ -188,29 +325,42 @@
           notice='Example restored, including the original wall control points.';
         } else if(triggered==='impeller-config-replacement') {
           if(!replacement) return unchanged;
-          if(replacement.base_revision!==revision) {
-            if(replacement.native_wall_commit) {
-              if(wallKey(draft)===replacement.source_wall_key) dc.set_props('impeller-wall-retry',{data:{
-                native_session:replacement.native_session,identity:replacement.base_wall_identity,
-                config:draft,wall_revision:wallRevision || 0,nonce:Date.now()}});
+          if(replacement.family_change) {
+            if(!['ellipse','cubic_bezier','smooth_bezier'].includes(replacement.family_change)) return unchanged;
+            if(Number.isInteger(replacement.family_sequence)
+              && replacement.family_sequence<(window.__impellerFamilySequence || 0)) return unchanged;
+            if(familyOf(next)===replacement.family_change) return unchanged;
+            next.meridional_family=replacement.family_change;
+            forceWall=true;
+          } else {
+            if(replacement.base_revision!==revision) {
+              if(replacement.native_wall_commit) {
+                if(wallKey(draft)===replacement.source_wall_key) dc.set_props('impeller-wall-retry',{data:{
+                  native_session:replacement.native_session,identity:replacement.base_wall_identity,
+                  config:draft,wall_revision:wallRevision || 0,nonce:Date.now()}});
+                return unchanged;
+              }
+              dc.set_props('wall-notice',{children:'Inputs changed while this operation was being checked. Apply or load again.'});
               return unchanged;
             }
-            dc.set_props('wall-notice',{children:'Inputs changed while this operation was being checked. Apply or load again.'});
-            return unchanged;
+            if(replacement.error) {
+              dc.set_props('impeller-error',{children:replacement.error});
+              dc.set_props('wall-notice',{children:replacement.error});
+              if(replacement.native_wall_commit) dc.set_props('impeller-wall-ack',{data:{
+                native_session:replacement.native_session,serial:replacement.serial,error:replacement.error}});
+              return unchanged;
+            }
+            next=clone(replacement.config);notice=replacement.notice;bulk=!replacement.native_wall_commit;
+            forceWall=!!replacement.force_wall_refresh;
           }
-          if(replacement.error) {
-            dc.set_props('impeller-error',{children:replacement.error});
-            dc.set_props('wall-notice',{children:replacement.error});
-            if(replacement.native_wall_commit) dc.set_props('impeller-wall-ack',{data:{
-              native_session:replacement.native_session,serial:replacement.serial,error:replacement.error}});
-            return unchanged;
-          }
-          next=clone(replacement.config);notice=replacement.notice;bulk=!replacement.native_wall_commit;
-          forceWall=!!replacement.force_wall_refresh;
         } else return unchanged;
         if(replacement?.native_wall_commit && triggered==='impeller-config-replacement') {
-          dc.set_props('impeller-wall-ack',{data:{native_session:replacement.native_session,
-            serial:replacement.serial,identity:replacement.wall_identity,config:next,wall_revision:wallRevision || 0}});
+          const acknowledgement={native_session:replacement.native_session,
+            serial:replacement.serial,identity:replacement.wall_identity,config:next,wall_revision:wallRevision || 0};
+          // Finish the editor transaction before a parameter edit advances its
+          // wall revision and mounts the regenerated engineering curves.
+          window.__turbodashWallAcknowledge?.(acknowledgement);
+          dc.set_props('impeller-wall-ack',{data:acknowledgement});
           if(JSON.stringify(next)===JSON.stringify(draft)) {
             if(notice!==dc.no_update) dc.set_props('wall-notice',{children:notice});
             return unchanged;
@@ -236,6 +386,7 @@
           ? 'Design changed. The in-progress STL will be discarded; export again when ready.'
           : 'Updating geometry before STL export…'});
         syncControls(draft,next,specs,numberIds,sliderIds,numbers,sliders,edited,bulk,forcedValues);
+        syncFamilyControls(next,bulk);
         if(mode!==next.rake.mode) dc.set_props('impeller-rake-mode',{value:next.rake.mode});
         if(interpolation!==next.sections[0].camberline.interpolation)
           dc.set_props('impeller-angle-interpolation',{value:next.sections[0].camberline.interpolation});

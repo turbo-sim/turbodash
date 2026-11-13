@@ -110,20 +110,21 @@ assert.equal(window.__turbodashWallRevision,1);
 assert.equal(result[0].sections[1].camberline.inlet_metal_angle_deg,exactShroud);
 updates.length=0;
 result=invoke([numberIds[3]],[exactHub,exactShroud,120,0,0],[exactHub,exactShroud,120,35,0]);
-assert.equal(result[1],4);assert.equal(result[2],noUpdate);
+assert.equal(result[1],4);assert.equal(result[2],2);
+assert.equal(window.__turbodashWallRevision,2,'nose edits refresh the shared meridional scene');
 assert.equal(updates.filter(u=>typeof u.id==='object' && u.id.path==='disk.bore_radius_m' && u.props.disabled===false).length,2);
 // Reset synchronizes every control and invalidates native captures immediately.
 updates.length=0;
 result=invoke(['impeller-reset'],n,s,{reset:1});
-assert.equal(result[1],5);assert.equal(result[2],2);
-assert.equal(window.__turbodashWallRevision,2);
+assert.equal(result[1],5);assert.equal(result[2],3);
+assert.equal(window.__turbodashWallRevision,3);
 assert.deepEqual(result[0],baseline);
 assert.equal(updates.filter(u=>typeof u.id==='object' && 'value' in u.props).length,10);
 // A loaded config reseeds the synchronous draft and forces the wall refresh.
 const loaded=copy(baseline);loaded.sections[0].camberline.inlet_metal_angle_deg=-41.3456789;
 updates.length=0;
 result=invoke(['impeller-config-replacement'],original,original,{replacement:{base_revision:5,config:loaded,force_wall_refresh:true,notice:'Loaded'}});
-assert.equal(result[1],6);assert.equal(result[2],3);
+assert.equal(result[1],6);assert.equal(result[2],4);
 assert.deepEqual(window.__impellerDraftState.config,loaded);
 assert.equal(updates.filter(u=>typeof u.id==='object' && 'value' in u.props).length,10);
 const stale=invoke(['impeller-config-replacement'],original,original,{revision:5,replacement:{base_revision:5,config:baseline}});
@@ -230,8 +231,8 @@ const config={dimensions:{axial_length:.1},hub:{},shroud:{},control_point_displa
   disk:{nose_length_m:0},rake:{mode:'trailing_edge',angle_deg:0},
   sections:[{camberline:{interpolation:'angle',inlet_metal_angle_deg:-30}}]};
 const candidate=JSON.parse(JSON.stringify(config));candidate.control_point_displacements={hub:{3:[.01,0]}};
-const wallKey=c=>JSON.stringify({dimensions:c.dimensions,hub:c.hub,shroud:c.shroud,
-  control_point_displacements:c.control_point_displacements||{}});
+const wallKey=c=>JSON.stringify({meridional_family:c.meridional_family||'smooth_bezier',dimensions:c.dimensions,hub:c.hub,shroud:c.shroud,
+  control_point_displacements:c.control_point_displacements||{},disk:c.disk||{}});
 dc.callback_context={triggered_id:'impeller-config-replacement'};
 const replace={native_wall_commit:true,native_session:'session',serial:1,base_revision:0,
   source_wall_key:wallKey(config),base_wall_identity:'old',wall_identity:'new',config:candidate};
@@ -249,6 +250,14 @@ assert(invoke(stale,candidate,1).every(v=>v===noUpdate));
 const retry=updates.find(u=>u.id==='impeller-wall-retry').props.data;
 assert.equal(retry.config.sections[0].camberline.inlet_metal_angle_deg,-35);
 assert.equal(retry.identity,'new');
+// Disk geometry belongs to the same scene as wall and nose handles. A late
+// native snapshot must not be retried against a changed disk configuration.
+const changedDisk=JSON.parse(JSON.stringify(latest));changedDisk.disk.nose_length_m=.01;
+window.__impellerDraftState={config:changedDisk,revision:3,wallRevision:1};
+updates.length=0;
+assert(invoke(stale,candidate,1).every(v=>v===noUpdate));
+assert(!updates.some(u=>u.id==='impeller-wall-retry'));
+window.__impellerDraftState={config:latest,revision:2,wallRevision:0};
 updates.length=0;
 const noop={...stale,base_revision:2,config:latest};
 assert(invoke(noop,latest,2).every(v=>v===noUpdate));
@@ -280,4 +289,240 @@ result=app.accept({...packet,revision:2,fingerprint:'second'},2);
 assert.deepEqual(result[2].data.map(t=>t.visible),[false,true]);
 assert.deepEqual(result[2].data[1].x,[0,.25,1]);
 assert.deepEqual(result[2].data[1].y,[1,2,3]);
+""")
+
+
+def test_hub_outlet_coordinate_and_width_edits_share_an_anchor():
+    run_client(r"""
+const baseline={dimensions:{axial_length:.12,outlet_width:.02,outlet_radius:.3,outlet_flow_angle_deg:60},
+  hub:{},shroud:{},control_point_displacements:{},rake:{mode:'trailing_edge'},
+  sections:[{camberline:{interpolation:'angle'}}]};
+const paths=['dimensions.hub_outlet_axial_position','dimensions.outlet_width',
+  'dimensions.outlet_flow_angle_deg','dimensions.outlet_radius'];
+const specs=Object.fromEntries(paths.map(path=>[path,{scale:path.endsWith('_deg')?1:1000,min:0,max:600}]));
+const numbers=paths.map(path=>({type:'impeller-number',path})),sliders=paths.map(path=>({type:'impeller-slider',path}));
+const close=(a,b)=>assert(Math.abs(a-b)<1e-14,`${a} != ${b}`);
+function edit(index,value) {
+  const current=window.__impellerDraftState?.config||baseline,d=current.dimensions;
+  const values=[d.axial_length+.5*d.outlet_width*Math.sin(d.outlet_flow_angle_deg*Math.PI/180),
+    d.outlet_width,d.outlet_flow_angle_deg,d.outlet_radius].map((v,i)=>i===2?v:v*1000);
+  values[index]=value;
+  dc.callback_context={triggered_id:numbers[index],triggered:[{prop_id:JSON.stringify(numbers[index])+'.value'}]};
+  return app.edit(values,values,'trailing_edge','angle',0,null,current,
+    window.__impellerDraftRevision||0,baseline,specs,numbers,sliders,window.__turbodashWallRevision||0)[0];
+}
+let next=edit(0,160);close(next.dimensions.axial_length,.16-.01*Math.sin(Math.PI/3));
+assert(!('hub_outlet_axial_position' in next.dimensions),'derived UI coordinate must not alter saved configuration schema');
+const hubRadius=.3-.01*Math.cos(Math.PI/3);
+next=edit(1,30);close(next.dimensions.axial_length+.015*Math.sin(Math.PI/3),.16);
+close(next.dimensions.outlet_radius-.015*Math.cos(Math.PI/3),hubRadius);
+next=edit(2,90);close(next.dimensions.axial_length+.015,.16);close(next.dimensions.outlet_radius,hubRadius);
+// An empty width is an invalid draft. Restoring it must retain the accepted hub anchor.
+window.__impellerAccepted={config:JSON.parse(JSON.stringify(next))};
+next=edit(1,null);assert.equal(next.dimensions.outlet_width,null);
+next=edit(1,50);close(next.dimensions.axial_length+.025,.16);close(next.dimensions.outlet_radius,hubRadius);
+""")
+
+
+def test_tangent_slider_limits_follow_the_physical_diameter():
+    from copy import deepcopy
+    import json
+    from turbodash.apps.app_impeller import controls, model, wall_handles
+
+    baseline = model.default_config()
+    paths = [
+        f"{wall}.{end}_tangent_length_m"
+        for wall in ("hub", "shroud")
+        for end in ("inlet", "outlet")
+    ] + ["dimensions.outlet_radius"]
+    specs = {path: controls.FIELD_SPECS[path] for path in paths}
+    values = [
+        controls.to_display(path, controls.get_value(baseline, path)) for path in paths
+    ]
+    changed = deepcopy(baseline)
+    changed["dimensions"]["outlet_radius"] *= 1.1
+    expected = {
+        f"{wall}.{end}_tangent_length_m": 1000
+        * wall_handles.tangent_length_maximum(changed)
+        for wall in ("hub", "shroud")
+        for end in ("inlet", "outlet")
+    }
+    run_client(
+        "const baseline="
+        + json.dumps(baseline)
+        + ";const paths="
+        + json.dumps(paths)
+        + ";const specs="
+        + json.dumps(specs)
+        + ";const values="
+        + json.dumps(values)
+        + ";const expected="
+        + json.dumps(expected)
+        + ";"
+        + r"""
+const numberIds=paths.map(path=>({type:'impeller-number',path}));
+const sliderIds=paths.map(path=>({type:'impeller-slider',path}));
+const changed=values.slice();changed[4]*=1.1;
+dc.callback_context={triggered_id:numberIds[4],triggered:[{prop_id:JSON.stringify(numberIds[4])+'.value'}]};
+app.edit(changed,values,baseline.rake.mode,baseline.sections[0].camberline.interpolation,0,null,
+  baseline,0,baseline,specs,numberIds,sliderIds,0);
+for(const [path,maximum] of Object.entries(expected)) {
+  const update=updates.find(u=>u.id.type==='impeller-slider' && u.id.path===path && 'max' in u.props);
+  assert(update,'missing dynamic tangent bound for '+path);
+  assert(Math.abs(update.props.max-maximum)<1e-10,'browser and backend physical bounds differ for '+path);
+}
+"""
+    )
+
+
+FAMILY_CLIENT_SETUP = r"""
+const copy=value=>JSON.parse(JSON.stringify(value));
+const baseline={dimensions:{axial_length:.12},hub:{bow:.025},shroud:{bow:-.02},
+  control_point_displacements:{},rake:{mode:'trailing_edge',angle_deg:0},
+  sections:[{camberline:{interpolation:'angle',inlet_metal_angle_deg:-30}}]};
+const paths=['hub.bow','shroud.bow','sections.0.camberline.inlet_metal_angle_deg'];
+const specs=Object.fromEntries(paths.map((path,index)=>[path,{scale:1,min:index===2?-80:-.25,max:index===2?20:.25}]));
+const numberIds=paths.map(path=>({type:'impeller-number',path}));
+const sliderIds=paths.map(path=>({type:'impeller-slider',path}));
+const values=config=>[config.hub.bow,config.shroud.bow,config.sections[0].camberline.inlet_metal_angle_deg];
+function edit(trigger,replacement=null,options={}) {
+  const config=options.draft||window.__impellerDraftState?.config||baseline;
+  const numbers=options.values||values(config);
+  dc.callback_context={triggered_id:trigger,
+    triggered:[{prop_id:(typeof trigger==='string'?trigger:JSON.stringify(trigger))+'.value'}]};
+  return app.edit(numbers,values(config),'trailing_edge','angle',0,replacement,config,
+    options.revision??window.__impellerDraftRevision??0,baseline,specs,numberIds,sliderIds,
+    options.wall??window.__turbodashWallRevision??0);
+}
+function requestFamily(family) {
+  const result=app.selectFamily(family);
+  if(result===noUpdate)return noUpdate;
+  return updates.filter(update=>update.id==='impeller-config-replacement').at(-1).props.data;
+}
+"""
+
+
+def test_family_selection_changes_fields_and_preserves_inactive_shape_values():
+    run_client(FAMILY_CLIENT_SETUP + r"""
+let result=edit('impeller-config-replacement',requestFamily('cubic_bezier'));
+assert.equal(result[0].meridional_family,'cubic_bezier');assert.equal(result[2],1);
+assert.equal(result[0].hub.bow,.025);assert.equal(result[0].shroud.bow,-.02);
+assert(updates.some(u=>u.id==='impeller-hub-bow-controls' && u.props.style.display==='none'));
+updates.length=0;
+result=edit('impeller-config-replacement',requestFamily('ellipse'));
+assert.equal(result[0].meridional_family,'ellipse');assert.equal(result[2],2);
+assert(updates.some(u=>u.id==='impeller-hub-wall-controls' && u.props.style.display==='none'));
+assert(updates.some(u=>u.id==='impeller-shroud-wall-controls' && u.props.style.display==='none'));
+updates.length=0;
+result=edit('impeller-config-replacement',requestFamily('smooth_bezier'));
+assert.equal(result[0].hub.bow,.025);assert.equal(result[0].shroud.bow,-.02);
+assert(updates.some(u=>u.id==='impeller-hub-bow-controls' && u.props.style.display==='block'));
+assert(updates.some(u=>u.id==='impeller-shroud-bow-controls' && u.props.style.display==='block'));
+assert.equal(requestFamily('smooth_bezier'),noUpdate,'synchronized dropdown must not feed back');
+assert(!updates.some(u=>typeof u.id==='string' && u.id.endsWith('-bow-enabled')));
+""")
+
+
+def test_family_selection_uses_latest_draft_and_discards_superseded_choices():
+    run_client(FAMILY_CLIENT_SETUP + r"""
+const older=requestFamily('ellipse'),latest=requestFamily('cubic_bezier');
+edit(numberIds[2],null,{values:[.025,-.02,-35]});
+const result=edit('impeller-config-replacement',latest,{draft:baseline,revision:0,wall:0});
+assert.equal(result[0].sections[0].camberline.inlet_metal_angle_deg,-35);
+assert.equal(result[0].meridional_family,'cubic_bezier');
+assert(edit('impeller-config-replacement',older).every(value=>value===noUpdate));
+const queued=requestFamily('ellipse');
+edit('impeller-reset');
+assert(edit('impeller-config-replacement',queued).every(value=>value===noUpdate));
+assert.deepEqual(window.__impellerDraftState.config,baseline);
+""")
+
+
+def test_hidden_bow_input_does_not_change_cubic_or_ellipse_geometry():
+    run_client(FAMILY_CLIENT_SETUP + r"""
+edit('impeller-config-replacement',requestFamily('cubic_bezier'));
+let result=edit(numberIds[0],null,{values:[.03,-.02,-30]});
+assert(result.every(value=>value===noUpdate));
+assert.equal(window.__impellerDraftState.config.hub.bow,.025);
+edit('impeller-config-replacement',requestFamily('ellipse'));
+result=edit(numberIds[1],null,{values:[.025,.04,-30]});
+assert(result.every(value=>value===noUpdate));
+assert.equal(window.__impellerDraftState.config.shroud.bow,-.02);
+""")
+
+
+def test_changing_angle_preserves_precise_cartesian_length_and_slider_intent():
+    import json
+    from turbodash.apps.app_impeller import controls, model
+
+    baseline = model.default_config()
+    baseline["hub"]["inlet_tangent_length_m"] = 0.045
+    paths = ["hub.inlet_angle_deg", "hub.inlet_tangent_length_m"]
+    specs = {path: controls.FIELD_SPECS[path] for path in paths}
+    run_client(
+        "const baseline="
+        + json.dumps(baseline)
+        + ";const paths="
+        + json.dumps(paths)
+        + ";const specs="
+        + json.dumps(specs)
+        + ";"
+        + r"""
+const numberIds=paths.map(path=>({type:'impeller-number',path}));
+const sliderIds=paths.map(path=>({type:'impeller-slider',path}));
+const exact=59.5292995770941;
+function edit(id,numbers,sliders) {
+  dc.callback_context={triggered_id:id,triggered:[{prop_id:JSON.stringify(id)+'.value'}]};
+  return app.edit(numbers,sliders,baseline.rake.mode,baseline.sections[0].camberline.interpolation,
+    0,null,baseline,0,baseline,specs,numberIds,sliderIds,0);
+}
+let result=edit(numberIds[1],[0,exact],[0,45]);
+assert.equal(result[0].hub.inlet_tangent_length_m,exact/1000);
+updates.length=0;
+result=edit(numberIds[0],[30,exact],[0,exact]);
+assert.equal(result[0].hub.inlet_angle_deg,30);
+assert.equal(result[0].hub.inlet_tangent_length_m,exact/1000);
+assert(!updates.some(u=>u.id.type==='impeller-slider' && u.id.path===paths[1] && 'max' in u.props),
+  'the Cartesian length range must not depend on angle');
+// A controlled slider can round the supplied millimetre value to its step.
+result=edit(sliderIds[1],[30,exact],[30,59.53]);
+assert(result.every(value=>value===noUpdate));
+assert.equal(window.__impellerDraftState.config.hub.inlet_tangent_length_m,exact/1000);
+// An actual pointer/keyboard interaction remains an intentional length edit.
+window.__impellerSliderIntent(sliderIds[1]);
+result=edit(sliderIds[1],[30,exact],[30,59.54]);
+assert.equal(result[0].hub.inlet_tangent_length_m,59.54/1000);
+"""
+    )
+
+
+def test_wall_preview_paints_python_values_without_publishing_draft_inputs():
+    run_client(r"""
+const number={value:'125',isConnected:true};
+const attrs={'aria-valuenow':'125','aria-valuemin':'10','aria-valuemax':'300'};
+const handle={style:{left:'40%'},isConnected:true,
+  getAttribute:name=>attrs[name] ?? null,setAttribute:(name,value)=>{attrs[name]=String(value);},
+  removeAttribute:name=>{delete attrs[name];}};
+const track={style:{width:'40%'},isConnected:true};
+const slider={querySelector:selector=>selector==='[role="slider"]' ? handle:track};
+global.document={getElementById:id=>JSON.parse(id).type==='impeller-number' ? number:slider};
+const path='dimensions.hub_outlet_axial_position';
+const packet={control_values:{[path]:132.123456789},control_limits:{[path]:{min:10,max:300}}};
+window.__impellerDraftRevision=7;
+window.__impellerPreviewFields(packet);
+assert.equal(number.value,'132.123456789');
+assert.equal(attrs['aria-valuenow'],'132.123456789');
+assert.equal(window.__impellerDraftRevision,7);
+assert.equal(updates.length,0,'preview DOM values must not publish Dash properties');
+window.__impellerPreviewFields(null);
+assert.equal(number.value,'125');assert.equal(handle.style.left,'40%');
+assert.equal(track.style.width,'40%');assert.equal(attrs['aria-valuenow'],'125');
+window.__impellerPreviewFields(packet);
+window.__impellerPreviewFields(null,{accepted:true});
+assert.equal(number.value,'132.123456789','acceptance leaves final synchronization to the committed draft');
+window.__impellerPreviewFields(packet);
+window.__impellerPreviewFields(null,{disposed:true,restore:{
+  control_values:{[path]:128.5},control_limits:{[path]:{min:10,max:300}}}});
+assert.equal(number.value,'128.5','a superseding scene restores its own Python values');
+assert.equal(attrs['aria-valuenow'],'128.5');
 """)

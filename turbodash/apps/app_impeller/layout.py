@@ -2,7 +2,7 @@
 
 from dash import dcc, html
 
-from .controls import sidebar, disk_controls
+from .controls import sidebar
 from .plots import GRAPH_CONFIG
 
 
@@ -148,86 +148,13 @@ def build_layout(
                             html.Div(
                                 [
                                     html.Section(
-                                        [
+                                        html.Div(
                                             html.Div(
-                                                [
-                                                    html.H2("Meridional channel"),
-                                                    html.P(
-                                                        "Drag interior hub or shroud control points. Valid changes update the blade automatically after release. Axes: axial z [mm], radius r [mm].",
-                                                        className="td-blade-caption",
-                                                    ),
-                                                ],
-                                                className="impeller-section-heading",
+                                                wall_layout,
+                                                id="impeller-wall-editor",
                                             ),
-                                            html.Div(
-                                                [
-                                                    html.Div(
-                                                        wall_layout,
-                                                        id="impeller-wall-editor",
-                                                    ),
-                                                    html.Details(
-                                                        [
-                                                            html.Summary(
-                                                                "Hub nose and disk"
-                                                            ),
-                                                            disk_controls(config),
-                                                        ],
-                                                        id="impeller-disk-settings",
-                                                        className="impeller-channel-disk-settings",
-                                                    ),
-                                                ],
-                                                className="impeller-channel-workspace",
-                                            ),
-                                            html.Div(
-                                                [
-                                                    html.Span(
-                                                        [
-                                                            html.I(
-                                                                style={
-                                                                    "backgroundColor": color
-                                                                }
-                                                            ),
-                                                            name,
-                                                        ]
-                                                    )
-                                                    for name, color in (
-                                                        ("Hub", "#176b89"),
-                                                        ("Shroud", "#d16b27"),
-                                                        ("Hub nose", "#c88a2c"),
-                                                        ("Disk", "#87949f"),
-                                                        ("Leading edge", "#32946a"),
-                                                        ("Trailing edge", "#a8598d"),
-                                                    )
-                                                ],
-                                                className="impeller-channel-legend",
-                                            ),
-                                            html.Div(
-                                                [
-                                                    html.Button(
-                                                        "Apply wall edits",
-                                                        id="wall-apply",
-                                                        type="button",
-                                                        style={"display": "none"},
-                                                    ),
-                                                    html.Button(
-                                                        "Clear wall refinements",
-                                                        id="wall-clear",
-                                                        type="button",
-                                                    ),
-                                                    html.Div(
-                                                        "Wall changes apply automatically.",
-                                                        id="wall-notice",
-                                                        role="status",
-                                                        className="td-blade-caption",
-                                                    ),
-                                                ],
-                                                className="impeller-wall-toolbar",
-                                            ),
-                                            html.P(
-                                                "Hub and shroud walls with their control points, hub nose, and blade leading/trailing edges. Footprint stations locate the blade within the full channel.",
-                                                className="td-blade-caption impeller-plot-caption",
-                                            ),
-                                        ],
+                                            className="impeller-channel-workspace",
+                                        ),
                                         className="td-plot-group impeller-wall-panel",
                                         id="impeller-channel-panel",
                                     ),

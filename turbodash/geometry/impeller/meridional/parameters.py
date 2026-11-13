@@ -62,30 +62,12 @@ class MeanlineDimensions:
         if self.axial_length is None:
             object.__setattr__(self, "axial_length", 0.60 * self.outlet_radius)
         _finite("axial_length", self.axial_length)
-        if (
-            not 0
-            < self.inlet_hub_radius
-            < self.inlet_shroud_radius
-            < self.outlet_radius
-        ):
+        # The inlet connector uses tan(phi); an exactly radial direction has
+        # no finite axial intercept in this station definition.
+        if abs(math.cos(math.radians(self.inlet_flow_angle_deg))) <= 1e-12:
             raise ValueError(
-                "Require 0 < inlet_hub_radius < inlet_shroud_radius < outlet_radius."
+                "Exactly radial inlet needs a different station definition."
             )
-        if self.outlet_width <= 0 or self.axial_length <= 0:
-            raise ValueError("outlet_width and axial_length must be positive.")
-        if not 0 < self.outlet_flow_angle_deg <= 90:
-            raise ValueError(
-                "outlet_flow_angle_deg must be in (0, 90] for this outward-flow model."
-            )
-        if not -90 < self.inlet_flow_angle_deg < 90:
-            raise ValueError(
-                "inlet_flow_angle_deg must be in (-90, 90); exactly radial inlet needs a different station definition."
-            )
-        for point in self.outlet_points:
-            if point[0] <= 0 or point[1] <= 0:
-                raise ValueError(
-                    "Both outlet endpoints must have positive axial coordinates and radii."
-                )
 
     @property
     def inlet_points(self):
@@ -206,14 +188,19 @@ class MeanlineDimensions:
 
 @dataclass(frozen=True)
 class WallShape:
-    """Endpoint slopes, straightness fractions and signed midpoint bow.
+    """Endpoint slopes, Cartesian handle lengths and signed midpoint bow.
 
-    Each tangent fraction sets the collinear shoulder reach relative to the
+    Explicit tangent lengths are finite nonnegative distances in metres from
+    an endpoint to its adjacent displayed Bezier control point. They are independent of angles
+    and of the wall chord. Omitted lengths retain historical projected-chord
+    fractions so previously saved geometries keep their exact construction.
+    Each legacy fraction sets the collinear shoulder reach relative to the
     endpoint chord projected on that endpoint's tangent. ``bow`` is a fraction
     of chord length, positive towards the left normal (-dr, dz) of the chord.
     It is an offset at polynomial u=0.5, not at half physical arclength.
-    Tangent fractions are restricted to [0.01, 1] to keep endpoint speeds
-    practical for the numerical arclength map; this is not an aerodynamic bound.
+    Tangent fractions must be finite and strictly positive. Curve sampling
+    does not impose intersection or channel-feasibility restrictions. Physical
+    arclength is prepared only when a downstream calculation requests it.
     """
 
     inlet_angle_deg: float | None = None
@@ -221,6 +208,8 @@ class WallShape:
     inlet_tangent_fraction: float = 0.45
     outlet_tangent_fraction: float = 0.45
     bow: float = 0.0
+    inlet_tangent_length_m: float | None = None
+    outlet_tangent_length_m: float | None = None
 
     def __post_init__(self):
         for name in ("inlet_tangent_fraction", "outlet_tangent_fraction", "bow"):
@@ -230,11 +219,11 @@ class WallShape:
         if self.outlet_angle_deg is not None:
             _finite("outlet_angle_deg", self.outlet_angle_deg)
         for name in ("inlet_tangent_fraction", "outlet_tangent_fraction"):
-            if not 0.01 <= getattr(self, name) <= 1:
-                raise ValueError(
-                    f"{name} must be in [0.01, 1] for numerical arclength resolution."
-                )
-        for name in ("inlet_angle_deg", "outlet_angle_deg"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be strictly positive.")
+        for name in ("inlet_tangent_length_m", "outlet_tangent_length_m"):
             value = getattr(self, name)
-            if value is not None and not -90 < value < 180:
-                raise ValueError(f"{name} must be in (-90, 180) degrees.")
+            if value is not None:
+                _finite(name, value)
+                if value < 0:
+                    raise ValueError(f"{name} must be nonnegative.")

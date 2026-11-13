@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .curves import WallCurve
+from .curves import CubicWallCurve, EllipseWallCurve, WallCurve
 from .editing import apply_displacements, normalize_displacements
 from .parameters import MeanlineDimensions, WallShape, unit_interval
 
@@ -59,8 +59,8 @@ class MeridionalChannel:
 
     ``s`` is fractional wall arclength and ``eta`` runs from hub (0) to shroud
     (1). These coordinates are geometric: they do not solve a streamline field.
-    Construction screens sampled wall radii and the mapping Jacobian. This is
-    a numerical geometry check, not a proof of global injectivity or flow quality.
+    Construction accepts intersecting or folded walls. Optional diagnostics
+    report the sampled geometry without imposing a feasibility criterion.
     """
 
     def __init__(
@@ -70,36 +70,46 @@ class MeridionalChannel:
         shroud=WallShape(),
         *,
         control_point_displacements=None,
+        family="smooth_bezier",
     ):
         if not isinstance(dimensions, MeanlineDimensions):
             raise TypeError("dimensions must be MeanlineDimensions.")
+        curve_types = {
+            "ellipse": EllipseWallCurve,
+            "cubic_bezier": CubicWallCurve,
+            "smooth_bezier": WallCurve,
+        }
+        if not isinstance(family, str) or family not in curve_types:
+            raise ValueError("Select ellipse, cubic_bezier, or smooth_bezier.")
+        curve_type = curve_types[family]
+        self.family = family
         self.dimensions = dimensions
         self.hub_shape, self.shroud_shape = hub, shroud
         self.control_point_displacements = normalize_displacements(
             control_point_displacements
         )
         inlet, outlet = dimensions.inlet_points, dimensions.outlet_points
-        self.hub = WallCurve(
+        self.hub = curve_type(
             inlet[0],
             outlet[0],
             hub,
             inlet_angle_deg=dimensions.inlet_flow_angle_deg,
             outlet_angle_deg=dimensions.outlet_flow_angle_deg,
         )
-        self.shroud = WallCurve(
+        self.shroud = curve_type(
             inlet[1],
             outlet[1],
             shroud,
             inlet_angle_deg=dimensions.inlet_flow_angle_deg,
             outlet_angle_deg=dimensions.outlet_flow_angle_deg,
         )
-        self.hub = apply_displacements(
-            self.hub, self.control_point_displacements.get("hub")
-        )
-        self.shroud = apply_displacements(
-            self.shroud, self.control_point_displacements.get("shroud")
-        )
-        self.validate()
+        if family == "smooth_bezier":
+            self.hub = apply_displacements(
+                self.hub, self.control_point_displacements.get("hub")
+            )
+            self.shroud = apply_displacements(
+                self.shroud, self.control_point_displacements.get("shroud")
+            )
 
     def point(self, s, eta):
         s, eta = np.broadcast_arrays(unit_interval(s, "s"), unit_interval(eta, "eta"))
@@ -154,25 +164,6 @@ class MeridionalChannel:
         """Signed determinant; positive means a locally unfolded channel map."""
         ds, deta = self.derivatives(s, eta)
         return _det(ds, deta)
-
-    def validate(self, n=1001):
-        """Check dense streamwise samples; Jacobian is affine in eta.
-
-        Testing eta=0 and eta=1 therefore checks every span fraction at each
-        sampled s. Refine n for aggressive shape changes before exporting.
-        """
-        if not isinstance(n, (int, np.integer)) or n < 3:
-            raise ValueError("n must be an integer >= 3.")
-        s = np.linspace(0.0, 1.0, n)
-        scale = self.dimensions.outlet_radius
-        for name, wall in (("hub", self.hub), ("shroud", self.shroud)):
-            if np.any(wall.point_at(s)[..., 1] <= 0):
-                raise ValueError(f"{name} wall reaches a nonpositive radius.")
-        jacobians = np.stack([self.jacobian(s, 0), self.jacobian(s, 1)])
-        if not np.all(np.isfinite(jacobians)) or np.any(jacobians <= 1e-10 * scale**2):
-            raise ValueError(
-                "Channel mapping folds or collapses: nonpositive/near-zero Jacobian; adjust wall shapes or dimensions."
-            )
 
     def diagnostics(self, n=201):
         """Return sampled geometry; cut area is not a blade throat area.

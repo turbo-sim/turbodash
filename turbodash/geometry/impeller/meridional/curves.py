@@ -25,8 +25,12 @@ class WallCurve:
 
     Polynomial coordinate ``u`` and physical normalized arclength ``s`` are
     distinct. ``point_at`` inverts a 4097-point Simpson arclength table with a
-    monotone cubic interpolator. No control-point coordinates are inputs.
+    monotone cubic interpolator, built only when physical arclength is used.
+    Polynomial previews need neither that table nor channel feasibility checks.
+    No control-point coordinates are inputs.
     """
+
+    family = "smooth_bezier"
 
     def __init__(
         self,
@@ -35,7 +39,7 @@ class WallCurve:
         shape=WallShape(),
         *,
         inlet_angle_deg=0.0,
-        outlet_angle_deg=90.0
+        outlet_angle_deg=90.0,
     ):
         start, end = np.asarray(start, dtype=float), np.asarray(end, dtype=float)
         if (
@@ -60,15 +64,18 @@ class WallCurve:
         directions = np.column_stack((np.cos(angles), np.sin(angles)))
         chord = end - start
         self._chord_length = float(np.linalg.norm(chord))
-        if self._chord_length <= 0:
-            raise ValueError("Wall endpoints must be distinct.")
         projections = directions @ chord
-        if np.any(projections <= self._chord_length * 1e-12):
-            raise ValueError(
-                "Each endpoint tangent must have positive projection on the wall chord."
-            )
         reach0 = shape.inlet_tangent_fraction * projections[0] * directions[0]
         reach1 = shape.outlet_tangent_fraction * projections[1] * directions[1]
+        # The editor displays cubic C1/C2 directly, and the smooth family's
+        # degree-elevated P1/P5 at 5/12 of its engineering reach. Explicit
+        # lengths therefore describe the same visible Cartesian distance for
+        # both families, regardless of chord projection or tangent angle.
+        reach_scale = 1.0 if self.family == "cubic_bezier" else 12 / 5
+        if shape.inlet_tangent_length_m is not None:
+            reach0 = reach_scale * shape.inlet_tangent_length_m * directions[0]
+        if shape.outlet_tangent_length_m is not None:
+            reach1 = reach_scale * shape.outlet_tangent_length_m * directions[1]
         self._control = np.array(
             [
                 start,
@@ -82,25 +89,37 @@ class WallCurve:
         self._bow_vector = shape.bow * np.array([-chord[1], chord[0]])
         self.shape = shape
         self.start, self.end = start.copy(), end.copy()
-        self._build_arclength_map()
+        self._arclength_ready = False
+
+    @property
+    def length(self):
+        """Physical wall length, prepared on first physical-coordinate use."""
+        self._ensure_arclength_map()
+        return self._length
+
+    def _ensure_arclength_map(self):
+        if not self._arclength_ready:
+            self._build_arclength_map()
 
     def _build_arclength_map(self):
         """Build the shared physical-coordinate map for either wall evaluator."""
         table_u = np.linspace(0.0, 1.0, 4097)
         speed = np.linalg.norm(self._derivative_validated(table_u), axis=-1)
-        if not np.all(np.isfinite(speed)) or np.any(
-            speed <= self._chord_length * 1e-10
-        ):
+        if not np.all(np.isfinite(speed)) or np.any(speed <= 0):
             raise ValueError(
                 "Wall curve has a vanishing tangent; reduce bow or tangent reaches."
             )
         table_length = cumulative_simpson(speed, x=table_u, initial=0.0)
-        self.length = float(table_length[-1])
-        table_s = table_length / self.length
+        length = float(table_length[-1])
+        if not np.isfinite(length) or length <= 0:
+            raise ValueError("Physical wall arclength must be finite and nonzero.")
+        table_s = table_length / length
         if np.any(np.diff(table_s) <= 0):
             raise ValueError("Wall arclength map is not strictly increasing.")
         self._u_from_s = PchipInterpolator(table_s, table_u, extrapolate=False)
         self._s_from_u = PchipInterpolator(table_u, table_s, extrapolate=False)
+        self._length = length
+        self._arclength_ready = True
 
     def point(self, u):
         """Return points with trailing coordinate axis (z, r)."""
@@ -129,12 +148,15 @@ class WallCurve:
 
     def normalized_arclength(self, u):
         # Clip only internal interpolation roundoff, never user coordinates.
-        return np.clip(self._s_from_u(unit_interval(u, "u")), 0.0, 1.0)
+        u = unit_interval(u, "u")
+        self._ensure_arclength_map()
+        return np.clip(self._s_from_u(u), 0.0, 1.0)
 
     def polynomial_coordinate(self, s):
         return self._polynomial_coordinate_validated(unit_interval(s, "s"))
 
     def _polynomial_coordinate_validated(self, s):
+        self._ensure_arclength_map()
         return np.clip(self._u_from_s(s), 0.0, 1.0)
 
     def as_bspline(self):
@@ -153,6 +175,16 @@ class WallCurve:
             )
         control[3] += 3.2 * self._bow_vector
         return BSpline(np.r_[np.zeros(7), np.ones(7)], control, 6, extrapolate=False)
+
+    def as_nurbs(self):
+        """Return exact rational-spline data in geometry length units."""
+        spline = self.as_bspline()
+        return {
+            "control_points": spline.c.copy(),
+            "weights": np.ones(len(spline.c)),
+            "degree": spline.k,
+            "knots": spline.t.copy(),
+        }
 
     def point_at(self, s):
         """Evaluate using normalized physical wall arclength."""
@@ -190,6 +222,129 @@ class WallCurve:
         ) / np.linalg.norm(first, axis=-1) ** 3
 
 
+class CubicWallCurve(WallCurve):
+    """Four-point Bezier wall with independent tangent slopes and proportions.
+
+    Stored bow values are inactive in this family. Explicit lengths are the
+    endpoint-to-adjacent-control-point Cartesian distances. Historical files
+    without lengths retain their projected-chord proportion definition.
+    """
+
+    family = "cubic_bezier"
+
+    def __init__(self, start, end, shape=WallShape(), **kwargs):
+        super().__init__(start, end, shape, **kwargs)
+        self._control = np.array(
+            [self.start, self._control[2], self._control[3], self.end]
+        )
+        self._bow_vector = np.zeros(2)
+
+    def _point_validated(self, u):
+        return _bezier(self._control, u)
+
+    def _derivative_validated(self, u, order=1):
+        if order == 1:
+            control = 3 * np.diff(self._control, axis=0)
+        elif order == 2:
+            control = 6 * np.diff(self._control, n=2, axis=0)
+        else:
+            raise ValueError("Derivative order must be 1 or 2.")
+        return _bezier(control, u)
+
+    def as_bspline(self):
+        return BSpline(
+            np.r_[np.zeros(4), np.ones(4)],
+            self._control.copy(),
+            3,
+            extrapolate=False,
+        )
+
+
+class EllipseWallCurve(WallCurve):
+    """Exact quarter ellipse derived only from endpoints and station directions.
+
+    Its two conjugate radius vectors follow the inherited station tangents.
+    Parallel station tangent lines do not determine that construction; their
+    deterministic fallback is the axis-aligned quarter ellipse through the
+    same endpoints. A circle results when the orthogonal radius vectors have
+    equal lengths. Shape-angle, reach, bow, and free-point inputs are inactive.
+    """
+
+    family = "ellipse"
+
+    def __init__(
+        self,
+        start,
+        end,
+        shape=WallShape(),
+        *,
+        inlet_angle_deg=0.0,
+        outlet_angle_deg=90.0,
+    ):
+        if not isinstance(shape, WallShape):
+            raise TypeError("shape must be a WallShape.")
+        super().__init__(
+            start,
+            end,
+            WallShape(),
+            inlet_angle_deg=inlet_angle_deg,
+            outlet_angle_deg=outlet_angle_deg,
+        )
+        self.shape = shape
+        angles = np.radians([inlet_angle_deg, outlet_angle_deg])
+        directions = np.column_stack((np.cos(angles), np.sin(angles)))
+        chord = self.end - self.start
+        self.tangent_fallback = abs(np.linalg.det(directions)) < 1e-10
+        if self.tangent_fallback:
+            self._axis0 = np.array([chord[0], 0.0])
+            self._axis1 = np.array([0.0, chord[1]])
+        else:
+            reaches = np.linalg.solve(directions.T, chord)
+            self._axis0 = reaches[0] * directions[0]
+            self._axis1 = reaches[1] * directions[1]
+
+    def _point_validated(self, u):
+        angle = 0.5 * np.pi * u
+        point = (
+            self.start
+            + np.sin(angle)[..., None] * self._axis0
+            + (1 - np.cos(angle))[..., None] * self._axis1
+        )
+        point = np.where((u == 0)[..., None], self.start, point)
+        return np.where((u == 1)[..., None], self.end, point)
+
+    def _derivative_validated(self, u, order=1):
+        angle = 0.5 * np.pi * u
+        if order == 1:
+            return (
+                0.5
+                * np.pi
+                * (
+                    np.cos(angle)[..., None] * self._axis0
+                    + np.sin(angle)[..., None] * self._axis1
+                )
+            )
+        if order == 2:
+            return (0.5 * np.pi) ** 2 * (
+                -np.sin(angle)[..., None] * self._axis0
+                + np.cos(angle)[..., None] * self._axis1
+            )
+        raise ValueError("Derivative order must be 1 or 2.")
+
+    def as_bspline(self):
+        raise TypeError("An exact ellipse requires rational weights; use as_nurbs().")
+
+    def as_nurbs(self):
+        return {
+            "control_points": np.array(
+                [self.start, self.start + self._axis0, self.end]
+            ),
+            "weights": np.array([1.0, np.sqrt(0.5), 1.0]),
+            "degree": 2,
+            "knots": np.r_[np.zeros(3), np.ones(3)],
+        }
+
+
 class SplineWallCurve(WallCurve):
     """Exact edited wall using the existing arclength and diagnostic machinery.
 
@@ -209,7 +364,7 @@ class SplineWallCurve(WallCurve):
         self.shape = baseline.shape
         self.start, self.end = baseline.start.copy(), baseline.end.copy()
         self._chord_length = baseline._chord_length
-        self._build_arclength_map()
+        self._arclength_ready = False
 
     def _point_validated(self, u):
         return self._spline(u)

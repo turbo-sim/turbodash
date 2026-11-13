@@ -113,6 +113,7 @@ def normalize_config(data):
         "hub",
         "shroud",
         "control_point_displacements",
+        "meridional_family",
         "blade_edges",
         "blade_count",
         "sections",
@@ -140,9 +141,13 @@ def normalize_config(data):
             asdict(MeanlineDimensions(**data["dimensions"])), "dimensions"
         )
         for name in ("hub", "shroud"):
-            result[name] = _physical_fields(
-                asdict(WallShape(**data.get(name, {}))), name
-            )
+            wall_fields = asdict(WallShape(**data.get(name, {})))
+            # Absent Cartesian lengths retain both legacy curve semantics and
+            # their serialized identity, including historical fingerprints.
+            for key in ("inlet_tangent_length_m", "outlet_tangent_length_m"):
+                if wall_fields[key] is None:
+                    wall_fields.pop(key)
+            result[name] = _physical_fields(wall_fields, name)
         result["blade_edges"] = _physical_fields(
             asdict(BladeEdges(**data.get("blade_edges", {}))), "blade_edges"
         )
@@ -151,6 +156,17 @@ def normalize_config(data):
     result["control_point_displacements"] = normalize_displacements(
         data.get("control_point_displacements")
     )
+    if "meridional_family" in data:
+        family = data["meridional_family"]
+        if not isinstance(family, str) or family not in (
+            "ellipse",
+            "cubic_bezier",
+            "smooth_bezier",
+        ):
+            raise ValueError(
+                "meridional_family must be ellipse, cubic_bezier, or smooth_bezier."
+            )
+        result["meridional_family"] = family
     count = data.get("blade_count")
     if isinstance(count, bool) or not isinstance(count, Integral) or count < 2:
         raise ValueError("blade_count must be an integer >= 2.")

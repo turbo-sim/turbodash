@@ -147,7 +147,7 @@ def test_cache_remains_bounded_and_clearable(config):
     assert geometry_cache_info().currsize == geometry_cache_info().hits == 0
 
 
-def test_cached_path_retains_evaluation_guards_without_blade_checks(config, monkeypatch):
+def test_cached_path_accepts_folded_channels_without_blade_checks(config, monkeypatch):
     import turbodash.geometry.blade_parametrization.geometry as shared_kernel
 
     def not_called(*args, **kwargs):
@@ -157,7 +157,13 @@ def test_cached_path_retains_evaluation_guards_without_blade_checks(config, monk
     result = build_impeller(config)
     result.section(0.413)
     assert not result.diagnostics["warnings"]
+    folded = deepcopy(config)
+    folded["hub"]["bow"] = 10
+    changed = build_impeller(folded)
+    cached = build_impeller(folded)
+    assert np.isfinite(changed.plus).all()
+    np.testing.assert_array_equal(cached.plus, changed.plus)
     invalid = deepcopy(config)
-    invalid["hub"]["bow"] = 10
-    with pytest.raises(ValueError):
+    invalid["hub"]["bow"] = np.nan
+    with pytest.raises(ValueError, match="finite"):
         build_impeller(invalid)

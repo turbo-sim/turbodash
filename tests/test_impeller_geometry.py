@@ -153,11 +153,12 @@ def test_blade_collision_checks_are_removed_from_the_api(baseline):
         geometry.section(0.413, check_intersections=True)
 
 
-def test_invalid_channel_geometry_is_still_rejected(baseline):
+def test_folded_channel_can_build_remaining_geometry(baseline):
     config = deepcopy(baseline.config)
     config["hub"]["bow"] = 10
-    with pytest.raises(ValueError):
-        build_impeller(config)
+    geometry = build_impeller(config)
+    assert np.isfinite(geometry.plus).all()
+    assert np.min(geometry.channel.jacobian(np.linspace(0, 1, 101), 0)) < 0
 
 
 @pytest.mark.parametrize(

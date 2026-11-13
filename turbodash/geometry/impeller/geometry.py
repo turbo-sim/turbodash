@@ -40,6 +40,7 @@ def _prepared_mapping(key):
         WallShape(**inputs["hub"]),
         WallShape(**inputs["shroud"]),
         control_point_displacements=inputs["control_point_displacements"],
+        family=inputs.get("meridional_family", "smooth_bezier"),
     )
     mapping = StreamSurfaceMap(
         channel,
@@ -72,6 +73,8 @@ def _mapping_for_design(config, spans, use_cache):
             "blade_edges",
         )
     }
+    if "meridional_family" in config:
+        inputs["meridional_family"] = config["meridional_family"]
     inputs.update(
         integration_points=config["numerics"]["integration_points"],
         spans=spans.tolist(),

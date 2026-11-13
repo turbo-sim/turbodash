@@ -106,6 +106,10 @@ def apply_displacements(wall, displacements=None):
     ).get("hub", {})
     if not points:
         return baseline
+    if baseline.family != "smooth_bezier":
+        raise ValueError(
+            "Free-point displacements are supported only for smooth_bezier walls."
+        )
     spline = baseline.as_bspline()
     scale = wall_scale(baseline)
     for index, vector in points.items():

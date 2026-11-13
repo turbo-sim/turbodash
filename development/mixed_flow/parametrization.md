@@ -67,14 +67,12 @@ $$
 At a radial exit, $z_{2h}=L+b_2/2$, $z_{2s}=L-b_2/2$, and both radii equal $r_2$.
 At an inclined exit, $r_2$ denotes the midpoint radius, not the largest tip radius.
 
-This centrifugal/outward mixed-flow template currently requires
-$0<r_{1h}<r_{1s}<r_2$, $L>0$, $b_2>0$,
-$-90^\circ<\theta_1<90^\circ$, and $0^\circ<\theta_2\le90^\circ$.
-Both outlet endpoints must have positive axial coordinates and radii. Exactly
-radial inlet, inward-flow machines, and a purely axial outlet are outside this
-template. In particular, distinct inlet endpoint radii cannot describe an exactly
-radial inlet section. The supported angles satisfy the requested inclined inlet
-and outlet use case; extreme combinations can still produce invalid channels.
+The meanline dimensions must be finite. Meridional construction does not impose
+radius ordering, positive passage width, positive axial coordinates, or a
+channel-feasibility criterion. The inlet station formula remains singular for
+an exactly radial inlet direction because distinct endpoint radii cannot define
+that station. Downstream physical-coordinate calculations retain their own
+mathematical requirements, including positive radii where $dm/r$ is used.
 
 ## Baseline dimensions and meanline connection
 
@@ -147,13 +145,11 @@ for the baseline this is upstream and radially outward. It is not always a pure
 radius or passage-width increase.
 
 Suggested first sensitivity ranges are reach fractions 0.25–0.65 and bow
-$-0.035$ to $0.035$. These are examples, not established design limits. The code
-allows fractions $0.01\le f\le1$; the lower bound prevents nearly degenerate
-tangents from defeating the fixed arclength table. Endpoint wall angles are
-restricted to $(-90^\circ,180^\circ)$ and must have positive chord projections.
-The channel checks may reject a combination even when each scalar is in range.
-No arbitrary aerodynamic bound is imposed on bow; excessive bow can fold a wall
-or channel and is rejected by the geometry checks.
+$-0.035$ to $0.035$. These are examples, not established design limits. Tangent proportions must be finite and strictly positive, with no fixed
+upper bound in the core geometry. The app limits the physical tangent-handle
+travel to twice the outlet diameter. Wall angles must be finite; signed chord
+projections are retained. Bow can fold a wall or channel without being rejected
+by a meridional feasibility check.
 
 ### Internal polynomial and exact B-spline representation
 
@@ -257,9 +253,12 @@ and the conversion back to reproducible offsets without copying package code.
 The sibling `../nurbspy/src` checkout is selected automatically;
 `TURBODASH_NURBSPY` may instead name its repository root or `src` directory.
 See the [explorer instructions](README.md#direct-wall-refinement-with-local-nurbspy).
-Both preview and Apply use the channel's sampled radius, speed, and Jacobian
-checks described below; passing them is not a proof of global injectivity or
-aerodynamic validity.
+The impeller handle preview evaluates wall polynomials in Python without
+arclength preparation or channel-feasibility screening. It returns curve
+samples, control points, and sidebar display values. Release commits once and
+shares the resulting blade/disk calculation across engineering plots and the
+3-D payload. Native manual editing likewise imposes no meridional radius or
+Jacobian acceptance check.
 
 ## Channel coordinates and geometric diagnostics
 
@@ -305,20 +304,20 @@ cut area nor its projection is the blade-passage throat; see Casey & Robinson
 §11.5, pp. 355–357. The baseline itself has a small area minimum near the exit
 before the area rises to $2\pi r_2b_2$; this is exposed in the diagnostics.
 
-Construction checks finite inputs, positive radii, nonvanishing wall speed, and
-positive channel Jacobian
+Construction checks finite inputs but permits crossing, folded, and collapsed
+meridional channels. The signed Jacobian is available as a diagnostic,
 
 $$
-J=\det[C_s,C_\eta]>0.
+J=\det[C_s,C_\eta].
 $$
 
-The Jacobian is affine in $\eta$, so testing its hub and shroud values checks all
-span fractions at each sampled $s$. By default there are 1001 streamwise samples;
-`channel.validate(n=5001)` increases resolution. These checks screen local
-folding/collapse; they are not a mathematical guarantee of global injectivity
-between samples or a CAD-quality intersection certificate. Diagnostics return
-wall coordinates, signed curvature, connector width, both areas, and boundary
-Jacobians. There is no universal maximum curvature imposed by the generator.
+It is affine in $\eta$, so its hub and shroud values describe the spanwise
+variation at each sampled $s$. Diagnostics return wall coordinates, signed
+curvature, connector width, both areas, and boundary Jacobians without imposing
+a feasibility threshold. Physical-arclength maps are prepared lazily and require
+finite nonzero speed and an invertible cumulative-distance table. Polynomial
+plotting does not need those maps. There is no universal maximum curvature
+imposed by the generator.
 
 ## Independent main-blade and splitter extents
 

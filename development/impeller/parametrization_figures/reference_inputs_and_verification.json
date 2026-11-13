@@ -1,0 +1,282 @@
+{
+  "length_units": "metres in inputs; millimetres in figures",
+  "dimensions": {
+    "inlet_hub_radius": 0.05,
+    "inlet_shroud_radius": 0.1,
+    "outlet_radius": 0.2,
+    "outlet_width": 0.02,
+    "axial_length": 0.13,
+    "outlet_flow_angle_deg": 90.0,
+    "inlet_flow_angle_deg": 0.0
+  },
+  "hub_outlet_axial_position_m": 0.14,
+  "shapes": {
+    "hub": {
+      "inlet_angle_deg": 0.0,
+      "outlet_angle_deg": 90.0,
+      "inlet_tangent_fraction": 0.45,
+      "outlet_tangent_fraction": 0.45,
+      "bow": 0.0,
+      "inlet_tangent_length_m": 0.035,
+      "outlet_tangent_length_m": 0.04
+    },
+    "shroud": {
+      "inlet_angle_deg": 0.0,
+      "outlet_angle_deg": 90.0,
+      "inlet_tangent_fraction": 0.45,
+      "outlet_tangent_fraction": 0.45,
+      "bow": 0.0,
+      "inlet_tangent_length_m": 0.025,
+      "outlet_tangent_length_m": 0.03
+    }
+  },
+  "inclined_station_angles_deg": [
+    12,
+    70
+  ],
+  "cubic_sensitivity": {
+    "inlet_angle_deg": [
+      0,
+      25
+    ],
+    "inlet_length_mm": [
+      35,
+      55
+    ]
+  },
+  "smooth_primary_bow": {
+    "hub": 0.02,
+    "shroud": -0.02
+  },
+  "smooth_hub_bow_comparison": [
+    -0.02,
+    0,
+    0.02
+  ],
+  "circle_example_endpoints_mm": [
+    [
+      0,
+      50
+    ],
+    [
+      150,
+      200
+    ]
+  ],
+  "checks": {
+    "ellipse": {
+      "hub": {
+        "endpoint_max_error_m": 0.0,
+        "degree": 2,
+        "control_point_count": 3,
+        "control_points_m": [
+          [
+            0.0,
+            0.05
+          ],
+          [
+            0.14,
+            0.05
+          ],
+          [
+            0.14,
+            0.2
+          ]
+        ],
+        "ellipse_equation_residual": 5.551115123125783e-16,
+        "rational_export_ellipse_residual": 5.551115123125783e-16
+      },
+      "shroud": {
+        "endpoint_max_error_m": 0.0,
+        "degree": 2,
+        "control_point_count": 3,
+        "control_points_m": [
+          [
+            -0.0,
+            0.1
+          ],
+          [
+            0.12000000000000001,
+            0.1
+          ],
+          [
+            0.12000000000000001,
+            0.2
+          ]
+        ],
+        "ellipse_equation_residual": 4.440892098500626e-16,
+        "rational_export_ellipse_residual": 6.661338147750939e-16
+      }
+    },
+    "cubic_bezier": {
+      "hub": {
+        "endpoint_max_error_m": 0.0,
+        "degree": 3,
+        "control_point_count": 4,
+        "control_points_m": [
+          [
+            0.0,
+            0.05
+          ],
+          [
+            0.035,
+            0.05
+          ],
+          [
+            0.14,
+            0.16
+          ],
+          [
+            0.14,
+            0.2
+          ]
+        ],
+        "adjacent_control_distances_m": [
+          0.035,
+          0.04000000000000001
+        ],
+        "handle_length_max_error_m": 6.938893903907228e-18,
+        "bspline_equivalence_max_error_m": 5.551115123125783e-17,
+        "endpoint_signed_curvature_per_m": [
+          59.863945578231295,
+          43.74999999999999
+        ]
+      },
+      "shroud": {
+        "endpoint_max_error_m": 0.0,
+        "degree": 3,
+        "control_point_count": 4,
+        "control_points_m": [
+          [
+            -0.0,
+            0.1
+          ],
+          [
+            0.025,
+            0.1
+          ],
+          [
+            0.12000000000000001,
+            0.17
+          ],
+          [
+            0.12000000000000001,
+            0.2
+          ]
+        ],
+        "adjacent_control_distances_m": [
+          0.025,
+          0.03
+        ],
+        "handle_length_max_error_m": 0.0,
+        "bspline_equivalence_max_error_m": 5.551115123125783e-17,
+        "endpoint_signed_curvature_per_m": [
+          74.66666666666664,
+          70.37037037037038
+        ]
+      }
+    },
+    "smooth_bezier": {
+      "hub": {
+        "endpoint_max_error_m": 0.0,
+        "degree": 6,
+        "control_point_count": 7,
+        "control_points_m": [
+          [
+            0.0,
+            0.05
+          ],
+          [
+            0.035,
+            0.05
+          ],
+          [
+            0.07,
+            0.05
+          ],
+          [
+            0.10240000000000002,
+            0.08596000000000001
+          ],
+          [
+            0.14,
+            0.12000000000000001
+          ],
+          [
+            0.14,
+            0.16000000000000003
+          ],
+          [
+            0.14,
+            0.2
+          ]
+        ],
+        "adjacent_control_distances_m": [
+          0.035,
+          0.03999999999999998
+        ],
+        "handle_length_max_error_m": 2.0816681711721685e-17,
+        "bspline_equivalence_max_error_m": 5.551115123125783e-17,
+        "endpoint_signed_curvature_per_m": [
+          0.0,
+          -0.0
+        ],
+        "bow_midpoint_displacement_error_m": 3.469446951953614e-18,
+        "bow_endpoint_derivative_errors_m": [
+          0.0,
+          0.0
+        ]
+      },
+      "shroud": {
+        "endpoint_max_error_m": 0.0,
+        "degree": 6,
+        "control_point_count": 7,
+        "control_points_m": [
+          [
+            -0.0,
+            0.1
+          ],
+          [
+            0.025,
+            0.1
+          ],
+          [
+            0.05,
+            0.1
+          ],
+          [
+            0.0964,
+            0.10632
+          ],
+          [
+            0.12000000000000001,
+            0.14
+          ],
+          [
+            0.12,
+            0.17
+          ],
+          [
+            0.12000000000000001,
+            0.2
+          ]
+        ],
+        "adjacent_control_distances_m": [
+          0.025,
+          0.03
+        ],
+        "handle_length_max_error_m": 0.0,
+        "bspline_equivalence_max_error_m": 5.551115123125783e-17,
+        "endpoint_signed_curvature_per_m": [
+          0.0,
+          0.0
+        ],
+        "bow_midpoint_displacement_error_m": 1.734723475976807e-18,
+        "bow_endpoint_derivative_errors_m": [
+          0.0,
+          0.0
+        ]
+      }
+    }
+  }
+}

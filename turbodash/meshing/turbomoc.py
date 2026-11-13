@@ -12,6 +12,7 @@ about Z; CGNS coordinates use metres.
 from __future__ import annotations
 
 from importlib import import_module, util
+from inspect import signature
 from io import BytesIO
 import hashlib
 import json
@@ -21,11 +22,19 @@ import struct
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
-from turbodash.geometry.meanline import parameters_from_meanline, state_for_stage_row, section_from_state
-from turbodash.geometry.blade_parametrization.parameters import ParameterState, resolve_parameters
-from turbodash.geometry.blade_parametrization import turbomoc_adapter as conformal_adapter
+from turbodash.geometry.meanline import (
+    parameters_from_meanline,
+    state_for_stage_row,
+    section_from_state,
+)
+from turbodash.geometry.blade_parametrization.parameters import (
+    ParameterState,
+    resolve_parameters,
+)
+from turbodash.geometry.blade_parametrization import (
+    turbomoc_adapter as conformal_adapter,
+)
 from turbodash.core.turbine import get_blade_row_geometry
-
 
 _INSTALL_MESSAGE = (
     "3D geometry and meshing require the optional TurboMoC integration. "
@@ -219,22 +228,46 @@ def build_blade_row(results, stage_index=0, row="stator", *, options=None):
     return design, metadata
 
 
-def _preview(design, metadata):
+def _preview(design, metadata, *, physical_surfaces=False):
     from turbo_moc.visualization.geometry_preview import preview_geometry
     from turbo_moc.app.plots import meridional_figure
 
-    result = preview_geometry(design, span_sections=7, curve_points=160, subdivisions=1)
+    preview_options = {}
+    if physical_surfaces:
+        if "blade_span_padding" in signature(preview_geometry).parameters:
+            preview_options["blade_span_padding"] = 0.0
+        elif import_module("turbo_moc").__version__ != "1.2.0":
+            # 1.2.0 is the known unpadded legacy renderer. Newer renderers may
+            # add a visual overhang: do not silently export it as real metal.
+            raise RuntimeError(
+                "Physical STL export requires a TurboMoC preview with "
+                "blade_span_padding support. Update the companion checkout."
+            )
+    result = preview_geometry(
+        design, span_sections=7, curve_points=160, subdivisions=1, **preview_options
+    )
     result["metadata"] = metadata
     # Public TurboDash plots use mm consistently; TurboMoC's annular section
     # payload normally divides these coordinates by the reference radius.
-    result["section"] = {name: np.asarray(design.curves[name]).tolist() for name in
-                         ("periodic_left", "periodic_right", "inlet", "outlet", "passage_reference")}
+    result["section"] = {
+        name: np.asarray(design.curves[name]).tolist()
+        for name in (
+            "periodic_left",
+            "periodic_right",
+            "inlet",
+            "outlet",
+            "passage_reference",
+        )
+    }
     result["section"].update(blade=_modules()["passage"].blade_contour(design.blade).tolist(),
                              coordinate_units="mm", coordinate_basis="annular_conformal_reference")
     # Reuse the same Design and actual passage extensions for the selected
     # row's meridional view. This sampled geometry is explicitly not a mesh.
     meridional, grid = meridional_figure(
-        design, _mesh_configuration(metadata["options"])["mesh"]["numerics"], geometry_only=True)
+        design,
+        _mesh_configuration(metadata["options"])["mesh"]["numerics"],
+        geometry_only=True,
+    )
     meridional.update_layout(meta={name: grid[name] for name in
                                   ("basis", "coordinate_basis", "span_layers", "streamwise_stations")})
     result["meridional_figure"] = json.loads(meridional.to_json())
@@ -367,10 +400,10 @@ def _stl_bytes(surface):
 
 def _geometry_files(results, stage_index, row, options):
     design, metadata = build_blade_row(results, stage_index, row, options=options)
-    preview = _preview(design, metadata)
+    preview = _preview(design, metadata, physical_surfaces=True)
     surface = dict(preview["surfaces"]["blade"])
-    # TurboMoC 1.2.0 caps its closed preview at the physical endwalls;
-    # export those coordinates directly without a span correction.
+    # Export the shared closed surface at the physical endwalls, with any
+    # display-only span padding disabled before mapping and normal evaluation.
     files = {"blade.stl": _stl_bytes(surface),
              "geometry_metadata.json": json.dumps(metadata, indent=2, allow_nan=False).encode(),
              "design.json": json.dumps(_modules()["row"].design_data(design), allow_nan=False).encode()}

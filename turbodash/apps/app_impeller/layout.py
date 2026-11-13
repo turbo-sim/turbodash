@@ -56,7 +56,15 @@ def _plot(identifier, title, figure, caption, coordinate_id):
     )
 
 
-def build_layout(config, initial_figures, wall_layout, viewer_layout, *, stores=None):
+def build_layout(
+    config,
+    initial_figures,
+    wall_layout,
+    viewer_layout,
+    *,
+    stores=None,
+    meshing_layout=None
+):
     return html.Div(
         [
             *(stores or []),
@@ -127,6 +135,15 @@ def build_layout(config, initial_figures, wall_layout, viewer_layout, *, stores=
                             ),
                             html.Div(
                                 id="impeller-metrics", className="impeller-metrics"
+                            ),
+                            dcc.Tabs(
+                                id="impeller-workbench-tab",
+                                value="geometry",
+                                children=[
+                                    dcc.Tab(label="Geometry", value="geometry"),
+                                    dcc.Tab(label="Meshing", value="meshing"),
+                                ],
+                                className="impeller-workbench-tabs",
                             ),
                             html.Div(
                                 [
@@ -272,6 +289,12 @@ def build_layout(config, initial_figures, wall_layout, viewer_layout, *, stores=
                                     ),
                                 ],
                                 className="td-plot-group impeller-assembly-panel",
+                                id="impeller-assembly-panel",
+                            ),
+                            html.Div(
+                                meshing_layout,
+                                id="impeller-meshing-pane",
+                                style={"display": "none"},
                             ),
                             html.Footer(
                                 "Turbodash · geometry exploration · display sampling does not alter full-resolution exports",

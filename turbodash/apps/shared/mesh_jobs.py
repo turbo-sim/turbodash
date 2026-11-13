@@ -26,7 +26,6 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from turbodash.apps.shared.paths import PROJECT_ROOT
 from turbodash.apps.shared.serialization import json_default
 
-
 CACHE_ROOT = Path(tempfile.gettempdir()) / "turbodash_mesh_jobs"
 RETENTION_SECONDS = 24 * 60 * 60
 JOB_TIMEOUT_SECONDS = 30 * 60
@@ -46,7 +45,17 @@ def fingerprint(results, stage_index=0, row="stator", options=None):
 def _write_json(path, value):
     temporary = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
     temporary.write_text(json.dumps(value, default=json_default), encoding="utf-8")
-    temporary.replace(path)
+    # Windows can temporarily deny replacement while a polling reader or
+    # antivirus holds the previous record open. Keep publication atomic and
+    # retry the rename, never expose a truncated status file to other workers.
+    for attempt in range(21):
+        try:
+            temporary.replace(path)
+            return
+        except PermissionError:
+            if attempt == 20:
+                raise
+            time.sleep(0.05)
 
 
 def _read_mapping(path):
@@ -161,6 +170,27 @@ def start_job(results, stage_index=0, row="stator", options=None):
 
     # Validate before allocating a process or publishing a pending handle.
     build_blade_row(results, stage_index, row, options=options)
+    return _admit_job(lambda: _start_job(results, stage_index, row, options))
+
+
+def impeller_fingerprint(config, options=None):
+    """Keep impeller identities separate from turbine-row mesh requests."""
+    return fingerprint(config, row="impeller", options=options)
+
+
+def start_impeller_job(config, options=None):
+    """Reuse the isolated worker/cache for an actual centrifugal passage."""
+    from turbodash.geometry.impeller.config import normalize_config, config_fingerprint
+    from turbodash.geometry.impeller.meshing import resolve_options
+
+    config = normalize_config(config)
+    options = resolve_options(config, options)
+    handle = _admit_job(lambda: _start_job(config, 0, "impeller", options))
+    return {**handle, "geometry_fingerprint": config_fingerprint(config)}
+
+
+def _admit_job(launch):
+    """Share admission limits and cancellation across both geometry families."""
     _reap()
     CACHE_ROOT.mkdir(parents=True, exist_ok=True)
     with _launch_lock():
@@ -173,8 +203,10 @@ def start_job(results, stage_index=0, row="stator", options=None):
             except (ValueError, OSError):
                 continue
         if active >= MAX_ACTIVE_JOBS:
-            raise ValueError("Two mesh jobs are already running. Wait for one to finish before generating again.")
-        return _start_job(results, stage_index, row, options)
+            raise ValueError(
+                "Two mesh jobs are already running. Wait for one to finish before generating again."
+            )
+        return launch()
 
 
 def _start_job(results, stage_index, row, options):
@@ -220,6 +252,15 @@ def job_status(handle):
                 _write_json(folder / "status.json", status)
     if status["state"] == "complete":
         status["manifest"] = _read_mapping(folder / "manifest.json")
+    elif (folder / "manifest.json").is_file():
+        manifest = _read_mapping(folder / "manifest.json")
+        if manifest.get("reference_available") and manifest.get("stage") in (
+            "reference",
+            "volume",
+        ):
+            status["manifest"] = manifest
+    if status.get("manifest", {}).get("reference_available"):
+        status["reference_available"] = True
     _reap()
     return status
 
@@ -232,18 +273,77 @@ def cancel_job(handle):
     return job_status(handle)
 
 
-def mesh_archive(handle):
+def mesh_archive(handle, *, reference_only=False):
     """Package a completed mesh, geometry and quality reports for download."""
     status = job_status(handle)
-    if status["state"] != "complete":
+    if status["state"] != "complete" and not (
+        reference_only and status.get("reference_available")
+    ):
         raise ValueError("Wait for a successful mesh before downloading.")
     folder = job_directory(handle)
     buffer = BytesIO()
     excluded = {"request.json", "identity.json", "status.json", "worker.log", "cancel"}
+    reference_paths = {
+        "reference_mesh": "reference_mesh.msh",
+        "reference_data": "reference_mesh.npz",
+        "reference_definition": "reference_definition.json",
+        "reference_summary": "reference_summary.json",
+        "metadata": "geometry_metadata.json",
+        "source": "source_impeller.json",
+        "configuration": "mesh_configuration.json",
+        "readme": "README.txt",
+        "deformation": "deformation_diagnostics.json",
+    }
+    reference_files = set(reference_paths.values()) | {"manifest.json"}
     with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
         for path in sorted(folder.rglob("*")):
-            if path.is_file() and not path.is_symlink() and path.name not in excluded and path.suffix != ".tmp":
+            if (
+                path.is_file()
+                and not path.is_symlink()
+                and path.name not in excluded
+                and path.suffix != ".tmp"
+            ):
+                if reference_only and (
+                    path.parent != folder or path.name not in reference_files
+                ):
+                    continue
                 if folder.resolve() in path.resolve().parents:
+                    if reference_only and path.name == "manifest.json":
+                        source = status["manifest"]
+                        manifest = {
+                            key: source[key]
+                            for key in (
+                                "metadata",
+                                "reference_summary",
+                                "volume_error",
+                                "elapsed_s",
+                                "deformation",
+                            )
+                            if key in source
+                        }
+                        manifest.update(
+                            stage="reference",
+                            reference_available=True,
+                            paths={
+                                key: name
+                                for key, name in reference_paths.items()
+                                if (folder / name).is_file()
+                            },
+                        )
+                        archive.writestr(
+                            "manifest.json", json.dumps(manifest, indent=2)
+                        )
+                        continue
+                    if reference_only and path.name == "README.txt":
+                        archive.writestr(
+                            "README.txt",
+                            "Validated 2D impeller reference mesh only.\n"
+                            "No 3D volume is included in this archive.\n"
+                            "The reference is the midspan conformal chart q=(-Rref*theta,-Rref*mprime), in millimetres.\n"
+                            "The source impeller geometry uses metres.\n"
+                            "See manifest.json for the reference counts, source settings, and any 3D failure.\n",
+                        )
+                        continue
                     archive.write(path, path.relative_to(folder).as_posix())
     return buffer.getvalue()
 
@@ -251,8 +351,6 @@ def mesh_archive(handle):
 def _run_worker(request_path):
     import threading
     import traceback
-
-    from turbodash.meshing.turbomoc import generate_mesh
 
     request_path = Path(request_path).resolve()
     folder = request_path.parent
@@ -276,15 +374,41 @@ def _run_worker(request_path):
         _write_json(folder / "status.json", {"state": "running", "message": str(message), "fraction": fraction})
 
     try:
-        manifest = generate_mesh(
-            request["results"], folder, request["stage_index"], request["row"],
-            options=request["options"], progress=progress,
-        )
+        if request.get("row") == "impeller":
+            from turbodash.geometry.impeller.meshing import generate_mesh
+
+            manifest = generate_mesh(
+                request["results"],
+                folder,
+                options=request["options"],
+                progress=progress,
+            )
+        else:
+            from turbodash.meshing.turbomoc import generate_mesh
+
+            manifest = generate_mesh(
+                request["results"],
+                folder,
+                request["stage_index"],
+                request["row"],
+                options=request["options"],
+                progress=progress,
+            )
         _write_json(folder / "manifest.json", manifest)
-        _write_json(folder / "status.json", {"state": "complete", "message": "Mesh generation complete.", "fraction": 1.0})
+        _write_json(
+            folder / "status.json",
+            {
+                "state": "complete",
+                "message": "Mesh generation complete.",
+                "fraction": 1.0,
+            },
+        )
     except Exception as exc:
         traceback.print_exc()
-        _write_json(folder / "status.json", {"state": "failed", "message": str(exc), "fraction": None})
+        _write_json(
+            folder / "status.json",
+            {"state": "failed", "message": str(exc), "fraction": None},
+        )
     finally:
         finished.set()
 

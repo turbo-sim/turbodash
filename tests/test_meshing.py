@@ -137,6 +137,20 @@ def test_geometry_zip_is_closed_and_uses_physical_endwalls(solved, backend):
         assert restored.blade["pitch"] == pytest.approx(metadata["pitch_mm"])
 
 
+def test_physical_export_rejects_new_preview_without_unpadded_capability(
+    backend, monkeypatch
+):
+    import turbo_moc
+    from turbo_moc.visualization import geometry_preview
+
+    monkeypatch.setattr(turbo_moc, "__version__", "1.2.2")
+    monkeypatch.setattr(
+        geometry_preview, "preview_geometry", lambda design, **options: {}
+    )
+    with pytest.raises(RuntimeError, match="blade_span_padding"):
+        meshing._preview(None, {}, physical_surfaces=True)
+
+
 def test_selected_row_meridional_preview_uses_the_same_cylindrical_design(solved, backend):
     from turbodash.visualization.plotly_mesh import plot_geometry_meridional
 

@@ -1,0 +1,55 @@
+.impeller-meshing { min-width: 0; }
+.impeller-workbench-tabs { margin: 6px 0 18px; border-bottom: 1px solid #cfdee5; }
+.impeller-workbench-tabs .tab { flex: 0 1 200px !important; height: 42px; box-sizing: border-box; padding: 11px 22px !important; border: 0 !important; border-bottom: 2px solid transparent !important; color: #607b8b !important; background: transparent !important; font-size: 13px; font-weight: 600; }
+.impeller-workbench-tabs .tab:hover { color: #176b89 !important; background: #f2f7f9 !important; }
+.impeller-workbench-tabs .tab--selected { border-bottom-color: #176b89 !important; color: #176b89 !important; background: #edf5f7 !important; }
+.impeller-mesh-settings { padding: 18px 22px; margin-bottom: 18px; }
+.impeller-mesh-settings .impeller-heading { margin-bottom: 18px; }
+.impeller-mesh-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; }
+.impeller-mesh-field { min-width: 0; }
+.impeller-mesh-setting-group { border-top: 1px solid #dce6eb; margin-top: 18px; padding-top: 12px; }
+.impeller-mesh-setting-group h3 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+.impeller-mesh-setting-group > div:has(input[type="checkbox"]) { margin-bottom: 12px; font-size: 13px; }
+.impeller-mesh-field .Select { font-size: 12px; }
+.impeller-mesh-field .Select-control { height: 37px; border-color: #cbdbe3; }
+#impeller-mesh-plot-message:not(:empty) { padding: 10px 14px; border: 1px solid #d2dfe6; border-radius: 5px; background: #f7fafb; line-height: 1.5; }
+.impeller-mesh-field > label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 7px; text-decoration: none; border: 0; }
+.impeller-mesh-field > input { box-sizing: border-box; width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #cbdbe3; border-radius: 5px; color: #294352; background: #fff; }
+.impeller-mesh-advanced { border-top: 1px solid #dce6eb; margin-top: 18px; padding-top: 12px; }
+.impeller-mesh-advanced > summary { cursor: pointer; font-size: 13px; font-weight: 600; padding-bottom: 12px; }
+.impeller-mesh-advanced > .dash-checklist { margin-top: 12px; }
+.impeller-mesh-inflation-note { max-width: 740px; margin: 7px 0 0; font-size: 12px; }
+.impeller-mesh-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 20px; }
+.impeller-mesh-actions button { border: 1px solid #b9cdd8; background: white; border-radius: 5px; padding: 9px 12px; color: #284e60; cursor: pointer; }
+.impeller-mesh-actions button:disabled { opacity: .5; cursor: default; }
+.impeller-mesh-actions .impeller-primary-button { background: #176b89; color: white; border-color: #176b89; }
+#impeller-mesh-status-text { flex: 1 1 280px; font-size: 13px; }
+#impeller-mesh-progress { display: block; width: 100%; height: 7px; accent-color: #176b89; margin-top: 14px; }
+.impeller-mesh-summary { white-space: pre-wrap; font: inherit; font-size: 12px; line-height: 1.8; margin: 10px 0 0; color: #526d7c; }
+.impeller-mesh-summary:empty { display: none; }
+.impeller-mesh-plot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 14px 0 18px; }
+.impeller-mesh-plot-grid > section { min-width: 0; overflow: hidden; }
+.impeller-mesh-viewer { overflow: hidden; }
+.impeller-meshing .td-vtk-display { flex-basis: 280px; width: 280px; max-height: 760px; box-sizing: border-box; }
+.impeller-meshing .td-vtk-host { height: 620px; min-height: 420px; }
+.impeller-meshing .td-row-settings { border-top: 1px solid #dce4e8; margin-top: 14px; padding-top: 12px; }
+.impeller-meshing .td-row-settings > summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }
+.impeller-meshing .td-row-settings .row { display: flex; flex-wrap: wrap; gap: 10px; }
+.impeller-meshing .td-row-settings .col-12 { width: 100%; }
+.impeller-meshing .td-row-settings .col-6 { flex: 1 1 45%; }
+.impeller-meshing .td-row-settings input[type="number"] { max-width: none; width: 100%; box-sizing: border-box; border: 1px solid #cbdbe3; padding: 7px; border-radius: 4px; }
+.impeller-meshing .td-row-settings label { font-size: 12px; margin-top: 6px; }
+.impeller-mesh-cell-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.impeller-mesh-cell-table th, .impeller-mesh-cell-table td { padding: 4px 5px; border-bottom: 1px solid #dce4e8; text-align: left; }
+@media (max-width: 1200px) {
+  .impeller-mesh-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .impeller-mesh-plot-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1000px) {
+  .impeller-meshing .td-vtk-display { flex: none; width: 100%; max-height: none; }
+}
+@media (max-width: 600px) {
+  .impeller-mesh-settings { padding: 14px; }
+  .impeller-mesh-fields { grid-template-columns: minmax(0, 1fr); }
+  .impeller-meshing .td-vtk-host { height: 470px; }
+}

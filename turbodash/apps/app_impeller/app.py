@@ -13,7 +13,7 @@ from flask import Response, send_file
 
 from turbodash.apps.shared.assets import register_app_assets
 from turbodash.apps.shared.paths import SHARED_ASSETS_DIRECTORY
-from . import controls, layout, model, viewer, walls
+from . import controls, layout, model, viewer, walls, meshing, meshing_view
 
 HERE = Path(__file__).resolve().parent
 
@@ -34,6 +34,9 @@ def create_app(initial_config=None):
         assets_folder=str(HERE / "assets"),
     )
     register_app_assets(app, SHARED_ASSETS_DIRECTORY, "impeller-shared")
+    from turbodash.visualization.vtk_assets import register_vtk_assets
+
+    register_vtk_assets(app)
     viewer.register(app)
     wall_layout = walls.register(app, config, overlay=initial["meridional"])
     stores = [
@@ -63,7 +66,9 @@ def create_app(initial_config=None):
         wall_layout,
         viewer.viewer_layout(app),
         stores=stores,
+        meshing_layout=meshing_view.build_layout(config),
     )
+    meshing.register(app)
     numbers = {"type": "impeller-number", "path": ALL}
     sliders = {"type": "impeller-slider", "path": ALL}
     app.clientside_callback(

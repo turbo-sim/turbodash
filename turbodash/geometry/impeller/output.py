@@ -138,12 +138,114 @@ def _grid_surface(points, name):
     return mesh
 
 
-def blade_surface(result, *, cap_samples=5):
-    """Close one rounded blade, welding LE/TE seams by shared vertex indices.
+def _cutoff_blade_surface(result, cap_samples, validate_geometry):
+    """Close finite chart-cut trailing edges with a separate ruled face."""
+    plus, minus = np.asarray(result.plus), np.asarray(result.minus)
+    nv, nu = plus.shape[:2]
+    rings = np.concatenate((plus, minus[:, -1:0:-1]), axis=1)
+    nring = rings.shape[1]
+    vertices = list(rings.reshape(-1, 3))
+    indices = np.arange(nv * nring).reshape(nv, nring)
+    collapsed = np.all(plus[:, -1] == minus[:, -1], axis=1)
+    for iv in np.flatnonzero(collapsed):
+        indices[iv, nu] = indices[iv, nu - 1]
+    faces, regions = [], []
 
-    Hub/shroud cap interiors follow the same conformal stream surface as each
-    boundary section when chart coordinates are available. The tessellation is
-    a geometric approximation; its facets do not define a spline/CAD solid.
+    def triangle(values, region):
+        if len(set(values)) == 3:
+            faces.append(values)
+            regions.append(region)
+
+    for iv in range(nv - 1):
+        for iu in range(nring):
+            if iu == nu - 1:  # The finite trailing face is subdivided below.
+                continue
+            nxt = (iu + 1) % nring
+            a, b, c, d = (
+                indices[iv, iu],
+                indices[iv, nxt],
+                indices[iv + 1, iu],
+                indices[iv + 1, nxt],
+            )
+            triangle((a, b, d), 0)
+            triangle((a, d, c), 0)
+
+    trailing = np.empty((nv, cap_samples), dtype=int)
+    trailing[:, 0], trailing[:, -1] = indices[:, nu], indices[:, nu - 1]
+    for iv, section in enumerate(result.sections):
+        if collapsed[iv]:
+            trailing[iv, :] = indices[iv, nu - 1]
+            continue
+        for ic in range(1, cap_samples - 1):
+            weight = ic / (cap_samples - 1)
+            if hasattr(section, "plus_chart") and hasattr(section, "minus_chart"):
+                chart = (1 - weight) * section.minus_chart[
+                    -1
+                ] + weight * section.plus_chart[-1]
+                zr = result.mapping.section(float(result.v[iv])).from_prime(chart[0])
+                point = _xyz(zr, chart[1])
+            else:
+                point = (1 - weight) * minus[iv, -1] + weight * plus[iv, -1]
+            trailing[iv, ic] = len(vertices)
+            vertices.append(point)
+    for iv in range(nv - 1):
+        for ic in range(cap_samples - 1):
+            a, b, c, d = (
+                trailing[iv, ic + 1],
+                trailing[iv, ic],
+                trailing[iv + 1, ic + 1],
+                trailing[iv + 1, ic],
+            )
+            triangle((a, b, d), 3)
+            triangle((a, d, c), 3)
+
+    for iv in (0, nv - 1):
+        cap = np.empty((nu, cap_samples), dtype=int)
+        cap[:, -1] = indices[iv, :nu]
+        cap[0, :] = indices[iv, 0]
+        cap[-1, :] = trailing[iv]
+        cap[1:-1, 0] = indices[iv, -1:nu:-1]
+        section = result.sections[iv]
+        for ic in range(1, cap_samples - 1):
+            weight = ic / (cap_samples - 1)
+            if hasattr(section, "plus_chart") and hasattr(section, "minus_chart"):
+                chart = (1 - weight) * section.minus_chart[
+                    1:-1
+                ] + weight * section.plus_chart[1:-1]
+                zr = result.mapping.section(float(result.v[iv])).from_prime(chart[:, 0])
+                points = _xyz(zr, chart[:, 1])
+            else:
+                points = (1 - weight) * minus[iv, 1:-1] + weight * plus[iv, 1:-1]
+            cap[1:-1, ic] = np.arange(len(vertices), len(vertices) + nu - 2)
+            vertices.extend(points)
+        for iu in range(nu - 1):
+            for ic in range(cap_samples - 1):
+                a, b, c, d = (
+                    cap[iu, ic],
+                    cap[iu + 1, ic],
+                    cap[iu, ic + 1],
+                    cap[iu + 1, ic + 1],
+                )
+                for values in ((a, b, d), (a, d, c)):
+                    triangle(values if iv == 0 else values[::-1], 1 if iv == 0 else 2)
+    mesh = SurfaceMesh(np.asarray(vertices), np.asarray(faces), "blade")
+    if mesh.signed_volume < 0:
+        mesh = SurfaceMesh(mesh.vertices, mesh.faces[:, ::-1], mesh.name)
+    if validate_geometry:
+        mesh.validate(closed=True, positive_volume=True)
+    return mesh, np.asarray(regions, dtype=np.int64)
+
+
+def blade_surface(
+    result, *, cap_samples=5, validate_geometry=True, return_regions=False
+):
+    """Close rounded or finite-cut blade edges with conformal hub/tip caps.
+
+    Rounded seams share vertex indices. Finite trailing edges have a separate
+    ruled face at constant m-prime; its display-normal region is distinct from
+    the skins. ``return_regions=True`` returns ``(mesh, per_face_regions)``.
+    ``validate_geometry=False`` is a display path for finite exploratory shapes;
+    engineering and printing exports retain the strict default checks.
     """
     plus, minus = np.asarray(result.plus), np.asarray(result.minus)
     if plus.shape != minus.shape or plus.ndim != 3 or plus.shape[2] != 3:
@@ -158,6 +260,17 @@ def blade_surface(result, *, cap_samples=5):
     ):
         raise ValueError("cap_samples must be an integer of at least two.")
     cap_samples = int(cap_samples)
+    from ..blade_parametrization.thickness_models import (
+        trailing_edge_is_rounded,
+    )
+
+    control_sections = (getattr(result, "config", None) or {}).get("sections", [])
+    if any(
+        not trailing_edge_is_rounded(section.get("thickness", {}))
+        for section in control_sections
+    ):
+        mesh, regions = _cutoff_blade_surface(result, cap_samples, validate_geometry)
+        return (mesh, regions) if return_regions else mesh
     scale = np.linalg.norm(np.ptp(plus.reshape(-1, 3), axis=0))
     if not np.allclose(plus[:, [0, -1]], minus[:, [0, -1]], rtol=0, atol=scale * 1e-10):
         raise ValueError(
@@ -182,6 +295,8 @@ def blade_surface(result, *, cap_samples=5):
             )
             faces.extend(((a, b, d), (a, d, c)))
 
+    skin_faces = len(faces)
+    cap_ends = []
     for iv in (0, nv - 1):
         cap = np.empty((nu, cap_samples), dtype=int)
         cap[:, -1] = index[iv, :nu]
@@ -214,26 +329,39 @@ def blade_surface(result, *, cap_samples=5):
                     # Endpoint rows have one vertex, not a row of coincident vertices.
                     if len(set(triangle)) == 3:
                         faces.append(triangle if iv == 0 else triangle[::-1])
+        cap_ends.append(len(faces))
     mesh = SurfaceMesh(np.asarray(vertices), np.asarray(faces), "blade")
     if mesh.signed_volume < 0:
         mesh = SurfaceMesh(mesh.vertices, mesh.faces[:, ::-1], mesh.name)
-    mesh.validate(closed=True, positive_volume=True)
+    if validate_geometry:
+        mesh.validate(closed=True, positive_volume=True)
+    if return_regions:
+        regions = np.repeat(
+            [0, 1, 2], [skin_faces, cap_ends[0] - skin_faces, cap_ends[1] - cap_ends[0]]
+        )
+        return mesh, regions
     return mesh
 
 
-def row_surface(result, *, blade=None):
-    """Rotate one closed blade through a full row; each blade stays separate."""
+def row_surface(result, *, blade=None, splitter=None):
+    """Repeat main and optional splitter blades; each solid stays separate."""
     blade = blade if blade is not None else blade_surface(result)
     count = result.blade_count
     if isinstance(count, bool) or int(count) != count or count < 1:
         raise ValueError("blade_count must be a positive integer.")
     count = int(count)
-    vertices = np.concatenate(
-        [_rotate(blade.vertices, 2 * np.pi * i / count) for i in range(count)]
-    )
-    faces = np.concatenate(
-        [blade.faces + i * len(blade.vertices) for i in range(count)]
-    )
+    families = [blade]
+    if getattr(result, "splitter", None) is not None:
+        families.append(
+            splitter if splitter is not None else blade_surface(result.splitter)
+        )
+    vertices, faces, offset = [], [], 0
+    for family in families:
+        for index in range(count):
+            vertices.append(_rotate(family.vertices, 2 * np.pi * index / count))
+            faces.append(family.faces + offset)
+            offset += len(family.vertices)
+    vertices, faces = np.concatenate(vertices), np.concatenate(faces)
     mesh = SurfaceMesh(vertices, faces, "blade_row")
     mesh.validate(closed=True, positive_volume=True)
     return mesh
@@ -391,6 +519,12 @@ def _write_sections(result, path):
         "target_thickness_m",
         "measured_thickness_m",
     ]
+    source_parameters = any(
+        getattr(section, "side_source_u", None) is not None
+        for section in result.sections
+    )
+    if source_parameters:
+        fields += ["plus_source_u", "minus_source_u"]
     fields += [
         f"{side}_{coordinate}_m"
         for side in ("camber", "plus", "minus")
@@ -412,6 +546,8 @@ def _write_sections(result, path):
                     section.target_thickness_m[iu],
                     section.measured_thickness_m[iu],
                 ]
+                if source_parameters:
+                    row.extend(section.side_source_u[:, iu])
                 for side in ("camber", "plus", "minus"):
                     row.extend(getattr(result, side)[iv, iu])
                 writer.writerow(row)
@@ -435,7 +571,11 @@ def export_geometry(result, output_dir, *, write_html=True, disk_options=None):
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     blade = blade_surface(result)
-    row = row_surface(result, blade=blade)
+    splitter_geometry = getattr(result, "splitter", None)
+    splitter = (
+        blade_surface(splitter_geometry) if splitter_geometry is not None else None
+    )
+    row = row_surface(result, blade=blade, splitter=splitter)
     disk = build_disk(result, **(disk_options or {}))
     patches, passage_diagnostics = _passage_data(result)
     files = {
@@ -447,6 +587,10 @@ def export_geometry(result, output_dir, *, write_html=True, disk_options=None):
         "disk_surface": "disk.stl",
         "surface_arrays": "geometry_arrays.npz",
     }
+    if splitter is not None:
+        files.update(
+            splitter_surface="splitter.stl", splitter_sections="splitter_sections.csv"
+        )
     (output_dir / files["configuration"]).write_text(
         yaml.safe_dump(config, sort_keys=False), encoding="utf-8"
     )
@@ -459,6 +603,8 @@ def export_geometry(result, output_dir, *, write_html=True, disk_options=None):
         "disk": disk.metadata,
         "reference_passage": passage_diagnostics,
     }
+    if splitter is not None:
+        diagnostics["splitter_surface"] = splitter.quality()
     (output_dir / files["diagnostics"]).write_text(
         json.dumps(_plain(diagnostics), indent=2, allow_nan=False) + "\n",
         encoding="utf-8",
@@ -467,6 +613,9 @@ def export_geometry(result, output_dir, *, write_html=True, disk_options=None):
     _write_stl(blade, output_dir / files["blade_surface"])
     _write_stl(row, output_dir / files["blade_row_surface"])
     _write_stl(disk.mesh, output_dir / files["disk_surface"])
+    if splitter is not None:
+        _write_stl(splitter, output_dir / files["splitter_surface"])
+        _write_sections(splitter_geometry, output_dir / files["splitter_sections"])
     arrays = {
         "u": result.u,
         "v": result.v,
@@ -479,6 +628,36 @@ def export_geometry(result, output_dir, *, write_html=True, disk_options=None):
         "disk_faces": disk.mesh.faces,
         "disk_profile_zr": disk.profile_zr,
     }
+    if result.sections[0].side_source_u is not None:
+        arrays.update(
+            side_source_u=np.stack(
+                [section.side_source_u for section in result.sections]
+            ),
+            plus_chart=np.stack([section.plus_chart for section in result.sections]),
+            minus_chart=np.stack([section.minus_chart for section in result.sections]),
+            target_thickness_m=np.stack(
+                [section.target_thickness_m for section in result.sections]
+            ),
+            source_normal_measured_thickness_m=np.stack(
+                [section.measured_thickness_m for section in result.sections]
+            ),
+        )
+    if splitter is not None:
+        arrays.update(
+            splitter_u=splitter_geometry.u,
+            splitter_v=splitter_geometry.v,
+            splitter_plus=splitter_geometry.plus,
+            splitter_minus=splitter_geometry.minus,
+            splitter_camber=splitter_geometry.camber,
+            splitter_vertices=splitter.vertices,
+            splitter_faces=splitter.faces,
+            splitter_plus_chart=np.stack(
+                [s.plus_chart for s in splitter_geometry.sections]
+            ),
+            splitter_minus_chart=np.stack(
+                [s.minus_chart for s in splitter_geometry.sections]
+            ),
+        )
     for name, surface in patches.items():
         arrays[f"{name}_vertices"] = surface.vertices
         arrays[f"{name}_faces"] = surface.faces
@@ -516,6 +695,20 @@ def export_geometry(result, output_dir, *, write_html=True, disk_options=None):
             "Manifold checks and sampled passage clearance do not prove absence of all self-intersections.",
         ],
     }
+    if splitter is not None:
+        manifest.update(
+            splitter_count=int(result.blade_count),
+            total_blade_count=2 * int(result.blade_count),
+            splitter_length_fraction=config["construction"]["splitter_length_fraction"],
+            reference_passage_includes_splitters=False,
+        )
+    if result.sections[0].side_source_u is not None:
+        manifest["thickness_sampling"] = {
+            "law_coordinate": "u is the nominal normalized conformal camber station",
+            "surface_coordinate": "plus_source_u/minus_source_u separately trim or tangent-extend each normal-offset side",
+            "measurement": "measured_thickness_m uses matched source normal-offset pairs before cutting",
+            "trailing_edge": "square cut at each section's final m-prime",
+        }
     (output_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
@@ -602,9 +795,14 @@ def plot_geometry(result):
     thickness_ax.legend(fontsize="small")
     for ax in (channel_ax, beta_ax, thickness_ax):
         ax.grid(alpha=0.2)
+    families = [result]
+    if getattr(result, "splitter", None) is not None:
+        families.append(result.splitter)
     for iblade in range(result.blade_count):
         angle = 2 * np.pi * iblade / result.blade_count
-        for side in (result.plus, result.minus):
+        for side in (
+            side for family in families for side in (family.plus, family.minus)
+        ):
             points = _rotate(side, angle)
             row_ax.plot_surface(
                 points[..., 0],
@@ -634,7 +832,7 @@ def plot_geometry(result):
         xlabel="x [m]",
         ylabel="y [m]",
         zlabel="z [m]",
-        title=f"{result.blade_count} blades and axisymmetric channel walls",
+        title=f"{len(families) * result.blade_count} blades and axisymmetric channel walls",
     )
     for axis in (row_ax.xaxis, row_ax.yaxis, row_ax.zaxis):
         axis.set_major_locator(MaxNLocator(4))

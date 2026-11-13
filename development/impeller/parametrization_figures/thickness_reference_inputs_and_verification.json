@@ -1,0 +1,177 @@
+{
+  "length_m": 0.2,
+  "endpoint_camber_metric_m": 0.2,
+  "families": {
+    "denton": {
+      "inputs": {
+        "maximum_thickness_m": 0.006,
+        "maximum_thickness_location": 0.3,
+        "leading_edge_thickness_m": 0.002,
+        "trailing_edge_thickness_m": 0.001,
+        "leading_edge_fraction": 0.08,
+        "trailing_edge_fraction": 0.08,
+        "leading_edge_rounding_exponent": 3.0,
+        "trailing_edge_rounding_exponent": 3.0,
+        "shape_exponent": 2.0,
+        "leading_edge_fullness": 0.0,
+        "trailing_edge_fullness": 0.0,
+        "family": "denton"
+      },
+      "final_tip_thickness_m": 0.0,
+      "sampled_maximum_thickness_m": 0.006015108703900245,
+      "leading_radius_m": 9.375e-05
+    },
+    "naca_cut_off": {
+      "inputs": {
+        "maximum_thickness_m": 0.006,
+        "maximum_thickness_location": 0.3,
+        "leading_edge_thickness_m": 0.002,
+        "trailing_edge_thickness_m": 0.001,
+        "leading_edge_fraction": 0.08,
+        "trailing_edge_fraction": 0.08,
+        "leading_edge_rounding_exponent": 3.0,
+        "trailing_edge_rounding_exponent": 3.0,
+        "shape_exponent": 2.0,
+        "leading_edge_fullness": 0.0,
+        "trailing_edge_fullness": 0.0,
+        "family": "naca",
+        "leading_edge_radius_m": 0.0002,
+        "trailing_edge_wedge_angle_deg": 6.0,
+        "trailing_edge_shape": "cut_off"
+      },
+      "final_tip_thickness_m": 0.001,
+      "sampled_maximum_thickness_m": 0.006,
+      "leading_radius_m": 0.0002
+    },
+    "naca_rounded": {
+      "inputs": {
+        "maximum_thickness_m": 0.006,
+        "maximum_thickness_location": 0.3,
+        "leading_edge_thickness_m": 0.002,
+        "trailing_edge_thickness_m": 0.001,
+        "leading_edge_fraction": 0.08,
+        "trailing_edge_fraction": 0.08,
+        "leading_edge_rounding_exponent": 3.0,
+        "trailing_edge_rounding_exponent": 3.0,
+        "shape_exponent": 2.0,
+        "leading_edge_fullness": 0.0,
+        "trailing_edge_fullness": 0.0,
+        "family": "naca",
+        "leading_edge_radius_m": 0.0002,
+        "trailing_edge_wedge_angle_deg": 6.0,
+        "trailing_edge_shape": "rounded"
+      },
+      "final_tip_thickness_m": 0.0,
+      "sampled_maximum_thickness_m": 0.006,
+      "leading_radius_m": 0.0002,
+      "rounded_cap": {
+        "junction_location": 0.9975177304964539,
+        "cap_fraction": 0.0024822695035461306,
+        "junction_thickness_m": 0.001,
+        "junction_slope_m": -0.010481555856608243,
+        "trailing_metric_m": 0.2
+      }
+    }
+  },
+  "curved_impeller_trailing_edges": {
+    "denton": {
+      "inputs": {
+        "maximum_thickness_location": 0.3,
+        "leading_edge_fraction": 0.08,
+        "trailing_edge_fraction": 0.08,
+        "leading_edge_rounding_exponent": 3.0,
+        "trailing_edge_rounding_exponent": 3.0,
+        "shape_exponent": 2.0,
+        "leading_edge_fullness": 0.0,
+        "trailing_edge_fullness": 0.0,
+        "maximum_thickness_m": 0.006,
+        "leading_edge_thickness_m": 0.002,
+        "trailing_edge_thickness_m": 0.001,
+        "family": "denton",
+        "trailing_edge_wedge_angle_deg": 0.0,
+        "leading_edge_radius_m": 0.0002
+      },
+      "final_endpoints_mprime_theta": [
+        [
+          1.6221012743795793,
+          -0.9389743873453019
+        ],
+        [
+          1.6221012743795793,
+          -0.9389743873453019
+        ]
+      ],
+      "sample_count": 650,
+      "trailing_normal_input_m": 0.001
+    },
+    "naca_cut_off": {
+      "inputs": {
+        "maximum_thickness_location": 0.3,
+        "leading_edge_fraction": 0.08,
+        "trailing_edge_fraction": 0.08,
+        "leading_edge_rounding_exponent": 3.0,
+        "trailing_edge_rounding_exponent": 3.0,
+        "shape_exponent": 2.0,
+        "leading_edge_fullness": 0.0,
+        "trailing_edge_fullness": 0.0,
+        "maximum_thickness_m": 0.006,
+        "leading_edge_thickness_m": 0.002,
+        "trailing_edge_thickness_m": 0.001,
+        "family": "naca",
+        "leading_edge_radius_m": 0.0002,
+        "trailing_edge_wedge_angle_deg": 6.0,
+        "trailing_edge_shape": "cut_off"
+      },
+      "final_endpoints_mprime_theta": [
+        [
+          1.6221012743795793,
+          -0.9371551918940051
+        ],
+        [
+          1.6221012743795793,
+          -0.9406947766248102
+        ]
+      ],
+      "sample_count": 680,
+      "trailing_normal_input_m": 0.001
+    },
+    "naca_rounded": {
+      "inputs": {
+        "maximum_thickness_location": 0.3,
+        "leading_edge_fraction": 0.08,
+        "trailing_edge_fraction": 0.08,
+        "leading_edge_rounding_exponent": 3.0,
+        "trailing_edge_rounding_exponent": 3.0,
+        "shape_exponent": 2.0,
+        "leading_edge_fullness": 0.0,
+        "trailing_edge_fullness": 0.0,
+        "maximum_thickness_m": 0.006,
+        "leading_edge_thickness_m": 0.002,
+        "trailing_edge_thickness_m": 0.001,
+        "family": "naca",
+        "leading_edge_radius_m": 0.0002,
+        "trailing_edge_wedge_angle_deg": 6.0,
+        "trailing_edge_shape": "rounded"
+      },
+      "final_endpoints_mprime_theta": [
+        [
+          1.6221012743795793,
+          -0.9389743873453019
+        ],
+        [
+          1.6221012743795793,
+          -0.9389743873453019
+        ]
+      ],
+      "sample_count": 799,
+      "trailing_normal_input_m": 0.001,
+      "rounded_cap": {
+        "junction_location": 0.9991432487354274,
+        "cap_fraction": 0.0008567512645726305,
+        "junction_thickness_m": 0.001,
+        "junction_slope_m": -0.030510309408711005,
+        "trailing_metric_m": 0.5821713842124947
+      }
+    }
+  }
+}

@@ -227,12 +227,19 @@ def _profile(section, radius, pitch):
     tolerance = max(1e-10, radius * 1e-12)
     closed = [np.linalg.norm(plus[j] - minus[j]) <= tolerance for j in (0, -1)]
     thickness = section.parameters["thickness"]
-    rounded = [
-        closed[index]
-        and thickness[f"{edge}_edge_fraction"] > 0
-        and thickness[f"{edge}_edge_thickness_m"] > 0
-        for index, edge in enumerate(("leading", "trailing"))
-    ]
+    from ..blade_parametrization.thickness_models import family_of, leading_edge_radius
+    from .geometry import thickness_context
+
+    if family_of(thickness) == "denton":
+        rounded = [
+            closed[index]
+            and thickness[f"{edge}_edge_fraction"] > 0
+            and thickness[f"{edge}_edge_thickness_m"] > 0
+            for index, edge in enumerate(("leading", "trailing"))
+        ]
+    else:
+        context = thickness_context(section.mapping, section.parameters)
+        rounded = [closed[0] and leading_edge_radius(thickness, **context) > 0, False]
     normals = [
         np.array([-np.cos(beta), np.sin(beta)])
         for beta in (section.beta[0], section.beta[-1])

@@ -1,0 +1,117 @@
+{
+  "reference_source": "development/impeller/examples/reversible_impeller_zero_rake.yaml",
+  "reference_hub_family": "cubic_bezier",
+  "nose_length_m": 0.09,
+  "nose_tip_radius_m": 0.28,
+  "upstream_extent_m": 4.796210306781027e-05,
+  "actual_hub_inlet_zr_m": [
+    0.0,
+    0.09556499997233045
+  ],
+  "nose_join_zr_m": [
+    -4.796210306781027e-05,
+    0.09556499997233045
+  ],
+  "nose_metadata": {
+    "nose_kind": "quintic_g2",
+    "nose_tip_radius_m": 0.28,
+    "nose_join_point_zr_m": [
+      -4.796210306781027e-05,
+      0.09556499997233045
+    ],
+    "nose_join_tangent": [
+      1.0,
+      0.0
+    ],
+    "nose_join_curvature_per_m": 0.0,
+    "nose_tip_signed_curvature_per_m": -3.571428571428571,
+    "nose_parameter_speeds_m": [
+      0.19843134832984433,
+      0.135
+    ],
+    "nose_control_points_zr_m": [
+      [
+        -0.09004796210306781,
+        0.0
+      ],
+      [
+        -0.09004796210306781,
+        0.03968626966596887
+      ],
+      [
+        -0.08301671210306781,
+        0.07937253933193773
+      ],
+      [
+        -0.054047962103067816,
+        0.09556499997233045
+      ],
+      [
+        -0.027047962103067813,
+        0.09556499997233045
+      ],
+      [
+        -4.796210306781027e-05,
+        0.09556499997233045
+      ]
+    ]
+  },
+  "continuation_controls_zr_m": [
+    [
+      -4.796210306781027e-05,
+      0.09556499997233045
+    ],
+    [
+      -3.8369682454248215e-05,
+      0.09556499997233045
+    ],
+    [
+      -2.877726184068616e-05,
+      0.09556499997233045
+    ],
+    [
+      -1.9184841227124108e-05,
+      0.09556500293800835
+    ],
+    [
+      -9.592420613562054e-06,
+      0.09556499997233045
+    ],
+    [
+      0.0,
+      0.09556499997233045
+    ]
+  ],
+  "curvature_per_m": {
+    "tip": -3.5714285714285716,
+    "nose_join_left": 0.0,
+    "nose_join_right": 0.0,
+    "hub_join_left": 25.784430295346706,
+    "hub_join_right": 25.7844302657021
+  },
+  "coefficient_curvature_tolerance_per_m": 5.903677712529682e-07,
+  "max_join_tangent_error": 0.0,
+  "max_join_curvature_error_per_m": 2.9644606769352322e-08,
+  "radius_variation_checks": [
+    {
+      "input_radius_m": 0.14,
+      "computed_radius_m": 0.13999999999999993
+    },
+    {
+      "input_radius_m": 0.28,
+      "computed_radius_m": 0.27999999999999997
+    },
+    {
+      "input_radius_m": 2.24,
+      "computed_radius_m": 2.239999999999999
+    }
+  ],
+  "length_variations_m": [
+    0.06,
+    0.09,
+    0.12
+  ],
+  "radius_handle_distance_m": 0.03968626966596887,
+  "radius_handle_upper_bound": null,
+  "large_radius_handle_distance_m": 0.11224972160321825
+}

@@ -11,7 +11,6 @@ import jax
 import jax.numpy as jnp
 from jax import lax
 
-
 # --- geometry helpers -------------------------------------------------------
 
 
@@ -139,50 +138,18 @@ def compute_thickness_distribution_NACA_modified(
     wedge_trailing,
     radius_leading,
 ):
-    LHS = jnp.zeros((5, 5))
-    RHS = jnp.zeros((5, 1))
-    i = 0
-    LHS = LHS.at[i, :].set(jnp.array([1.0, 0.0, 0.0, 0.0, 0.0]))
-    RHS = RHS.at[i, 0].set(jnp.sqrt(2.0 * (radius_leading / chord)))
+    # One authoritative scalar solve, also used by the current impeller.
+    from ..blade_parametrization.naca import modified_naca_half_thickness
 
-    i += 1
-    row = jnp.array([jnp.sqrt(loc_max), loc_max, loc_max**2, loc_max**3, loc_max**4])
-    LHS = LHS.at[i, :].set(row)
-    RHS = RHS.at[i, 0].set(0.5 * (thickness_max / chord))
-
-    i += 1
-    row = jnp.array(
-        [
-            0.5 / jnp.sqrt(loc_max),
-            1.0,
-            2.0 * loc_max,
-            3.0 * loc_max**2,
-            4.0 * loc_max**3,
-        ]
-    )
-    LHS = LHS.at[i, :].set(row)
-    RHS = RHS.at[i, 0].set(0.0)
-
-    i += 1
-    row = jnp.array([1.0, 1.0, 1.0, 1.0, 1.0])
-    LHS = LHS.at[i, :].set(row)
-    RHS = RHS.at[i, 0].set(0.5 * (thickness_trailing / chord))
-
-    i += 1
-    slope_trailing = -jnp.tan(wedge_trailing / 2.0)
-    row = jnp.array([0.5, 1.0, 2.0, 3.0, 4.0])
-    LHS = LHS.at[i, :].set(row)
-    RHS = RHS.at[i, 0].set(slope_trailing)
-
-    coeff = jnp.linalg.solve(LHS, RHS).reshape((-1,))
-    A, B, C, D, E = coeff
-
-    return chord * (
-        A * jnp.sqrt(x_norm)
-        + B * x_norm
-        + C * x_norm**2
-        + D * x_norm**3
-        + E * x_norm**4
+    return modified_naca_half_thickness(
+        x_norm,
+        chord,
+        loc_max,
+        thickness_max,
+        thickness_trailing,
+        wedge_trailing,
+        radius_leading,
+        xp=jnp,
     )
 
 
@@ -243,9 +210,10 @@ def _leading_edge_half_thickness_term(x, chord, radius_leading):
 def _leading_edge_half_thickness_derivative(x, chord, radius_leading):
     x = jnp.clip(jnp.asarray(x), 1.0e-12, 1.0)
     coefficient = jnp.sqrt(jnp.maximum(2.0 * radius_leading / chord, 0.0))
-    return chord * coefficient * (
-        0.5 * (1.0 - x) ** 2 / jnp.sqrt(x)
-        - 2.0 * jnp.sqrt(x) * (1.0 - x)
+    return (
+        chord
+        * coefficient
+        * (0.5 * (1.0 - x) ** 2 / jnp.sqrt(x) - 2.0 * jnp.sqrt(x) * (1.0 - x))
     )
 
 
@@ -285,7 +253,9 @@ def compute_thickness_distribution_B_spline(
         target_from_control_points = True
 
     if n_control < 7:
-        raise ValueError("Constrained B_spline thickness needs at least 7 control points.")
+        raise ValueError(
+            "Constrained B_spline thickness needs at least 7 control points."
+        )
 
     degree = int(min(degree, n_control - 1))
     knots = open_uniform_knot_vector(n_control, degree, dtype=dtype)
@@ -311,9 +281,8 @@ def compute_thickness_distribution_B_spline(
             thickness_trailing,
         )
 
-    target_half_residual = (
-        0.5 * target_full
-        - _leading_edge_half_thickness_term(u_fit, chord, radius_leading)
+    target_half_residual = 0.5 * target_full - _leading_edge_half_thickness_term(
+        u_fit, chord, radius_leading
     )
 
     A_eq = jnp.stack(
@@ -734,9 +703,7 @@ def compute_camberline_curvature_based_polar(
             metal_angle2 - metal_angle1, n_control=8
         )
     curvature_cp = jnp.asarray(curvature_cp)
-    _, _, metal_angle, _ = _curvature_core(
-        u, metal_angle1, metal_angle2, curvature_cp
-    )
+    _, _, metal_angle, _ = _curvature_core(u, metal_angle1, metal_angle2, curvature_cp)
 
     r = r1 + u * (r2 - r1)
     drdu = r2 - r1

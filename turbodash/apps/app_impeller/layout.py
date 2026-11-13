@@ -3,54 +3,150 @@
 from dash import dcc, html
 
 from .controls import sidebar
-from .plots import GRAPH_CONFIG
 
 
-def _plot(identifier, title, figure, caption, coordinate_id):
+def _plot(identifier, title, figure, coordinate_id, *, blade_count=1):
+    kind = identifier.removeprefix("impeller-").removesuffix("-plot")
+    actions = [html.Button("Fit", id=f"impeller-{kind}-fit", type="button")]
+    if kind in ("angle", "thickness"):
+        actions.extend(
+            [
+                html.Button(
+                    "Undo", id=f"impeller-{kind}-undo", type="button", disabled=True
+                ),
+                html.Button(
+                    "Redo", id=f"impeller-{kind}-redo", type="button", disabled=True
+                ),
+            ]
+        )
+    if kind == "profile":
+        selectors = [
+            html.Div(
+                [
+                    html.Div(
+                        [
+                            html.Label(
+                                "Spanwise location", htmlFor="impeller-profile-span"
+                            ),
+                            html.Output("0.00", id="impeller-profile-span-value"),
+                        ],
+                        className="impeller-blade-slider-label",
+                    ),
+                    dcc.Slider(
+                        id="impeller-profile-span",
+                        min=0,
+                        max=1,
+                        step=0.01,
+                        value=0,
+                        marks=None,
+                        updatemode="drag",
+                    ),
+                ],
+                className="impeller-blade-slider impeller-span-slider",
+                title="Spanwise location: zero at the hub, one at the shroud.",
+            ),
+            dcc.RadioItems(
+                id="impeller-profile-section",
+                options=[
+                    {"label": "Hub", "value": "hub"},
+                    {"label": "Shroud", "value": "shroud"},
+                ],
+                value="hub",
+                style={"display": "none"},
+            ),
+            dcc.Dropdown(
+                id="impeller-profile-view",
+                value="conformal",
+                clearable=False,
+                searchable=False,
+                options=[
+                    {
+                        "label": "Conformal distance / Angular position",
+                        "value": "conformal",
+                    },
+                    {
+                        "label": "Meridional distance / Local circumferential position",
+                        "value": "local_circumference",
+                    },
+                    {"label": "X-Y projection", "value": "xy"},
+                    {"label": "Y-Z projection", "value": "yz"},
+                    {"label": "Z-X projection", "value": "zx"},
+                ],
+                className="impeller-view-selector",
+            ),
+            html.Div(
+                [
+                    html.Div(
+                        [
+                            html.Label(
+                                "Displayed blades", htmlFor="impeller-profile-blades"
+                            ),
+                            html.Output(
+                                f"{min(3, blade_count)} of {blade_count}",
+                                id="impeller-profile-blades-value",
+                            ),
+                        ],
+                        className="impeller-blade-slider-label",
+                    ),
+                    dcc.Slider(
+                        id="impeller-profile-blades",
+                        min=1,
+                        max=blade_count,
+                        step=1,
+                        value=min(3, blade_count),
+                        marks=None,
+                        updatemode="drag",
+                        tooltip={"placement": "bottom", "always_visible": False},
+                    ),
+                ],
+                className="impeller-blade-slider",
+            ),
+            dcc.RadioItems(
+                id=coordinate_id,
+                options=[
+                    {
+                        "label": "Conformal distance fraction",
+                        "value": "m_prime_normalized",
+                    }
+                ],
+                value="m_prime_normalized",
+                style={"display": "none"},
+            ),
+        ]
+    else:
+        selectors = [
+            dcc.Dropdown(
+                id=coordinate_id,
+                value="m_prime_normalized",
+                clearable=False,
+                searchable=False,
+                options=[
+                    {"label": "Conformal distance", "value": "m_prime"},
+                    {"label": "Meridional distance [mm]", "value": "m"},
+                    {
+                        "label": "Conformal distance fraction",
+                        "value": "m_prime_normalized",
+                    },
+                    {"label": "Meridional distance fraction", "value": "m_normalized"},
+                ],
+                className="impeller-coordinate-selector",
+            )
+        ]
     return html.Section(
         [
+            dcc.Store(id=f"impeller-{kind}-data", data=figure),
             html.Div(
                 [
                     html.H2(title),
-                    *(
-                        [
-                            dcc.RadioItems(
-                                id="impeller-profile-section",
-                                options=[
-                                    {"label": "Hub", "value": "hub"},
-                                    {"label": "Shroud", "value": "shroud"},
-                                ],
-                                value="hub",
-                                inline=True,
-                                className="impeller-segmented impeller-profile-section-selector",
-                            )
-                        ]
-                        if "profile" in identifier
-                        else []
-                    ),
-                    dcc.RadioItems(
-                        id=coordinate_id,
-                        options=[
-                            {"label": "m′ = ∫ dm/r", "value": "m_prime"},
-                            {"label": "m [mm]", "value": "m"},
-                            {"label": "m′/m′tot", "value": "m_prime_normalized"},
-                            {"label": "m/mtot", "value": "m_normalized"},
-                        ],
-                        value="m_prime_normalized",
-                        inline=True,
-                        className="impeller-segmented impeller-coordinate-selector",
-                    ),
+                    html.Div(actions + selectors, className="impeller-plot-controls"),
                 ],
                 className="impeller-plot-heading",
             ),
-            dcc.Graph(
+            html.Div(
                 id=identifier,
-                figure=figure,
-                config=GRAPH_CONFIG,
-                responsive=True,
-                style={"height": "420px" if "profile" in identifier else "335px"},
+                className="impeller-three-plot",
+                style={"height": "420px" if kind == "profile" else "335px"},
             ),
-            html.P(caption, className="td-blade-caption impeller-plot-caption"),
         ],
         className="td-plot-group impeller-distribution-panel",
     )
@@ -63,7 +159,7 @@ def build_layout(
     viewer_layout,
     *,
     stores=None,
-    meshing_layout=None
+    meshing_layout=None,
 ):
     return html.Div(
         [
@@ -113,10 +209,6 @@ def build_layout(
                                                 className="impeller-eyebrow",
                                             ),
                                             html.H1("Shape the channel and blade"),
-                                            html.P(
-                                                "Meridional geometry, independent hub and shroud profiles, and prescribed rake.",
-                                                className="impeller-subtitle",
-                                            ),
                                         ]
                                     ),
                                     html.Div(
@@ -160,23 +252,28 @@ def build_layout(
                                     ),
                                     _plot(
                                         "impeller-profile-plot",
-                                        "Blade profiles · three adjacent blades",
+                                        "Blade view",
                                         initial_figures["profiles"],
-                                        "Select the hub or shroud profile. Adjacent blades differ by 2π / blade count in θ. Distances start at that section’s reference leading edge; normalized coordinates divide by its LE-to-TE total.",
                                         "impeller-profile-coordinate",
+                                        blade_count=config["blade_count"]
+                                        * (
+                                            2
+                                            if config.get("construction", {}).get(
+                                                "splitters"
+                                            )
+                                            else 1
+                                        ),
                                     ),
                                     _plot(
                                         "impeller-angle-plot",
                                         "Metal-angle distribution · hub and shroud",
                                         initial_figures["angles"],
-                                        "m′ is the integral of dm/r from each leading edge; m is physical meridional distance in mm. β is the blade metal angle from the meridional direction.",
                                         "impeller-angle-coordinate",
                                     ),
                                     _plot(
                                         "impeller-thickness-plot",
                                         "Thickness distribution · hub and shroud",
                                         initial_figures["thickness"],
-                                        "Full target thickness of each blade section. Actual or normalized m′ / m coordinates change only the display, retaining the same thickness law.",
                                         "impeller-thickness-coordinate",
                                     ),
                                 ],
@@ -188,10 +285,6 @@ def build_layout(
                                     html.Div(
                                         [
                                             html.H2("Resulting impeller geometry"),
-                                            html.P(
-                                                "Inspect the blade sides and sharp tip-cap boundary. Camera and display settings remain in place as geometry updates.",
-                                                className="td-blade-caption",
-                                            ),
                                         ],
                                         className="impeller-section-heading",
                                     ),
@@ -206,10 +299,10 @@ def build_layout(
                                                 className="impeller-primary",
                                             ),
                                             html.Div(
-                                                "Full disk and blade row, fused into one solid. STL coordinates are millimetres.",
+                                                "",
                                                 id="impeller-stl-status",
                                                 role="status",
-                                                className="td-blade-caption",
+                                                className="impeller-operation-status",
                                             ),
                                         ],
                                         className="impeller-wall-toolbar impeller-export-toolbar",
@@ -222,10 +315,6 @@ def build_layout(
                                 meshing_layout,
                                 id="impeller-meshing-pane",
                                 style={"display": "none"},
-                            ),
-                            html.Footer(
-                                "Turbodash · geometry exploration · display sampling does not alter full-resolution exports",
-                                className="impeller-footer",
                             ),
                         ],
                         className="td-workspace-main impeller-main",

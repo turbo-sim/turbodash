@@ -1,4 +1,6 @@
-# Theory of the centrifugal impeller geometry
+# Historical impeller geometry development notes
+
+The current standalone documentation is in [docs](docs/README.md). This file retains the original derivations, measurements and superseded design alternatives.
 
 **Current mode support:** only `free` and `trailing_edge` remain supported. The `preserve_le` mode, its feasibility preparation and the corresponding runnable example have been removed. Their derivations and measured results below are historical context for the original implementation; the archived YAML is rejected explicitly. See the [README](README.md#explicit-exit-rake-control) for the current API.
 
@@ -29,7 +31,7 @@ In integrals, $u$ may appear both as the local integration variable and as the u
 
 ## 2. Hub/shroud walls and channel correspondence
 
-Let $H(u)$ and $S(u)$ denote hub and shroud meridional curves, each evaluated at its **own normalized physical wall arclength**. Their endpoints come from the meanline dimensions; independent slope, reach, bow and optional offset controls determine their interiors.
+Let $H(u)$ and $S(u)$ denote hub and shroud meridional curves, each evaluated at its **own normalized physical wall arclength**. Their endpoints come from the meanline dimensions. Four selectable wall families determine their interiors: elliptic arcs, four-point cubic Bezier (the app default), six-point zero-endpoint-curvature quintic Bezier, and custom seven-point Bezier with bow. The three Bezier families use independent tangent angles and Cartesian tangent lengths; only the seven-point family adds bow. The [parametrization note](docs/hub_shroud_parametrization.md) gives each construction and its equations.
 
 The initial channel family is
 
@@ -162,7 +164,73 @@ $$
 \beta(u,v)=B\left(\frac{m'(u,v)}{M(v)},v\right).
 $$
 
-Using normalized physical distance or the raw wall parameter instead would define a different angle distribution. In `rake.mode: free` and `trailing_edge`, the code reuses `turning_angle` from the maintained [blade parametrization package](../../turbodash/geometry/blade_parametrization/geometry.py). Its inlet/outlet angles, turning location and concentration control a monotone transition. `interpolation: angle` interpolates the angles themselves through that transition; `interpolation: slope` interpolates their tangents. Endpoint angles must lie strictly between $-\pi/2$ and $\pi/2$, so the camber remains single-valued over increasing meridional distance.
+Using normalized physical distance or the raw wall parameter instead would define a different angle distribution. Two selectable laws share the inlet and outlet metal-angle inputs: location/concentration turning and five-point Bezier with free interior coordinates. The same family normally applies to all span-control sections, with independently specified hub and shroud values; advanced mode allows different retained families. An omitted `camberline.family` selects the original turning law.
+
+### 6.1 Location and concentration
+
+The original law remains the default. With normalized conformal coordinate $\xi$, half-turning location $c\in(0,1)$, and concentration $k\ge1$, its transition is
+
+$$
+q(\xi)=\operatorname{expit}\!\left[k\left(\log\frac{\xi}{1-\xi}-\log\frac{c}{1-c}\right)\right],\qquad q(0)=0,\quad q(1)=1.
+$$
+
+For `interpolation: angle`,
+
+$$
+\beta(\xi)=\beta_0+(\beta_1-\beta_0)q(\xi).
+$$
+
+For `interpolation: slope`,
+
+$$
+\beta(\xi)=\arctan\!\left[\tan\beta_0+(\tan\beta_1-\tan\beta_0)q(\xi)\right].
+$$
+
+The workbench evaluates the maintained `turning_angle` function for this family. Since $q(c)=1/2$, the on-curve handle at $\xi=c$ marks half the turning in the chosen interpolation variable. Left-drag moves the location. Right-drag vertically, or Alt+left-drag vertically, changes concentration while preserving location. Concentration changes the transition around the handle, rather than its half-turning angle.
+
+### 6.2 Five-point Bezier with free interior coordinates
+
+The quartic family keeps $\mathbf P_0=(0,b_0)$ and $\mathbf P_4=(1,b_1)$ and gives each of the three interior points its own normalized position and angle,
+
+$$
+\mathbf P_i=(x_i,b_i),\qquad i=1,2,3.
+$$
+
+Its graph is
+
+$$
+(X(t),Y(t))=\sum_{i=0}^{4}\binom4i t^i(1-t)^{4-i}\mathbf P_i,\qquad
+\beta(\xi)=\frac{\pi}{180}Y\!\left(X^{-1}(\xi)\right).
+$$
+
+The three interior points move independently in both coordinates. Left-drag changes angle only; right-drag or Alt+left-drag changes horizontal location only. Their compact handles carry both up/down and left/right arrows. The two endpoints carry only up/down arrows and remain fixed at horizontal locations zero and one. The default interior X coordinates are $1/4,1/2,3/4$, with angle coordinates $b_0,(b_0+b_1)/2,b_1$.
+
+Finite interior coordinates are not constrained to retain polygon order or remain inside the endpoint interval. A crossing control polygon can still define a monotone $X(t)$ and is evaluated directly. If the horizontal curve itself folds and gives several parameters for one station, the single-valued angle law uses its first forward branch:
+
+$$
+t_*(\xi)=\min\{t\in[0,1]:X(t)=\xi\},\qquad
+\beta(\xi)=\frac{\pi}{180}Y(t_*(\xi)),\quad 0<\xi<1.
+$$
+
+The two exact endpoints retain the specified inlet and outlet angles. Python splits the horizontal polynomial at its derivative roots and performs bracketed inversion on the first applicable segment. Camber integration and the plotted preview use the same branch. The original turning angle/slope interpolation selector applies only to the concentration/location law. Interior Bezier coefficients may extend beyond the endpoint angle range; numerical handling remains separate from geometry-feasibility screening.
+
+Historical four-point angle inputs are converted to five coefficients by exact degree elevation. For original cubic coefficients $\mathbf C_0,\ldots,\mathbf C_3$, this is
+
+$$
+\mathbf P_0=\mathbf C_0,\qquad
+\mathbf P_i=\frac{i}{4}\mathbf C_{i-1}+\left(1-\frac{i}{4}\right)\mathbf C_i\quad(i=1,2,3),\qquad
+\mathbf P_4=\mathbf C_3.
+$$
+
+The individual parametric section is unchanged by this representation conversion. Subsequent span interpolation uses the independent five-point coordinates. Four-point tangent proportions and slopes are no longer a selectable parametrization.
+
+![Two metal-angle laws evaluated by the Python implementation](parametrization_figures/metal_angle_families.svg)
+
+*Two laws with common inlet and outlet angles. The original family varies concentration around its half-turning point; the five-point Bezier permits independent interior locations and ordinates. Dotted lines show its actual coefficient polygon.*
+
+The scalar laws and coordinate inversion are implemented in [angles.py](../../turbodash/geometry/impeller/angles.py). The [figure generator](generate_metal_angle_figure.py) reproduces this comparison directly from those functions.
+
+### 6.3 Camber integration and span controls
 
 The geometric relation and footprint-coordinate integral are
 
@@ -180,7 +248,13 @@ $$
 \qquad m'=M(v)u.
 $$
 
-For the original turning law, the angle integral uses cumulative Simpson integration on a **uniform** grid, followed by PCHIP evaluation at the output stations. The `preserve_le` rake mode instead uses the analytic cumulative slope integral in Section 8.4. Keeping this grid independent of display sampling avoids ill-conditioning from nearly coincident knots. The section's inverse map supplies $z$ and $r$ at $m'=M(v)u$, and then
+For the original turning family, the angle integral retains cumulative Simpson integration on a **uniform conformal-coordinate** grid, followed by PCHIP evaluation at the output stations. For the five-point Bezier family, the equivalent integral is evaluated in the Bezier parameter on each selected monotone horizontal segment, starting at parameter $t_a$:
+
+$$
+\theta(t,v)-\theta(t_a,v)=M(v)\int_{t_a}^t\tan\!\left(\frac{\pi}{180}Y(s,v)\right)X_s(s,v)\,ds.
+$$
+
+The cumulative integral is tabulated against $X(t,v)$ and evaluated at each requested conformal coordinate. With monotone $X$, one segment covers the complete curve. If $X$ folds, only the pieces selected by the first-forward branch rule contribute, and their integrals are joined continuously in conformal distance. This avoids repeatedly inverting the Bezier X coordinate during quadrature and resolves short coordinate reaches in their natural parameter. The removed `preserve_le` mode and its analytic cumulative slope integral in Section 8.4 are historical context. Keeping this grid independent of display sampling avoids ill-conditioning from nearly coincident knots. The section's inverse map supplies $z$ and $r$ at $m'=M(v)u$, and then
 
 $$
 X_c(u,v)=\left(r(u,v)\cos\theta(u,v),\ r(u,v)\sin\theta(u,v),\ z(u,v)\right).
@@ -201,7 +275,7 @@ It therefore recovers the source angle at the RMS radius, which generally is not
 
 ## 7. Physical thickness, rounded ends and measured error
 
-Each control section specifies `maximum_thickness_m`, `leading_edge_thickness_m` and `trailing_edge_thickness_m`, with dimensionless location, fullness, shape and rounding controls. `section_parameters` converts these dimensional inputs into the maintained Denton law's ratios by dividing by $L(v)$; the evaluated law is then multiplied by the same $L(v)$. The length is meridional arclength, and the law's independent argument remains normalized conformal distance. This adapter reuses the existing scalar implementation without reusing its axial/radial-only mapping.
+Three thickness families are selectable: modified Denton, the existing Turbodash five-parameter modified NACA, and a simple four-parameter impeller law. The [thickness parametrization note](docs/thickness_parametrizations.md) derives all three, their local leading-edge radii, and their edge treatments. The app defaults to the simple impeller law with a square trailing cut. Files without an explicit thickness family retain legacy modified Denton behavior. For that family, each control section specifies `maximum_thickness_m`, `leading_edge_thickness_m` and `trailing_edge_thickness_m`, with dimensionless location, fullness, shape and rounding controls. `section_parameters` converts these dimensional inputs into the maintained Denton law's ratios by dividing by $L(v)$; the evaluated law is then multiplied by the same $L(v)$. The length is meridional arclength, and the law's independent argument remains normalized conformal distance. This adapter reuses the existing scalar implementation without reusing its axial/radial-only mapping.
 
 Let $t_{\mathrm{body}}(u,v)$ denote the dimensional unrounded Denton/fullness law. With positive leading/trailing rounding fractions $f_{LE},f_{TE}$ and exponents $p_{LE},p_{TE}$, the existing rounding law gives
 
@@ -211,7 +285,7 @@ t(u,v)=t_{\mathrm{body}}(u,v)
 \sqrt{1-\left[1-\min\left((1-u)/f_{TE},1\right)\right]^{p_{TE}}}.
 $$
 
-Both exact tips therefore have zero paired-side separation. The leading/trailing thickness inputs are **unrounded body scales**, not finite physical tip widths or specified tip radii. The maximum-thickness input and location are nominal body controls; fullness and rounding can change where the final rounded profile reaches its maximum. There is no cutoff-edge option in this implementation.
+For Denton, both exact tips therefore have zero paired-side separation. Its leading/trailing thickness inputs are **unrounded body scales**, rather than finite physical tip widths or specified tip radii. The maximum-thickness input and location are nominal body controls; fullness and rounding can change where the final rounded profile reaches its maximum. Modified NACA independently specifies leading-edge radius, peak thickness and location, trailing-edge normal thickness and trailing-edge wedge angle through the existing Turbodash five-coefficient linear system. The shared kernel adapts endpoint metrics to retain physical radius and wedge on the curved surface. The simple impeller law specifies leading radius, peak thickness, peak location, and trailing normal thickness independently. The two new families use an explicit square trailing cut at fixed conformal distance.
 
 In the conformal chart, define
 
@@ -228,7 +302,7 @@ a(u,v)=\frac{t(u,v)}{2r(u,v)},
 \qquad q_-=q_c-a n_c.
 $$
 
-Each side has its own $m'$ and $\theta$. Its own conformal distance is inverted and mapped back to $z,r$ before conversion to XYZ. Using the original camber radius for both sides would discard the streamwise component of the offset. No asymmetric relief, iterative thickness correction or nonlinear offset solve is performed.
+Each side has its own $m'$ and $\theta$. Its own conformal distance is inverted and mapped back to $z,r$ before conversion to XYZ. Using the original camber radius for both sides would discard the streamwise component of the offset. No asymmetric relief or iterative thickness correction is performed. For NACA and the simple impeller family, each side curve is subsequently trimmed or tangent-extended to $m'=M$, and its endpoints are joined by a constant-$m'$ face. The source normal offsets remain the reference for thickness measurements; independently resampled cut-side points are not treated as matched normal pairs.
 
 The local metric in Section 4 makes the paired thickness equal to $t$ to first order. The recorded finite measurement is the 3D Euclidean distance between the paired stations,
 
@@ -236,7 +310,7 @@ $$
 T(u,v)=\|X_+(u,v)-X_-(u,v)\|.
 $$
 
-The implementation reports the maximum absolute residual $|T-t|$ and maximum relative residual $|T/t-1|$, excluding near-zero target values from the relative statistic. A residual above 1% produces a diagnostic warning; that threshold is a numerical review aid, not an aerodynamic acceptance criterion. The recorded pair distance is not the minimum distance between entire skins, a global surface-normal thickness, or the distance between unrelated closest points.
+The implementation reports the maximum absolute residual $|T-t|$ and maximum relative residual $|T/t-1|$, excluding near-zero target values from the relative statistic. The unchanged Denton path retains its existing residual diagnostic. The two new families record their source-pair error and actual cut-face width separately, without treating cut-face width as a normal-thickness error or using it as a geometry-feasibility gate. The recorded pair distance is not the minimum distance between entire skins, a global surface-normal thickness, or the distance between unrelated closest points.
 
 A cylindrical surface makes the distinction explicit. For constant radius $r$ and the local angle $\beta$, the exact pair distance generated by these offsets is
 
@@ -247,7 +321,7 @@ $$
 
 The developed-cylinder distance is exactly $t$, whereas its 3D chord distance is generally smaller. `test_explicit_metric_has_analytic_cylinder_paired_distance` verifies the expression above. The older axial section API keeps its developed-cylinder thickness contract; the new impeller API explicitly names its Euclidean measurement instead of silently redefining that older behavior.
 
-Finite offsets may protrude beyond the reference meridional edges even though the exact rounded tips coincide. The full-channel and tangent continuation in Section 5 preserves those points. Upstream/downstream trimming is a separate future geometric operation.
+Finite offsets may protrude beyond the reference meridional edges even though the exact rounded tips coincide. The full-channel and tangent continuation in Section 5 preserves those points. The NACA and simple impeller trailing cuts are constructed explicitly at the nominal trailing station; leading-edge extensions retain the same surface mapping.
 
 ## 8. Explicit exit rake and circumferential stacking
 
@@ -319,7 +393,7 @@ Therefore $\theta(1,v)=\phi$ and $\theta(0,v)=\phi-\Omega(v)$, while $\partial\t
 
 For the default reversible example, the hub and shroud retain wraps of approximately $-54.902593^\circ$ and $-33.648652^\circ$. Taking the original hub TE reference gives $\theta_{LE}(0)=0$ and $\theta_{LE}(1)\approx-21.253940^\circ$. This latter number is a circumferential displacement, not the local lean angle. The resulting LE shape needs design review, but the late concentrated shroud turning of the earlier `preserve_le` example is absent because its angle law is no longer changed.
 
-This choice uses the separation between angle laws and stacking illustrated by [Romei et al.](<../mixed_flow/papers/Romei et al. - 2023 - Guidelines for the aerodynamic design of sCO2.pdf>), rather than copying their complete prescription. Their Section 2 prescribes LE lean and changes a cubic hub-angle parameter to satisfy TE rake; Figure 1 allows a nonmonotonic hub law. The present default instead lets LE lean result from the chosen monotonic laws. Nonmonotonic extensions remain deferred. Romei's normalized physical meridional coordinate and this package's normalized conformal coordinate also define different turning distributions.
+This choice uses the separation between angle laws and stacking illustrated by [Romei et al.](<../mixed_flow/papers/Romei et al. - 2023 - Guidelines for the aerodynamic design of sCO2.pdf>), rather than copying their complete prescription. Their Section 2 prescribes leading-edge lean and changes a cubic hub-angle parameter to satisfy trailing-edge rake; Figure 1 allows a nonmonotonic hub law. The present default lets leading-edge lean result from the turning law, while the five-point Bezier option permits nonmonotonic angle distributions. Romei's normalized physical meridional coordinate and this package's normalized conformal coordinate also define different turning distributions.
 
 In `preserve_le`, the per-section `turning_concentration` remains a sharpness control with the new meaning in Section 8.4. `turning_location` and the `interpolation: angle|slope` selector belong to the original law and are inactive in this mode. The derived integral constraint determines the transition location, and interpolation is defined in slope space. Diagnostics record the active construction so these controls are not mistaken for active shape inputs.
 
@@ -427,7 +501,7 @@ Rake control constrains the edge geometry; it does not establish favorable aerod
 
 `build_impeller` evaluates every span section on one common streamwise array. It combines cosine-clustered stations with the controls' peak and rounding-transition stations and extra edge samples. The common array prevents index mismatches when connecting independently shaped sections. `result.section(v)` evaluates an additional requested span on those same stations.
 
-The plus and minus arrays describe one blade. `output.blade_surface` joins the skins, shares exact leading/trailing seam indices, and closes the hub and shroud. Cap interior points interpolate **chart coordinates** between the two sides and map through the corresponding stream surface; they are not flat XYZ caps. Thus the cap follows the chosen endwall or its declared continuation, with no modeled tip gap. A triangulation approximates these continuous surfaces.
+The plus and minus arrays describe one blade. `output.blade_surface` joins the skins and closes the hub and shroud. Denton shares exact leading/trailing seam indices. The finite-trailing-edge families share the leading seam and use a separate ruled trailing face with distinct display normals. Cap interior points interpolate **chart coordinates** between the two sides and map through the corresponding stream surface; they are not flat XYZ caps. Thus the cap follows the chosen endwall or its declared continuation, with no modeled tip gap. A triangulation approximates these continuous surfaces.
 
 For a smooth patch, the geometric normal is proportional to $X_u\times X_v$. The exporter computes facet normals from ordered triangle vertices instead of claiming analytic normals of the complete blade. It checks nonzero sampled triangle area, manifold edge counts, compatible winding, closure and positive enclosed volume. Rounded-edge seam vertices are shared rather than welded by a loose spatial tolerance. These checks do not prove the absence of all 3D self-intersections.
 
@@ -550,23 +624,70 @@ The [printing implementation](../../turbodash/geometry/impeller/printing.py) rot
 
 Boolean intersection slivers are simplified with a 1 micrometre tolerance, coordinates are snapped to a 0.1 micrometre grid, and simplification is repeated at the same tolerance. These are print-export tolerances, distinct from the aerodynamic sampling accuracy discussed above. The output is converted to float32 millimetres, exactly welded, and checked for closed consistently oriented edges, positive volume, degeneracy and connectivity. The same checks run again on the saved STL before accepting the file. There is no voxel reconstruction or change to the angle/thickness parameter laws. The slicer still determines practical feature resolution, supports and printer fit.
 
-## 14. Rounded upstream hub nose and solid centre
+## 14. Curvature-continuous upstream hub nose and solid centre
 
-Let the first existing hub point be $P_h=(z_h,r_h)$ and its forward meridional tangent be $t=(t_z,t_r)$, with $t_z>0$. The nose is an upstream extension of the disk profile, leaving the channel and blade parametrizations unchanged. For prescribed length $L>0$ and $k=4(\sqrt{2}-1)/3$, define
-
-$$
-P_0=(z_h-L,0),\qquad P_1=(z_h-L,kr_h),\qquad
-P_2=P_h-kL\frac{t}{t_z},\qquad P_3=P_h.
-$$
-
-The meridional nose uses the cubic Bézier curve
+The nose is a quintic Bezier cap with two physical inputs: axial length $L$ and tip radius $\rho$. Let its upstream hub connection be $\mathbf B=(z_B,R)$, with unit tangent $\mathbf t_B$ and signed meridional curvature $\kappa_B$. The axis tip is $\mathbf A=(z_B-L,0)$, its tangent is $\mathbf t_0=(0,1)$, and its curvature is $\kappa_0=-1/\rho$. Write $\mathbf n_i$ for the left unit normal of $\mathbf t_i$. For $L>0$, deterministic parameter speeds are
 
 $$
-N(u)=(1-u)^3P_0+3(1-u)^2uP_1+3(1-u)u^2P_2+u^3P_3,\qquad 0\leq u\leq1.
+v_0=\frac54\sqrt{L\rho},\qquad
+v_B=\frac{3/2}{\sqrt{(t_{B,z}/L)^2+(t_{B,r}/R)^2}}.
 $$
 
-At the tip, $N'(0)=3(P_1-P_0)$ is radial, so the surface of revolution closes smoothly at the axis. At the hub join, $N'(1)=3kLt/t_z$ is parallel to the existing hub tangent. The join has geometric tangent continuity; equal curvature or equal parameter speeds are not imposed. The factor $k$ gives the usual cubic approximation of a quarter ellipse when the hub tangent is axial. A radial or upstream-pointing hub tangent, or a control point reaching the axis, is rejected. The sampled closed meridional profile is also checked for intersections.
+The six derived coefficients are
 
-The default case uses $L=0.035$ m and a zero bore radius. Axis points are represented by individual shared mesh vertices, with triangle fans connecting the adjacent rings; no coincident rings or zero-area pole facets are introduced. Display smoothing regions keep the nose and hub visually smooth while retaining sharp rim/back corners. A zero nose length restores a flat front, and a positive bore remains available for that flat-front configuration.
+$$
+\begin{aligned}
+\mathbf N_0&=\mathbf A,&
+\mathbf N_1&=\mathbf A+\frac{v_0}{5}\mathbf t_0,&
+\mathbf N_2&=2\mathbf N_1-\mathbf A+\frac{\kappa_0v_0^2}{20}\mathbf n_0,\\
+\mathbf N_5&=\mathbf B,&
+\mathbf N_4&=\mathbf B-\frac{v_B}{5}\mathbf t_B,&
+\mathbf N_3&=2\mathbf N_4-\mathbf B+\frac{\kappa_Bv_B^2}{20}\mathbf n_B.
+\end{aligned}
+$$
 
-These controls live in the optional YAML `disk` group and are included in the assembly fingerprint. The app uses them for the preview and full STL export. Files without the group retain their historical disk defaults. The full-size rounded example has dimensions approximately 637.10 by 637.10 by 188.36 mm; its saved STL has one connected surface, Euler characteristic 2 and no shaft bore.
+The curve $\mathbf N(u)=\sum_{i=0}^{5}B_i^5(u)\mathbf N_i$ has the specified endpoint tangents and signed curvatures. This gives $G^2$ continuity with the hub and a smooth axis pole with physical tip radius $\rho$. The six coefficients add no free coordinates. The vertical handle lies at $s=\sqrt{L\rho}/4$ above the axis, so $\rho=16s^2/L$ remains solvable at any positive finite height; there is no upper handle bound. The [hub, shroud and nose parametrization note](docs/hub_shroud_parametrization.md#nose-parametrization) derives these equations, the roundness-handle inverse, and the resulting surface curvature conditions.
+
+When the disk extends upstream of the channel inlet to cover rounded blade roots, its former straight continuation is replaced by a derived quintic. With $\mathbf H-\mathbf E=D\mathbf t_H$, it is
+
+$$
+\mathbf C(u)=\mathbf E+Du\mathbf t_H+
+\frac12\kappa_HD^2u^3(1-u)^2\mathbf n_H.
+$$
+
+This joins the nose at $\mathbf E$ with zero curvature and the channel hub at $\mathbf H$ with its actual curvature $\kappa_H$. Both joins are $G^2$. The channel wall and blade coordinates remain unchanged; only the disk continuation changes.
+
+Axis points use individual shared mesh vertices, with triangle fans connecting the adjacent rings. A zero nose length restores a flat front, for which a positive bore is available. A rounded nose requires a solid centre. Mechanical back thickness and bore settings remain independent of nose shaping.
+
+The optional YAML `disk` group stores `nose_length_m`, `nose_tip_radius_m`, `back_thickness_m` and `bore_radius_m`, all in metres, and participates in the assembly fingerprint. An omitted tip radius is seeded from the previous cubic cap's local tip radius; the app displays this resolved value and records an explicit radius when the nose is edited. The app starts with a 90 mm nose and 280 mm tip radius. Python evaluates the complete cap and continuation for plot previews; the remaining assembly is rebuilt after a completed edit. Interactive nose shapes are not rejected for folds, intersections or display-mesh quality. Export validation remains independent of the editable reference geometry.
+
+## 15. Optional splitter blades
+
+The `construction.splitters` switch adds one derived splitter between each pair of main blades. The main-blade count remains $N$, so the complete row contains $2N$ blades when the switch is enabled. The parameter `construction.splitter_length_fraction` is $f\in(0,1]$, with default $f=0.7$.
+
+At span $v$, let $L(v)$ be the main section's physical meridional length and $M(s,v)$ its accumulated meridional distance from the main leading edge, evaluated at meridional footprint coordinate $s$. Python locates the new leading edge by solving
+
+$$
+M(s_s,v)=(1-f)L(v).
+$$
+
+Thus the splitter length is exactly $fL(v)$ at every span, including intermediate sections. This uses the existing section distance table rather than assuming that a channel coordinate or an axial distance is proportional to arclength.
+
+Let $q_s(v)$ be the main conformal distance at that starting point, $Q(v)$ the complete main conformal length, and $\xi\in[0,1]$ the splitter's normalized conformal coordinate. Define
+
+$$
+u_{\mathrm{main}}(\xi,v)=\frac{q_s(v)+[Q(v)-q_s(v)]\xi}{Q(v)}.
+$$
+
+The splitter retains the downstream main camber and rotates it by half a main-blade pitch:
+
+$$
+\beta_s(\xi,v)=\beta_{\mathrm{main}}(u_{\mathrm{main}},v),\qquad
+\theta_s(\xi,v)=\theta_{\mathrm{main}}(u_{\mathrm{main}},v)+\frac{\pi}{N}.
+$$
+
+Both families end at the same meridional station. Since the angular shift is constant across span, the prescribed trailing-edge rake is retained. The full angle law is evaluated at its original downstream coordinates; it is not restarted at the splitter leading edge.
+
+The selected thickness family and its numerical inputs are inherited independently at hub and shroud, then evaluated over the shorter splitter interval. This forms a new rounded leading edge and preserves the selected trailing-edge treatment. Physical thickness inputs retain their millimetre values. Normalized ratios multiply the splitter's own length $fL(v)$, and leading-edge metric conversions use the actual inherited local metal angle. The splitter has no separate angle or thickness controls in this first implementation.
+
+The Python result exposes the derived family as `geometry.splitter`; `section(v)` and `sample_section(v, u)` evaluate either family at arbitrary span and conformal stations. Repeating the main and splitter families through angles $2\pi k/N$ produces the complete row. The half-pitch shift is already part of the splitter coordinates. Blade projections, the 3D viewer and geometry exports use those same Python coordinates. The existing main-blade passage meshing is unchanged; splitter meshing is outside this implementation.

@@ -1,8 +1,8 @@
 """An axisymmetric reference disk for visualizing the impeller assembly.
 
-The gas-path face follows the evaluated hub, including the tangent extensions
-needed by rounded blade roots. A planar back face closes the body. A shaft
-bore is optional; a solid centre may have a tangent-continuous rounded nose.
+The gas-path face follows the evaluated hub, including the upstream continuation
+needed by rounded blade roots. A rounded nose uses a curvature-matched
+continuation. A planar back face closes the body. A shaft bore is optional; a solid centre may have a curvature-continuous rounded nose.
 This is an illustrative solid, not a shaft or stress design, and it is not
 Boolean-fused to the blades. All dimensions are metres.
 """
@@ -16,12 +16,12 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from ..blade_parametrization.geometry import curves_intersect
+from .nose import bezier_points, default_nose_tip_radius, hub_continuation, nose_profile
 
 if TYPE_CHECKING:
     from .output import SurfaceMesh
 
 _UNSET = object()
-_NOSE_CONTROL_FACTOR = 4 * (np.sqrt(2) - 1) / 3
 
 
 @dataclass(frozen=True)
@@ -29,8 +29,9 @@ class ImpellerDisk:
     """Closed disk tessellation, meridional boundary and portable assumptions.
 
     ``profile_zr`` contains each boundary vertex once; its final point closes
-    back to the first. ``hub_profile_zr`` contains only the original hub wall;
-    a requested rounded nose precedes it in ``profile_zr``.
+    back to the first. ``hub_profile_zr`` contains the evaluated hub face,
+    including its curvature-matched upstream continuation when a nose is active;
+    the nose itself precedes that face in ``profile_zr``.
     """
 
     mesh: SurfaceMesh
@@ -69,44 +70,70 @@ def _nonnegative_length(value, name):
     return value
 
 
-def _rounded_nose(mapper, lower, hub_start, length, samples):
-    """Cubic meridional cap, radial at its axis tip and tangent to the hub."""
+def _rounded_nose(
+    mapper, lower, hub_start, length, samples, tip_radius=None, curvature=0.0
+):
+    """Compatibility adapter to the explicit curvature-matched nose evaluator."""
     if not callable(getattr(mapper, "derivative", None)) or not callable(
         getattr(mapper, "u_from_prime", None)
     ):
         raise ValueError("Rounded nose construction requires the analytic hub tangent.")
+    tangent = mapper.derivative(mapper.u_from_prime(lower))
+    points, controls, _ = nose_profile(
+        hub_start, tangent, curvature, length, tip_radius, samples
+    )
+    return points, controls
+
+
+def _hub_nose_context(result, mapper, lower, hub, stations, samples, *, refine=True):
+    """Return the true attachment jet and remove any G1-only upstream join."""
+    start = hub[0].copy()
     tangent = np.asarray(mapper.derivative(mapper.u_from_prime(lower)), dtype=float)
-    if tangent.shape != (2,) or not np.isfinite(tangent).all():
-        raise ValueError("Rounded nose construction requires a finite hub tangent.")
     speed = float(np.linalg.norm(tangent))
-    if speed == 0 or tangent[0] <= 1e-8 * speed:
+    if tangent.shape != (2,) or not np.isfinite(tangent).all() or speed == 0:
         raise ValueError(
-            "Rounded nose requires a hub inlet tangent pointing downstream in z."
+            "Rounded nose construction requires a finite nonzero hub tangent."
         )
-    z, radius = hub_start
-    factor = _NOSE_CONTROL_FACTOR
-    controls = np.array(
-        [
-            (z - length, 0.0),
-            (z - length, factor * radius),
-            hub_start - factor * length * tangent / tangent[0],
-            hub_start,
-        ]
+    tangent = tangent / speed
+    boundary = float(mapper.channel_prime_bounds[0])
+    wall = getattr(result.channel, "hub", None)
+    curvature = (
+        float(wall.curvature(0.0))
+        if callable(getattr(wall, "curvature", None))
+        else 0.0
     )
-    if controls[2, 1] <= 0:
-        raise ValueError(
-            "nose_length_m is too long for the hub inlet tangent; the nose control point reaches the axis."
-        )
-    u = np.linspace(0.0, 1.0, samples)[:, None]
-    nose = (
-        (1 - u) ** 3 * controls[0]
-        + 3 * (1 - u) ** 2 * u * controls[1]
-        + 3 * (1 - u) * u**2 * controls[2]
-        + u**3 * controls[3]
-    )
-    # Keep joins/poles exact rather than relying on polynomial evaluation.
-    nose[0], nose[-1] = controls[0], hub_start
-    return nose, controls
+    info = {
+        "hub_continuation_control_points_zr_m": None,
+        "hub_continuation_profile_zr_m": None,
+        "hub_continuation_curvatures_per_m": None,
+        "hub_continuation_length_m": 0.0,
+    }
+    if lower < boundary:
+        end = np.asarray(mapper.from_prime(np.asarray([boundary])), dtype=float)[0]
+        distance = float(np.linalg.norm(end - start))
+        if distance > 0:
+            dense_continuation, controls = hub_continuation(
+                start, end, tangent, curvature, samples=max(17, samples)
+            )
+            mask = stations <= boundary
+            old_fraction = np.clip((hub[mask] - start) @ tangent / distance, 0.0, 1.0)
+            # Display meshes keep the existing streamwise sample budget. Their
+            # separate overlay metadata still samples the exact bridge densely.
+            extra_fraction = np.linspace(0, 1, max(17, samples)) if refine else [0, 1]
+            fraction = np.unique(np.r_[extra_fraction, old_fraction])
+            continuation = bezier_points(controls, fraction)
+            continuation[0], continuation[-1] = start, end
+            hub = np.vstack((continuation, hub[~mask]))
+            info.update(
+                hub_continuation_control_points_zr_m=controls.tolist(),
+                hub_continuation_profile_zr_m=(
+                    continuation if refine else dense_continuation
+                ).tolist(),
+                hub_continuation_curvatures_per_m=[0.0, curvature],
+                hub_continuation_length_m=distance,
+            )
+        curvature = 0.0
+    return hub, start, tangent, curvature, info
 
 
 def _revolve_profile(profile, angular_samples, edge_regions):
@@ -157,10 +184,12 @@ def build_disk(
     bore_radius_m=_UNSET,
     back_thickness_m=_UNSET,
     nose_length_m=_UNSET,
+    nose_tip_radius_m=_UNSET,
     stream_samples=161,
     angular_samples=128,
     nose_samples=49,
     include_root_stations=True,
+    validate_geometry=True,
 ):
     """Revolve the full hub wall into a closed disk, with an optional nose/bore.
 
@@ -171,13 +200,17 @@ def build_disk(
     dimensions overrides the assumptions without changing the blade geometry.
     Omitted dimensions are read from ``result.config['disk']`` when present.
     ``bore_radius_m=0`` closes the centre. Positive ``nose_length_m`` adds an
-    upstream cubic nose with a radial tip tangent and the original hub tangent
-    at its join; it requires a solid centre. Zero nose length keeps a flat front.
+    upstream quintic nose with controlled tip radius and geometric curvature
+    continuity to the hub. An upstream straight continuation is replaced by a
+    curvature-matched quintic bridge when present. A rounded nose requires a
+    solid centre. Zero nose length keeps a flat front.
 
-    The meridional boundary is checked for sampled intersections. Unsupported
-    hub shapes that cross the simple closing faces are rejected rather than
-    silently producing an intersecting body. This function creates surface
-    triangles only; no fluid-domain or volume mesh is generated.
+    By default the meridional boundary is checked for sampled intersections
+    and the surface mesh is validated. ``validate_geometry=False`` permits
+    folded or intersecting reference shapes for interactive editing while
+    retaining finite numerical inputs and reporting mesh quality. Engineering
+    exports retain the default checks. This function creates surface triangles
+    only; no fluid-domain or volume mesh is generated.
 
     ``include_root_stations=False`` bounds display sampling by omitting the
     individual blade-root stations. The exact sampled root bounds still set
@@ -188,6 +221,8 @@ def build_disk(
     nose_samples = _sample_count(nose_samples, "nose_samples", 5)
     if not isinstance(include_root_stations, (bool, np.bool_)):
         raise ValueError("include_root_stations must be a boolean.")
+    if not isinstance(validate_geometry, (bool, np.bool_)):
+        raise ValueError("validate_geometry must be a boolean.")
     settings = getattr(result, "config", {}).get("disk", {})
     if bore_radius_m is _UNSET:
         bore_radius_m = settings.get("bore_radius_m", None)
@@ -196,6 +231,10 @@ def build_disk(
     if nose_length_m is _UNSET:
         nose_length_m = settings.get("nose_length_m", 0.0)
     nose_length_m = _nonnegative_length(nose_length_m, "nose_length_m")
+    if nose_tip_radius_m is _UNSET:
+        nose_tip_radius_m = settings.get("nose_tip_radius_m")
+    if nose_tip_radius_m is not None:
+        nose_tip_radius_m = _positive_length(nose_tip_radius_m, "nose_tip_radius_m")
     hub_section = result.sections[0]
     if not np.isclose(float(result.v[0]), 0.0, rtol=0, atol=1e-14):
         raise ValueError("Disk construction requires a sampled hub section at v=0.")
@@ -225,15 +264,71 @@ def build_disk(
         or np.any(hub[:, 1] <= 0)
     ):
         raise ValueError("The hub profile must contain finite positive radii.")
+    nose_context = None
+    continuation_info = {
+        "hub_continuation_control_points_zr_m": None,
+        "hub_continuation_profile_zr_m": None,
+        "hub_continuation_curvatures_per_m": None,
+        "hub_continuation_length_m": 0.0,
+    }
+    if nose_length_m > 0 or (
+        callable(getattr(mapper, "derivative", None))
+        and callable(getattr(mapper, "u_from_prime", None))
+    ):
+        continued_hub, join, tangent, curvature, continuation_info = _hub_nose_context(
+            result,
+            mapper,
+            lower,
+            hub,
+            stations,
+            nose_samples,
+            refine=include_root_stations,
+        )
+        nose_context = (join, tangent, curvature)
+        if nose_length_m > 0:
+            hub = continued_hub
+    continuation_info["hub_continuation_active"] = bool(
+        nose_length_m > 0
+        and continuation_info["hub_continuation_control_points_zr_m"] is not None
+    )
     scale = max(float(np.ptp(hub, axis=0).max()), float(hub[:, 1].max()))
     tolerance = 1e-11 * scale
     # Near-coincident chart samples can otherwise introduce vanishing slivers.
     retained = [0]
+    # Rounded NACA caps add close projected root stations. Retain a station
+    # only when its revolved row remains distinct at STL/renderer float32
+    # precision. This coalesces numerical duplicates without screening shape.
+    rounded_naca = any(
+        section.get("thickness", {}).get("family") == "naca"
+        and section["thickness"].get("trailing_edge_shape") == "rounded"
+        for section in getattr(result, "config", {}).get("sections", [])
+    )
+    stored_rows = None
+    if rounded_naca:
+        angle = 2 * np.pi * np.arange(angular_samples) / angular_samples
+        stored_rows = np.stack(
+            (
+                hub[:, 1, None] * np.cos(angle),
+                hub[:, 1, None] * np.sin(angle),
+                np.broadcast_to(hub[:, 0, None], (len(hub), angular_samples)),
+            ),
+            axis=-1,
+        ).astype(np.float32)
+
+    def resolvable(left, right):
+        return stored_rows is None or not np.any(
+            np.all(stored_rows[left] == stored_rows[right], axis=-1)
+        )
+
     for index in range(1, len(hub)):
-        if np.linalg.norm(hub[index] - hub[retained[-1]]) > tolerance:
+        if np.linalg.norm(hub[index] - hub[retained[-1]]) > tolerance and resolvable(
+            index, retained[-1]
+        ):
             retained.append(index)
     if retained[-1] != len(hub) - 1:
         retained[-1] = len(hub) - 1
+        while len(retained) > 2 and not resolvable(retained[-2], retained[-1]):
+            retained.pop(-2)
     hub = hub[retained]
 
     dimensions = result.channel.dimensions
@@ -257,9 +352,27 @@ def build_disk(
         raise ValueError("nose_length_m is too small relative to the disk dimensions.")
     back_z = float(hub[:, 0].max() + back_thickness_m)
     nose_controls, nose = None, None
+    resolved_tip_radius = (
+        default_nose_tip_radius(hub[0], nose_length_m)
+        if nose_tip_radius_m is None
+        else nose_tip_radius_m
+    )
+    nose_info = {
+        "nose_kind": "quintic_g2",
+        "nose_tip_radius_m": float(resolved_tip_radius),
+        "nose_join_point_zr_m": hub[0].tolist(),
+        "nose_join_tangent": (
+            None if nose_context is None else nose_context[1].tolist()
+        ),
+        "nose_join_curvature_per_m": (
+            None if nose_context is None else float(nose_context[2])
+        ),
+        "nose_tip_signed_curvature_per_m": -1 / float(resolved_tip_radius),
+        "nose_parameter_speeds_m": [0.0, 0.0],
+    }
     if nose_length_m > 0:
-        nose, nose_controls = _rounded_nose(
-            mapper, lower, hub[0], nose_length_m, nose_samples
+        nose, nose_controls, nose_info = nose_profile(
+            *nose_context, nose_length_m, resolved_tip_radius, nose_samples
         )
         profile = np.vstack((nose[:-1], hub, (back_z, hub[-1, 1]), (back_z, 0.0)))
         edge_regions = np.zeros(len(profile), dtype=np.int64)
@@ -275,14 +388,20 @@ def build_disk(
         )
         edge_regions = np.zeros(len(profile), dtype=np.int64)
         edge_regions[-4:] = [1, 2, 3, 4]
-    if curves_intersect(np.vstack((profile, profile[0]))):
+    if validate_geometry and curves_intersect(np.vstack((profile, profile[0]))):
         raise ValueError(
             "The hub crosses the simple disk closing faces; change the hub or disk construction."
         )
 
     mesh, face_regions = _revolve_profile(profile, angular_samples, edge_regions)
-    quality = mesh.validate(closed=True, positive_volume=True)
+    quality = (
+        mesh.validate(closed=True, positive_volume=True)
+        if validate_geometry
+        else mesh.quality()
+    )
     metadata = {
+        **nose_info,
+        **continuation_info,
         "kind": "axisymmetric_reference_disk",
         "units": "m",
         "structural_design": False,
@@ -310,6 +429,7 @@ def build_disk(
         "angular_samples": angular_samples,
         "hub_profile_samples": len(hub),
         "surface_quality": quality,
+        "geometry_validated": bool(validate_geometry),
         "note": "Illustrative disk with optional bore and rounded nose; no structural sizing, fillets, cover disk, or blade/disk Boolean union.",
     }
     return ImpellerDisk(mesh, profile, hub, metadata, face_regions, nose)

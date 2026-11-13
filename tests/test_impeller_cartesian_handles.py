@@ -17,12 +17,15 @@ from turbodash.geometry.impeller import (
 def test_app_starts_with_cubic_and_explicit_lengths():
     config = model.default_config()
     assert config["meridional_family"] == "cubic_bezier"
+    assert config["disk"]["nose_length_m"] == 0.09
+    assert config["disk"]["nose_tip_radius_m"] == 0.28
+    assert config["disk"]["bore_radius_m"] == 0
     for name in ("hub", "shroud"):
         for end in ("inlet", "outlet"):
             assert config[name][f"{end}_tangent_length_m"] > 0
 
 
-@pytest.mark.parametrize("family", ["cubic_bezier", "smooth_bezier"])
+@pytest.mark.parametrize("family", ["cubic_bezier", "quintic_bezier", "smooth_bezier"])
 @pytest.mark.parametrize("angle", [0, 40, 120, 210])
 def test_angle_rotation_preserves_entered_and_actual_cartesian_distance(family, angle):
     config = model.default_config()
@@ -73,15 +76,18 @@ def test_dimension_changes_do_not_redefine_entered_lengths():
             ) == pytest.approx(handle["value"])
 
 
+@pytest.mark.parametrize("family", ["cubic_bezier", "quintic_bezier", "smooth_bezier"])
 @pytest.mark.parametrize("angle", [0, 180])
-def test_loading_legacy_file_promotes_actual_distances_without_changing_curve(angle):
+def test_loading_legacy_file_promotes_actual_distances_without_changing_curve(angle, family):
     config = load_config(model.DEFAULT_CASE)
+    config["meridional_family"] = family
     config["hub"]["inlet_angle_deg"] = angle
     original = deepcopy(config)
     channel = MeridionalChannel(
         MeanlineDimensions(**config["dimensions"]),
         WallShape(**config["hub"]),
         WallShape(**config["shroud"]),
+        family=family,
     )
     promoted, actual, _, _ = walls._ChannelModel.build_geometry(config)
     assert config == original
@@ -102,3 +108,5 @@ def test_loading_legacy_file_promotes_actual_distances_without_changing_curve(an
 def test_explicit_path_keeps_saved_family():
     config = model.default_config(model.DEFAULT_CASE)
     assert config.get("meridional_family", "smooth_bezier") == "smooth_bezier"
+    source = load_config(model.DEFAULT_CASE)
+    assert config["disk"] == source["disk"]

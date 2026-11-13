@@ -13,7 +13,19 @@ from flask import Response, send_file
 
 from turbodash.apps.shared.assets import register_app_assets
 from turbodash.apps.shared.paths import SHARED_ASSETS_DIRECTORY
-from . import controls, layout, model, viewer, walls, meshing, meshing_view
+from . import (
+    controls,
+    layout,
+    model,
+    viewer,
+    walls,
+    meshing,
+    meshing_view,
+    angle_handles,
+    thickness_controls,
+    thickness_handles,
+    profile_view,
+)
 
 HERE = Path(__file__).resolve().parent
 
@@ -38,7 +50,13 @@ def create_app(initial_config=None):
 
     register_vtk_assets(app)
     viewer.register(app)
-    wall_layout = walls.register(app, config, overlay=initial["meridional"])
+    angle_handles.register(app)
+    thickness_controls.register(app)
+    thickness_handles.register(app)
+    profile_view.register(app)
+    wall_layout = walls.register(
+        app, config, overlay=initial["meridional"], native=False
+    )
     stores = [
         dcc.Store(id="draft-config", data=config),
         dcc.Store(id="impeller-baseline", data=config),
@@ -51,6 +69,16 @@ def create_app(initial_config=None):
         dcc.Store(id="impeller-section-view-status"),
         dcc.Store(id="impeller-fields", data=controls.FIELD_SPECS),
         dcc.Store(id="impeller-family-ui-ready"),
+        dcc.Store(id="impeller-metal-angle-ui-ready"),
+        dcc.Store(id="impeller-angle-policy-ready"),
+        dcc.Store(id="impeller-thickness-policy-ready"),
+        dcc.Store(id="impeller-thickness-ui-ready"),
+        dcc.Store(id="impeller-thickness-mode-ready"),
+        dcc.Store(id="impeller-thickness-edge-ready"),
+        dcc.Store(id="impeller-geometry-render-status"),
+        dcc.Store(id="impeller-geometry-view-status"),
+        dcc.Store(id="impeller-profile-span-view-status"),
+        dcc.Store(id="impeller-splitter-ui-status"),
         dcc.Store(id="impeller-evaluation", data=initial),
         dcc.Store(id="impeller-accepted"),
         dcc.Store(id="impeller-config-replacement"),
@@ -100,6 +128,108 @@ def create_app(initial_config=None):
         prevent_initial_call=True,
     )
 
+    app.clientside_callback(
+        ClientsideFunction(
+            namespace="impeller", function_name="selectMetalAngleFamily"
+        ),
+        Output("impeller-metal-angle-ui-ready", "data"),
+        Input("impeller-metal-angle-family", "value"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="impeller", function_name="selectThicknessFamily"),
+        Output("impeller-thickness-ui-ready", "data"),
+        Input("impeller-thickness-family", "value"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(
+            namespace="impeller", function_name="selectAngleMixedFamilies"
+        ),
+        Output("impeller-angle-policy-ready", "data"),
+        Input("impeller-angle-mixed-families", "value"),
+        prevent_initial_call=True,
+    )
+    app.clientside_callback(
+        ClientsideFunction(
+            namespace="impeller", function_name="selectThicknessMixedFamilies"
+        ),
+        Output("impeller-thickness-policy-ready", "data"),
+        Input("impeller-thickness-mixed-families", "value"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(
+            namespace="impeller", function_name="selectThicknessSpecification"
+        ),
+        Output("impeller-thickness-mode-ready", "data"),
+        Input("impeller-thickness-specification", "value"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(
+            namespace="impeller", function_name="selectTrailingEdgeShape"
+        ),
+        Output("impeller-thickness-edge-ready", "data"),
+        Input("impeller-naca-trailing-edge-shape", "value"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="impeller", function_name="renderGeometryPlots"),
+        Output("impeller-geometry-render-status", "data"),
+        Input("impeller-angle-data", "data"),
+        Input("impeller-thickness-data", "data"),
+        Input("impeller-profile-data", "data"),
+        Input("impeller-channel-overlay", "data"),
+    )
+    app.clientside_callback(
+        ClientsideFunction(namespace="impeller", function_name="geometryViewOptions"),
+        Output("impeller-geometry-view-status", "data"),
+        Input("impeller-profile-view", "value"),
+        Input("impeller-profile-blades", "value"),
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="impeller", function_name="profileSpanOptions"),
+        Output("impeller-profile-span-view-status", "data"),
+        Input("impeller-profile-span", "value"),
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="impeller", function_name="selectSplitters"),
+        Output("impeller-splitter-ui-status", "data"),
+        Input("impeller-include-splitters", "value"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        """function(config, value) {
+            if (!config) return Array(4).fill(window.dash_clientside.no_update);
+            const total = Math.max(1, Math.round(config.blade_count || 1))
+              * (config.construction?.splitters ? 2 : 1);
+            const shown = Math.min(total, Math.max(1, Math.round(value || 1)));
+            return [total, shown, total === 1, shown + ' of ' + total];
+        }""",
+        Output("impeller-profile-blades", "max"),
+        Output("impeller-profile-blades", "value"),
+        Output("impeller-profile-blades", "disabled"),
+        Output("impeller-profile-blades-value", "children"),
+        Input("draft-config", "data"),
+        State("impeller-profile-blades", "value"),
+    )
+    app.clientside_callback(
+        "function(value, total) { return value + ' of ' + total; }",
+        Output("impeller-profile-blades-value", "children", allow_duplicate=True),
+        Input("impeller-profile-blades", "value"),
+        State("impeller-profile-blades", "max"),
+        prevent_initial_call=True,
+    )
+
     @app.callback(
         Output("impeller-evaluation", "data"),
         Input("impeller-revision", "data"),
@@ -111,9 +241,9 @@ def create_app(initial_config=None):
 
     app.clientside_callback(
         ClientsideFunction(namespace="impeller", function_name="accept"),
-        Output("impeller-angle-plot", "figure"),
-        Output("impeller-thickness-plot", "figure"),
-        Output("impeller-profile-plot", "figure"),
+        Output("impeller-angle-data", "data"),
+        Output("impeller-thickness-data", "data"),
+        Output("impeller-profile-data", "data"),
         Output("impeller-channel-overlay", "data"),
         Output("impeller-metrics", "children"),
         Output("impeller-accepted", "data"),
@@ -122,6 +252,7 @@ def create_app(initial_config=None):
         Output("impeller-yaml-download-button", "disabled"),
         Input("impeller-evaluation", "data"),
         State("impeller-revision", "data"),
+        State("impeller-fields", "data"),
     )
 
     app.clientside_callback(
@@ -135,7 +266,9 @@ def create_app(initial_config=None):
     app.clientside_callback(
         ClientsideFunction(namespace="impeller", function_name="selectSection"),
         Output("impeller-section-view-status", "data"),
-        Input("impeller-section-choice", "value"),
+        Input("impeller-angle-section", "value"),
+        Input("impeller-thickness-section", "value"),
+        Input("impeller-profile-section", "value"),
     )
 
     app.clientside_callback(
@@ -202,6 +335,7 @@ def create_app(initial_config=None):
                 **native,
                 "base_revision": revision,
                 "config": candidate,
+                "reset_family_policy": ctx.triggered_id == "impeller-yaml-upload",
                 "wall_identity": walls.identity(candidate),
                 "notice": notice,
                 "force_wall_refresh": (
@@ -264,10 +398,14 @@ def create_app(initial_config=None):
         return Response(
             """<!doctype html><html><head><meta charset="utf-8"><title>Impeller documentation</title>
 <style>body{font:16px/1.6 'Segoe UI',sans-serif;max-width:760px;margin:60px auto;padding:0 24px;color:#233541}a{color:#176b89}li{margin:18px 0}</style></head><body>
-<h1>Impeller geometry</h1><p>The app uses the same channel, blade and stacking construction as the script workflow.</p>
-<ul><li><a href="/_impeller/docs/README.md">Workflow and controls (Markdown)</a></li>
-<li><a href="/_impeller/docs/impeller_geometry_theory.md">Theory and equations (Markdown)</a></li></ul>
-<p>Move sliders or type values to update the geometry. Completed hub/shroud wall edits apply automatically. The three-blade profile, angle and thickness plots select actual conformal distance m′ or meridional distance m. Hover engineering labels for help. Invalid drafts retain the last valid geometry and disable configuration export.</p></body></html>""",
+<h1>Impeller geometry</h1><p>The geometry is defined by the meridional channel, the metal-angle distribution and the thickness distribution, then combined on curved stream surfaces.</p>
+<ul><li><a href="/_impeller/docs/README.md">Documentation overview (Markdown)</a></li>
+<li><a href="/_impeller/docs/hub_shroud_parametrization.md">Hub, shroud and nose parametrization (Markdown)</a></li>
+<li><a href="/_impeller/docs/angle_distributions.md">Metal-angle distributions (Markdown)</a></li>
+<li><a href="/_impeller/docs/thickness_parametrizations.md">Blade thickness parametrizations (Markdown)</a></li>
+<li><a href="/_impeller/docs/blade_construction.md">Construction of the 3D blades (Markdown)</a></li>
+<li><a href="/_impeller/README.md">Workflow and controls (Markdown)</a></li></ul>
+<p>Select a design menu, hub or shroud section, and its parametrization. Type descriptive inputs or drag linked handles in the Three.js plots. Peak thickness uses left-drag; maximum location uses right-drag or Alt-left-drag. Thickness can be specified in millimetres or ratios to meridional blade length. Python previews the edited curve during dragging; the rest of the geometry rebuilds after release. The blade view offers coordinate charts, Cartesian projections and a displayed-blade count.</p></body></html>""",
             mimetype="text/html",
         )
 
@@ -275,12 +413,39 @@ def create_app(initial_config=None):
     def document(filename):
         from flask import abort
 
-        if filename not in {"README.md", "impeller_geometry_theory.md"}:
+        if filename not in {
+            "README.md",
+            "hub_shroud_parametrization.md",
+            "thickness_parametrizations.md",
+            "angle_distributions.md",
+            "blade_construction.md",
+        }:
             abort(404)
-        path = model.DEFAULT_CASE.parents[1] / filename
+        path = model.DEFAULT_CASE.parents[1] / "docs" / filename
         if not path.is_file():
             abort(404)
         return send_file(path, mimetype="text/plain; charset=utf-8")
+
+    @app.server.get("/_impeller/README.md")
+    def workflow_document():
+        return send_file(
+            model.DEFAULT_CASE.parents[1] / "README.md",
+            mimetype="text/plain; charset=utf-8",
+        )
+
+    @app.server.get("/_impeller/parametrization_figures/<filename>")
+    def documentation_figure(filename):
+        from flask import abort
+
+        if filename != Path(filename).name or Path(filename).suffix not in {
+            ".svg",
+            ".json",
+        }:
+            abort(404)
+        path = model.DEFAULT_CASE.parents[1] / "parametrization_figures" / filename
+        if not path.is_file():
+            abort(404)
+        return send_file(path)
 
     return app
 

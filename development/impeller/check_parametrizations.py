@@ -1,4 +1,4 @@
-"""Exercise the three Python wall families and independent tangent inputs."""
+"""Exercise the four Python wall families and independent tangent inputs."""
 
 import json
 import math
@@ -80,7 +80,8 @@ def main():
             labels = {
                 "ellipse": "Elliptic arcs",
                 "cubic_bezier": "Cubic B\u00e9zier (4 points)",
-                "smooth_bezier": "Smooth B\u00e9zier + bow (custom)",
+                "quintic_bezier": "Quintic B\u00e9zier (6 points)",
+                "smooth_bezier": "B\u00e9zier + bow (7 points, custom)",
             }
 
             def choose(family):
@@ -142,29 +143,37 @@ def main():
                 for family, count, tangents, bows in [
                     ("ellipse", 2, 0, 0),
                     ("cubic_bezier", 4, 4, 0),
+                    ("quintic_bezier", 6, 4, 0),
                     ("smooth_bezier", 7, 4, 2),
                 ]:
                     choose(family)
                     page.wait_for_function(
-                        "count=>document.querySelectorAll('#wall-parameter-handles [data-control-point]').length===2*count",
+                        "count=>document.querySelectorAll('#wall-parameter-handles [data-control-point]:is([data-wall=hub],[data-wall=shroud])').length===2*count",
                         arg=count,
                     )
                     assert (
                         page.locator(
-                            "#wall-parameter-handles [data-kind=tangent]"
+                            "#wall-parameter-handles [data-kind=tangent]:is([data-wall=hub],[data-wall=shroud])"
                         ).count()
                         == tangents
                     )
                     assert (
-                        page.locator("#wall-parameter-handles [data-kind=bow]").count()
+                        page.locator(
+                            "#wall-parameter-handles [data-kind=bow]:is([data-wall=hub],[data-wall=shroud])"
+                        ).count()
                         == bows
                     )
                     assert (
                         page.locator(".wall-angle-handle, .wall-angle-dot").count() == 0
                     )
-                    assert page.locator(".wall-angle-glyph").count() == tangents
+                    assert (
+                        page.locator(
+                            "#wall-parameter-handles :is([data-wall=hub],[data-wall=shroud]) .wall-angle-glyph"
+                        ).count()
+                        == tangents
+                    )
                     polygons = page.locator(
-                        "#wall-parameter-handles .wall-control-polygon"
+                        "#wall-parameter-handles .wall-control-polygon:is([data-wall=hub],[data-wall=shroud])"
                     )
                     assert polygons.count() == (0 if family == "ellipse" else 2)
                     for polygon in polygons.all():
@@ -182,6 +191,12 @@ def main():
                     else:
                         open_ancestors(field("hub.inlet_angle_deg"))
                         expect(field("hub.inlet_angle_deg")).to_be_visible()
+                    if family != "smooth_bezier":
+                        expect(page.locator("#impeller-hub-bow-controls")).to_be_hidden()
+                        expect(page.locator("#impeller-shroud-bow-controls")).to_be_hidden()
+                    if family == "quintic_bezier":
+                        assert page.locator("#wall-parameter-handles [data-kind=derived][data-wall=hub]").count() == 2
+                        assert page.locator("#wall-parameter-handles [data-kind=derived][data-wall=shroud]").count() == 2
                     if family == "smooth_bezier":
                         open_ancestors(field("hub.bow"))
                         expect(field("hub.bow")).to_be_visible()
@@ -211,18 +226,19 @@ def main():
                 record(
                     "All four precise tangent lengths remain unchanged after sidebar angle edits"
                 )
-                choose("smooth_bezier")
-                for wall in ("hub", "shroud"):
-                    for end in ("inlet", "outlet"):
-                        edit(
-                            wall + "." + end + "_angle_deg",
-                            config()[wall][end + "_angle_deg"] + 3,
-                        )
-                        assert lengths() == before
-                        assert_actual_lengths(before)
+                for family in ("quintic_bezier", "smooth_bezier"):
+                    choose(family)
+                    for wall in ("hub", "shroud"):
+                        for end in ("inlet", "outlet"):
+                            edit(
+                                wall + "." + end + "_angle_deg",
+                                config()[wall][end + "_angle_deg"] + 3,
+                            )
+                            assert lengths() == before
+                            assert_actual_lengths(before)
                 choose("cubic_bezier")
                 record(
-                    "Both Bezier families preserve actual Cartesian handle distances when angles rotate"
+                    "All three Bezier families preserve actual Cartesian handle distances when angles rotate"
                 )
                 polygon = page.locator(".wall-control-polygon[data-wall=hub]")
                 old_polygon = polygon.get_attribute("points")
@@ -251,6 +267,9 @@ def main():
                     "Right-dragging the tangent control point preserves Cartesian distance and updates the dotted polygon"
                 )
                 # A real slider interaction must still edit the length after synchronization.
+                slider_toggle = page.locator("#impeller-inspector-sliders")
+                if slider_toggle.get_attribute("aria-pressed") != "true":
+                    slider_toggle.click()
                 slider_id = json.dumps(
                     {"path": "hub.inlet_tangent_length_m", "type": "impeller-slider"},
                     separators=(",", ":"),
@@ -269,7 +288,7 @@ def main():
                 edit("hub.bow", 0.0123)
                 edit("shroud.bow", -0.004321)
                 retained = lengths()
-                for family in ["ellipse", "cubic_bezier", "smooth_bezier"]:
+                for family in ["ellipse", "cubic_bezier", "quintic_bezier", "smooth_bezier"]:
                     choose(family)
                 assert lengths() == retained
                 assert (
@@ -279,13 +298,14 @@ def main():
                 record(
                     "Switching families retains independent tangent and bow settings"
                 )
+                choose("quintic_bezier")
                 with page.expect_download() as download:
                     page.locator("#impeller-yaml-download-button").click()
                 target = output / "selected_family.yaml"
                 download.value.save_as(target)
                 saved = yaml.safe_load(target.read_text(encoding="utf-8"))
                 assert saved == config()
-                assert saved["meridional_family"] == "smooth_bezier"
+                assert saved["meridional_family"] == "quintic_bezier"
                 record(
                     "YAML export records the selected parametrization and its precise parameters"
                 )

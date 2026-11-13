@@ -111,6 +111,8 @@ def test_real_disk_covers_full_channel_and_rounded_blade_roots():
         ("nose_length_m", np.nan),
         ("nose_length_m", True),
         ("nose_samples", 4),
+        ("validate_geometry", None),
+        ("validate_geometry", 1),
     ],
 )
 def test_invalid_dimensions_and_sampling_are_rejected(name, value):
@@ -127,6 +129,39 @@ def test_hub_crossing_simple_front_face_is_rejected():
     )
     with pytest.raises(ValueError, match="crosses the simple disk closing faces"):
         build_disk(result)
+
+
+def test_intersecting_reference_disk_remains_available_in_permissive_mode():
+    result = linear_hub_result()
+    points = np.array([[0.0, 1.0], [-0.5, 0.8], [0.5, 0.7], [1.0, 2.0]])
+    stations = np.linspace(0.0, 1.0, len(points))
+    result.mapping.section(0).from_prime = lambda u: np.column_stack(
+        [np.interp(u, stations, points[:, axis]) for axis in range(2)]
+    )
+    with pytest.raises(ValueError, match="crosses the simple disk closing faces"):
+        build_disk(result)
+    disk = build_disk(result, validate_geometry=False)
+    assert np.isfinite(disk.profile_zr).all()
+    assert np.isfinite(disk.mesh.vertices).all()
+    assert disk.metadata["geometry_validated"] is False
+    assert disk.metadata["surface_quality"] == disk.mesh.quality()
+
+
+def test_large_nose_control_point_can_extend_far_above_the_hub():
+    result = linear_hub_result()
+    disk = build_disk(
+        result,
+        bore_radius_m=0,
+        nose_length_m=0.5,
+        nose_tip_radius_m=400,
+        validate_geometry=False,
+        angular_samples=32,
+    )
+    controls = np.asarray(disk.metadata["nose_control_points_zr_m"])
+    assert controls[1, 1] > 3 * controls[-1, 1]
+    assert disk.nose_profile_zr[:, 1].max() > 3 * controls[-1, 1]
+    assert np.isfinite(disk.mesh.vertices).all()
+    assert disk.metadata["nose_tip_radius_m"] == 400
 
 
 def test_solid_flat_front_disk_has_known_volume_and_welded_axis_poles():
@@ -175,8 +210,8 @@ def test_rounded_nose_matches_tip_and_hub_tangents_and_preserves_hub():
     controls = np.array(disk.metadata["nose_control_points_zr_m"])
     assert_allclose(controls[0], [-0.5, 0])
     assert_allclose(controls[-1], [0, 1])
-    tip_tangent = 3 * (controls[1] - controls[0])
-    join_tangent = 3 * (controls[-1] - controls[-2])
+    tip_tangent = 5 * (controls[1] - controls[0])
+    join_tangent = 5 * (controls[-1] - controls[-2])
     assert tip_tangent[0] == 0 and tip_tangent[1] > 0
     assert_allclose(
         join_tangent / np.linalg.norm(join_tangent), np.array([2, 1]) / np.sqrt(5)
@@ -227,12 +262,13 @@ def test_disk_configuration_is_used_and_explicit_keywords_override_it():
     assert legacy.metadata["back_thickness_m"] == 0.2
 
 
-def test_rounded_nose_requires_solid_centre_and_valid_join_direction():
+def test_rounded_nose_requires_solid_centre_and_finite_nonzero_join_tangent():
     with pytest.raises(ValueError, match="bore_radius_m=0"):
         build_disk(linear_hub_result(), nose_length_m=0.5)
-    with pytest.raises(ValueError, match="nose_length_m is too long"):
-        build_disk(linear_hub_result(), bore_radius_m=0, nose_length_m=5)
+    # The quintic cap does not inherit the old cubic's axial-length restriction.
+    disk = build_disk(linear_hub_result(), bore_radius_m=0, nose_length_m=5)
+    assert disk.mesh.signed_volume > 0
     result = linear_hub_result()
-    result.mapping.section(0).derivative = lambda u: np.array([-2.0, 1.0])
-    with pytest.raises(ValueError, match="pointing downstream"):
+    result.mapping.section(0).derivative = lambda u: np.array([0.0, 0.0])
+    with pytest.raises(ValueError, match="nonzero hub tangent"):
         build_disk(result, bore_radius_m=0, nose_length_m=0.5)

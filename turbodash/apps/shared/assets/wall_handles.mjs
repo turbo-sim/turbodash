@@ -11,7 +11,7 @@ function sorted(value) {
 }
 const signature = config => JSON.stringify(sorted(wallState(config)));
 const svgNamespace = 'http://www.w3.org/2000/svg';
-const colorFor = name => ({hub:'#176b89',shroud:'#d16b27',nose:'#c88a2c'}[name]);
+const colorFor = name => ({hub:'#176b89',shroud:'#d16b27',nose:'#c88a2c',hub_continuation:'#8b6b3c'}[name]);
 let history = null;
 const bowEnabled = config => (config.meridional_family || 'smooth_bezier')==='smooth_bezier';
 
@@ -112,6 +112,8 @@ export function installHandles(session, descriptors, transport) {
         pointerEvents: 'none', zIndex: '3', overflow: 'hidden', touchAction: 'none'});
     const style = svgElement('style');
     style.textContent = `
+        #wall-editor-viewport[data-nose-preview] #wall-editor-overlay [data-name="Hub nose"],
+        #wall-editor-viewport[data-nose-preview] #wall-editor-overlay [data-name="Hub continuation"] {visibility:hidden}
         .wall-parameter-handle {outline:none;cursor:grab;pointer-events:all}
         .wall-parameter-handle:active {cursor:grabbing}
         .wall-control-point:hover .wall-handle-label {display:block}
@@ -178,7 +180,8 @@ export function installHandles(session, descriptors, transport) {
     function makeHandle(name, handle) {
         const interactive = handle.kind !== 'locked';
         const group = svgElement('g', {'data-wall': name, 'data-index': handle.index,
-            'data-kind': handle.kind, class: interactive ? 'wall-parameter-handle' : 'wall-free-handle'});
+            'data-kind': handle.kind,'data-parameter-path':[handle.path,handle.angle_path].filter(Boolean).join(' '),
+            class: interactive ? 'wall-parameter-handle' : 'wall-free-handle'});
         const title = svgElement('title');
         title.textContent = handle.label;
         const arrows = svgElement('path', {class: 'wall-handle-arrows', fill: 'none',
@@ -215,21 +218,23 @@ export function installHandles(session, descriptors, transport) {
     }
 
     function makePoint(name, index) {
-        const derived=!(descriptors[name] || []).some(handle=>handle.index===index && handle.kind!=='bow');
+        const derived=name==='nose' ? ![0,1].includes(index):!(descriptors[name] || []).some(handle=>handle.index===index && handle.kind!=='bow');
         const group=svgElement('g',{'data-wall':name,'data-control-point':index,
             'data-kind':derived?'derived':'control-point',class:'wall-control-point'});
         const title=svgElement('title');
-        title.textContent=`${name==='hub'?'Hub':'Shroud'} P${index}${derived?' - automatically derived':''}`;
+        const prefix=name==='nose'?'N':'P',wallLabel={hub:'Hub',shroud:'Shroud',nose:'Nose'}[name];
+        title.textContent=`${wallLabel} ${prefix}${index}${derived?' - automatically derived':''}`;
         group.append(title,svgElement('circle',{r:derived?3.3:2.5,fill:colorFor(name),
             stroke:'white','stroke-width':1,opacity:derived ? 0.75 : 0.45}));
         const label=svgElement('text',{x:7,y:-7,class:'wall-handle-label'});
-        label.textContent='P'+index;group.append(label);
+        label.textContent=prefix+index;group.append(label);
         group.addEventListener('pointerdown',event=>{event.preventDefault();event.stopPropagation();});
         pointGroup.append(group);points.set(name+':'+index,{name,index,group});
     }
 
     function effectiveHandle(name,handle) {
-        if(name==='nose') return preview?.nose_handle || handle;
+        if(name==='nose') return preview?.nose_handles?.find(item=>item.index===handle.index)
+            || (handle.index===0 ? preview?.nose_handle:null) || handle;
         return preview?.parameter_handles?.[name]?.find(item=>item.index===handle.index) || handle;
     }
 
@@ -265,15 +270,28 @@ export function installHandles(session, descriptors, transport) {
             owner.options.aspect = null;
             owner.resize();
         }
-        const nose=session.overlay?.nose_handle;
-        if(nose && groups.has('nose:0')) groups.get('nose:0').handle=nose;
-        else if(nose) makeHandle('nose',nose);
-        else if(groups.has('nose:0')) {groups.get('nose:0').group.remove();groups.delete('nose:0');}
+        const noseHandles=preview?.nose_handles || session.overlay?.nose_handles
+            || (session.overlay?.nose_handle ? [session.overlay.nose_handle]:[]);
+        const noseIndices=new Set(noseHandles.map(handle=>handle.index));
+        for(const [key,record] of groups) {
+            if(record.name==='nose' && !noseIndices.has(record.handle.index)) {
+                record.group.remove();groups.delete(key);
+            }
+        }
+        for(const nose of noseHandles) {
+            const key='nose:'+nose.index;
+            if(groups.has(key)) groups.get(key).handle=nose; else makeHandle('nose',nose);
+        }
+        const nosePoints=preview?.nose_control_points ?? session.overlay?.nose_control_points ?? [];
+        for(const [key,record] of points) {
+            if(record.name==='nose' && record.index>=nosePoints.length) {record.group.remove();points.delete(key);}
+        }
+        for(let index=0;index<nosePoints.length;index++) if(!points.has('nose:'+index)) makePoint('nose',index);
         if (svg.parentNode !== owner.viewport) owner.viewport.append(svg);
         const visible = owner.is2D && owner.viewMode === 'xy' && owner.handleCheck.checked;
         svg.style.display = visible ? '' : 'none';
         svg.setAttribute('viewBox', `0 0 ${owner.viewport.clientWidth} ${owner.viewport.clientHeight}`);
-        const controlPoints=preview?.wall_control_points || transport.controlPoints;
+        const controlPoints={...(preview?.wall_control_points || transport.controlPoints),nose:nosePoints};
         polygonGroup.replaceChildren();
         polygonGroup.style.display=owner.netCheck?.checked===false ? 'none':'';
         for(const [name,coordinates] of Object.entries(controlPoints || {})) {
@@ -298,6 +316,7 @@ export function installHandles(session, descriptors, transport) {
             const point=dragging?gesture.position:handle.position,p=project(point);
             group.setAttribute('transform', `translate(${p[0]} ${p[1]})`);
             group.setAttribute('aria-valuenow',handle.value);
+            group.classList.toggle('impeller-linked-point',(group.dataset.parameterPath || '').split(' ').includes(window.__impellerInspectorPath));
             const label=group.querySelector('.wall-handle-label');
             const value=Number(handle.value.toPrecision(5));
             if(handle.kind==='tangent') {
@@ -329,6 +348,7 @@ export function installHandles(session, descriptors, transport) {
                     `rotate(${Math.atan2(q[1]-p[1],q[0]-p[0])*180/Math.PI})`);
             }
         }
+        root.toggleAttribute('data-nose-preview', !!preview?.curves && Object.hasOwn(preview.curves,'nose'));
         previewGroup.replaceChildren();
         for (const [name, coordinates] of Object.entries(preview?.curves || {})) {
             previewGroup.append(svgElement('polyline', {points: coordinates.map(project).map(p => p.join(',')).join(' '),
@@ -374,6 +394,7 @@ export function installHandles(session, descriptors, transport) {
         if(!mode || busy() || disposed || gesture) return;
         event.preventDefault();event.stopPropagation();
         previewRequests.clear();
+        window.__impellerRevealParameter?.({panel:'channel',path:mode==='angle' ? handle.angle_path:handle.path,section:name});
         const group=groups.get(name+':'+handle.index).group;
         group.focus();group.setAttribute('data-drag-mode',mode);
         const pointer=world(event);
@@ -439,10 +460,12 @@ export function installHandles(session, descriptors, transport) {
         if (!sign || busy()) return;
         if(handle.kind==='tangent' && event.altKey) {keyAngle(event,name,handle);return;}
         event.preventDefault(); event.stopPropagation();
+        window.__impellerRevealParameter?.({panel:'channel',path:handle.path,section:name});
         const step = sign * (event.shiftKey ? 0.1 : 1) * (handle.unit === 'mm' ? 0.25 : handle.kind === 'bow' ? 0.005 : 0.01);
         const position = handle.position.map((value, axis) => value + step * handle.displacement_per_value[axis]);
         transport.commit({commit: {parameter_edit: {name, index: handle.index, position,
-            ...(name==='nose'?{nose_handle:session.overlay?.nose_handle}:{})}}});
+            ...(name==='nose'?{nose_handle:session.overlay?.nose_handle}:{}),
+            ...(name==='nose' && handle.index===1 ? {parameter_delta:step}:{})}}});
         updateButtons();
     }
 
@@ -450,6 +473,7 @@ export function installHandles(session, descriptors, transport) {
         const sign={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[event.key];
         if(!sign || busy()) return;
         event.preventDefault();event.stopPropagation();
+        window.__impellerRevealParameter?.({panel:'channel',path:handle.angle_path,section:name});
         transport.commit({commit:{parameter_edit:{name,index:handle.index,position:handle.position,
             mode:'angle',angle_deg:handle.angle_deg+sign*(event.shiftKey ? 0.1 : 1)}}});
         updateButtons();
@@ -535,6 +559,7 @@ export function installHandles(session, descriptors, transport) {
             root.removeEventListener('contextmenu',contextMenu,true);
             root.removeEventListener('click', click, true);
             root.removeEventListener('keydown', keydown, true);
+            root.removeAttribute('data-nose-preview');
             svg.remove();
         },
     };

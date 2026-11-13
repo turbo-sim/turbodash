@@ -39,8 +39,19 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def shared_hashes():
-    paths = sorted((ROOT / "turbodash/geometry/blade_parametrization").glob("*.py"))
+def shared_hashes(relative_paths=None):
+    """Hash the recorded dependencies, or inventory the package for a new capture.
+
+    An immutable reference pins the files its archived source used. Optional
+    modules added later are not dependencies of that archived implementation.
+    """
+    package = (ROOT / "turbodash/geometry/blade_parametrization").resolve()
+    if relative_paths is None:
+        paths = sorted(package.glob("*.py"))
+    else:
+        paths = sorted((ROOT / relative_path).resolve() for relative_path in relative_paths)
+        if any(path.parent != package or path.suffix != ".py" for path in paths):
+            raise AssertionError("Frozen shared dependency leaves the scalar package.")
     return {str(p.relative_to(ROOT)).replace("\\", "/"): sha256(p) for p in paths}
 
 
@@ -236,7 +247,7 @@ def load_manifest():
     manifest = json.loads(path.read_text(encoding="utf-8"))
     if manifest["archive_sha256"] != ARCHIVE_SHA256 or sha256(REFERENCE / "impeller_source.zip") != ARCHIVE_SHA256:
         raise AssertionError("Frozen source archive changed.")
-    if manifest["shared_dependencies"] != shared_hashes():
+    if manifest["shared_dependencies"] != shared_hashes(manifest["shared_dependencies"]):
         raise AssertionError("Shared scalar dependencies changed since reference capture.")
     for item in manifest["cases"]:
         if sha256(REFERENCE / item["array_file"]) != item["array_sha256"]:

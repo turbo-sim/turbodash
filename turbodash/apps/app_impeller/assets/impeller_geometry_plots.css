@@ -1,0 +1,43 @@
+/* Geometry styling follows visualization.matplotlib_style.set_plot_options. */
+.impeller-three-plot{position:relative;min-width:0;height:335px;overflow:hidden;background:#fff;touch-action:none}
+.impeller-three-canvas,.impeller-three-overlay{position:absolute;inset:0;width:100%;height:100%}
+.impeller-three-overlay{pointer-events:none;font-family:"Segoe UI",Arial,sans-serif;color:#000}
+.impeller-three-axes,.impeller-three-handles{position:absolute;inset:0;pointer-events:none}
+.impeller-three-frame{position:absolute;box-sizing:border-box;border:1.25px solid #000;pointer-events:none}
+.impeller-three-tick{position:absolute;font-size:15px;line-height:1.1;color:#000;white-space:nowrap;font-variant-numeric:tabular-nums}
+.impeller-three-x-tick{transform:translateX(-50%)}.impeller-three-y-tick{transform:translate(-100%,-50%)}
+.impeller-three-tick-mark{position:absolute;background:#000;pointer-events:none}
+.impeller-three-axis-label{position:absolute;font-size:18px;line-height:1.2;white-space:nowrap;color:#000}
+.impeller-three-x-label{bottom:3px;transform:translateX(-50%)}.impeller-three-y-label{left:18px;transform:translate(-50%,-50%) rotate(-90deg);transform-origin:center}
+.impeller-three-handle{position:absolute;transform:translate(-50%,-50%);width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;pointer-events:auto;cursor:grab;outline:none;touch-action:none}
+.impeller-three-handle::after{content:"";position:absolute;inset:9px;border-radius:50%;background:#fff;border:2.5px solid var(--handle-color,#0072bd);box-shadow:0 0 0 1px #fff;z-index:2}
+.impeller-three-handle:hover::after,.impeller-three-handle:focus-visible::after,.impeller-three-handle.impeller-linked-point::after{border-width:2.5px;box-shadow:0 0 0 3px #fff,0 0 0 5px #0003}
+.impeller-three-handle:active{cursor:grabbing}
+.impeller-three-handle.derived{pointer-events:none;width:24px;height:24px}
+.impeller-three-handle.derived::after{inset:10px;border:0;background:var(--handle-color,#edb120);opacity:.65;box-shadow:none}
+.impeller-three-handle-glyph{position:absolute;left:50%;top:50%;width:48px;height:48px;transform:translate(-50%,-50%);overflow:visible;pointer-events:none;z-index:1;color:var(--handle-color,#0072bd)}
+.impeller-three-handle .gesture-arrow{fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;opacity:.6}
+.impeller-three-handle .gesture-arrow.right{stroke-dasharray:4 3;opacity:.45}
+.impeller-three-handle .gesture-head{fill:currentColor;stroke:none;opacity:.7}
+.impeller-three-handle .gesture-head.right{opacity:.45}
+.impeller-three-handle:hover .gesture-arrow,.impeller-three-handle:focus-visible .gesture-arrow,.impeller-three-handle.impeller-linked-point .gesture-arrow{opacity:1;stroke-width:3.2}
+.impeller-three-legend{position:absolute;left:84px;top:2px;display:flex;gap:16px;pointer-events:auto}
+.impeller-three-legend button{border:0;background:none;padding:4px 0;font-family:inherit;font-size:15px;color:#000;cursor:pointer}
+.impeller-three-legend button:before{content:"";display:inline-block;width:22px;height:2.5px;background:var(--section-color);margin:0 7px 3px 0}
+.impeller-three-legend button.active{color:#000;font-weight:600}
+/* Gesture explanations remain in native hover titles and accessible labels. */
+.impeller-three-tooltip{display:none}
+.impeller-plot-actions,.impeller-three-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.impeller-plot-actions button,.impeller-three-toolbar button{border:1px solid #bfd0da;border-radius:4px;background:#fff;color:#000;font-family:inherit;font-size:12px;padding:5px 9px;cursor:pointer}
+.impeller-plot-actions button:hover,.impeller-three-toolbar button:hover{background:#edf5f8;border-color:#7eabbf}
+.impeller-plot-actions button:disabled,.impeller-three-toolbar button:disabled{opacity:.4;cursor:default}
+.impeller-three-toolbar{padding:8px 12px;border-bottom:1px solid #dce6ec;gap:10px;background:#fff}
+.impeller-view-selector{flex:1;min-width:230px;font-size:12px}.impeller-displayed-blades{display:flex;gap:7px;align-items:center;font-size:12px;color:#000;white-space:nowrap}
+.impeller-displayed-blades input{width:61px;border:1px solid #bfd0da;border-radius:4px;padding:6px 7px;font:inherit;color:#000;background:#fff}
+.impeller-distribution-panel>.impeller-profile-section-selector{padding:6px 12px}
+.impeller-three-toolbar>.impeller-coordinate-selector{flex:1;min-width:180px}
+.impeller-three-toolbar .Select-control{font-size:12px}
+.impeller-three-toolbar > .impeller-coordinate-selector{display:block!important;flex:1 1 260px!important;width:260px!important;min-width:200px!important;max-width:100%!important}
+#impeller-angle-coordinate,#impeller-thickness-coordinate{display:block;flex:1 1 260px;width:260px;min-width:200px;max-width:100%}
+#impeller-angle-coordinate>.Select,#impeller-thickness-coordinate>.Select{display:block;width:100%;max-width:100%}
+@media(max-width:520px){.impeller-three-axis-label{font-size:18px}.impeller-three-tick{font-size:15px}.impeller-three-legend{gap:12px}.impeller-three-handle-glyph{width:48px;height:48px}}

@@ -10,6 +10,16 @@ from turbodash.apps.app_impeller import controls, plots
 from turbodash.geometry.impeller import build_impeller, load_config
 
 
+def walk(component):
+    yield component
+    children = getattr(component, "children", None)
+    if isinstance(children, (list, tuple)):
+        for child in children:
+            yield from walk(child)
+    elif children is not None and not isinstance(children, (str, int, float)):
+        yield from walk(children)
+
+
 @pytest.fixture(scope="module")
 def geometry():
     config = load_config(
@@ -60,7 +70,7 @@ def test_shared_hub_shroud_figures_match_evaluated_sections(geometry):
     )
 
 
-def test_control_batch_order_matches_rendered_fields(geometry):
+def test_control_batch_covers_each_rendered_field_once(geometry):
     def walk(component):
         yield component
         children = getattr(component, "children", None)
@@ -78,7 +88,8 @@ def test_control_batch_order_matches_rendered_fields(geometry):
             numeric_paths.append(identity["path"])
         elif identity in ("impeller-rake-mode", "impeller-angle-interpolation"):
             dropdowns[identity] = component
-    assert numeric_paths == list(controls.FIELD_PATHS)
+    assert len(numeric_paths) == len(set(numeric_paths))
+    assert set(numeric_paths) == set(controls.FIELD_PATHS)
     view = controls.control_view(geometry.config)
     disabled = dict(zip(controls.FIELD_PATHS, view["disabled"]))
     assert disabled["sections.-1.stacking_offset_deg"]
@@ -106,7 +117,9 @@ def test_primary_axial_control_uses_the_hub_outlet_endpoint(geometry, angle):
     assert "dimensions.axial_length" not in controls.FIELD_SPECS
 
 
-@pytest.mark.parametrize("family", ["ellipse", "cubic_bezier", "smooth_bezier"])
+@pytest.mark.parametrize(
+    "family", ["ellipse", "cubic_bezier", "quintic_bezier", "smooth_bezier"]
+)
 def test_wall_fields_follow_family_and_smooth_bow_is_always_available(geometry, family):
     from copy import deepcopy
 
@@ -135,11 +148,11 @@ def test_wall_fields_follow_family_and_smooth_bow_is_always_available(geometry, 
         )
 
 
-def test_channel_family_dropdown_contains_all_three_options(geometry):
+def test_channel_family_dropdown_contains_all_four_options(geometry):
     sidebar = controls.sidebar(geometry.config)
     selector = next(
         child
-        for child in sidebar.children
+        for child in walk(sidebar)
         if getattr(child, "className", None)
         == "impeller-select-field impeller-family-selector"
     )
@@ -149,6 +162,7 @@ def test_channel_family_dropdown_contains_all_three_options(geometry):
     assert [option["value"] for option in dropdown.options] == [
         "ellipse",
         "cubic_bezier",
+        "quintic_bezier",
         "smooth_bezier",
     ]
 
@@ -188,7 +202,7 @@ def test_disk_and_refinement_controls_live_only_in_the_sidebar(geometry):
     )
     sidebar_ids = [getattr(item, "id", None) for item in walk(sidebar)]
     channel_ids = [getattr(item, "id", None) for item in walk(channel)]
-    moved_ids = ("impeller-disk-settings", "wall-clear", "wall-apply", "wall-notice")
+    moved_ids = ("impeller-disk-settings", "wall-clear")
     for identity in moved_ids:
         assert sidebar_ids.count(identity) == 1
         assert identity not in channel_ids
@@ -197,13 +211,30 @@ def test_disk_and_refinement_controls_live_only_in_the_sidebar(geometry):
         for item in walk(sidebar)
         if getattr(item, "id", None) == "impeller-disk-settings"
     )
-    assert disk_group.open is False
+    assert disk_group.id == "impeller-disk-settings"
+    nose_group = next(
+        item
+        for item in walk(sidebar)
+        if getattr(item, "id", None) == "impeller-nose-settings"
+    )
+    assert nose_group.open is False
+    nose_paths = [
+        item.id["path"]
+        for item in walk(nose_group)
+        if isinstance(getattr(item, "id", None), dict)
+        and item.id.get("type") == "impeller-number"
+    ]
+    assert nose_paths == ["disk.nose_length_m", "disk.nose_tip_radius_m"]
+    assert sidebar_ids.index("impeller-nose-settings") < sidebar_ids.index(
+        "impeller-disk-settings"
+    )
     paths = [
         identity["path"]
         for identity in sidebar_ids
         if isinstance(identity, dict) and identity.get("type") == "impeller-number"
     ]
-    assert paths == list(controls.FIELD_PATHS)
+    assert set(paths) == set(controls.FIELD_PATHS)
+    assert len(paths) == len(set(paths))
     assert [path for path in paths if path.startswith("disk.")] == [
         path for path in controls.FIELD_PATHS if path.startswith("disk.")
     ]
@@ -226,6 +257,7 @@ def test_nose_length_requires_a_solid_centre(geometry):
         zip(controls.FIELD_PATHS, controls.control_view(config)["disabled"])
     )
     assert disabled["disk.nose_length_m"]
+    assert disabled["disk.nose_tip_radius_m"]
     assert not disabled["disk.bore_radius_m"]
 
 
@@ -252,8 +284,137 @@ def test_default_app_selects_four_point_bezier():
     assert config["meridional_family"] == "cubic_bezier"
     selector = next(
         child
-        for child in controls.sidebar(config).children
+        for child in walk(controls.sidebar(config))
         if getattr(child, "className", None)
         == "impeller-select-field impeller-family-selector"
     ).children[1]
     assert selector.value == "cubic_bezier"
+
+
+def test_task_inspector_keeps_main_blade_count_visible_before_categories(geometry):
+    sidebar = controls.sidebar(geometry.config)
+    top = sidebar.children[0]
+    assert top.className == "impeller-inspector-top"
+    top_nodes = list(walk(top))
+    numeric_paths = [
+        node.id["path"]
+        for node in top_nodes
+        if isinstance(getattr(node, "id", None), dict)
+        and node.id.get("type") == "impeller-number"
+    ]
+    assert numeric_paths == ["blade_count", "construction.splitter_length_fraction"]
+    tab_buttons = [node for node in top_nodes if getattr(node, "role", None) == "tab"]
+    assert [
+        node.to_plotly_json()["props"]["data-inspector-tab"] for node in tab_buttons
+    ] == ["channel", "angles", "thickness", "row"]
+    panels = [
+        node for node in walk(sidebar) if getattr(node, "role", None) == "tabpanel"
+    ]
+    assert [node.id for node in panels] == [
+        "impeller-inspector-channel",
+        "impeller-inspector-angles",
+        "impeller-inspector-thickness",
+        "impeller-inspector-row",
+    ]
+    for panel, tab in zip(panels, tab_buttons):
+        assert panel.to_plotly_json()["props"]["aria-labelledby"] == tab.id
+        assert tab.to_plotly_json()["props"]["aria-controls"] == panel.id
+    assert panels[0].style["display"] == "block"
+    assert all(panel.style["display"] == "none" for panel in panels[1:])
+
+
+def test_single_column_inspector_preserves_independent_hub_shroud_inputs(geometry):
+    sidebar = controls.sidebar(geometry.config)
+    nodes = list(walk(sidebar))
+    assert not any(
+        getattr(node, "className", None) == "impeller-paired-row" for node in nodes
+    )
+    groups = [
+        node
+        for node in nodes
+        if getattr(node, "className", None) == "impeller-section-fields"
+    ]
+    assert len(groups) == 6
+    assert [
+        group.to_plotly_json()["props"]["data-control-section"] for group in groups
+    ] == ["hub", "shroud"] * 3
+    numeric = [
+        node.id["path"]
+        for node in nodes
+        if isinstance(getattr(node, "id", None), dict)
+        and node.id.get("type") == "impeller-number"
+    ]
+    sliders = [
+        node.id["path"]
+        for node in nodes
+        if isinstance(getattr(node, "id", None), dict)
+        and node.id.get("type") == "impeller-slider"
+    ]
+    assert numeric == sliders
+    assert set(numeric) == set(controls.FIELD_PATHS)
+    assert len(numeric) == len(set(numeric))
+
+
+def test_advanced_parameters_are_available_under_their_own_task(geometry):
+    sidebar = controls.sidebar(geometry.config)
+    nodes = list(walk(sidebar))
+    advanced = [
+        node
+        for node in nodes
+        if "impeller-inspector-advanced" in (getattr(node, "className", None) or "")
+    ]
+    assert advanced and all(node.open is False for node in advanced)
+    advanced_paths = {
+        node.id["path"]
+        for group in advanced
+        for node in walk(group)
+        if isinstance(getattr(node, "id", None), dict)
+        and node.id.get("type") == "impeller-number"
+    }
+    assert {
+        "dimensions.inlet_flow_angle_deg",
+        "dimensions.outlet_flow_angle_deg",
+        "blade_edges.leading_bow",
+        "blade_edges.trailing_bow",
+        "sections.0.thickness.shape_exponent",
+        "sections.-1.thickness.shape_exponent",
+    } <= advanced_paths
+    compatibility = next(
+        node
+        for node in nodes
+        if getattr(node, "className", None) == "impeller-inspector-compatibility"
+    )
+    assert compatibility.style["display"] == "none"
+    assert not any(
+        isinstance(getattr(node, "id", None), dict) for node in walk(compatibility)
+    )
+
+
+def test_family_selectors_are_shared_by_default_and_mixing_is_advanced(geometry):
+    nodes = list(walk(controls.sidebar(geometry.config)))
+    by_id = {
+        node.id: node for node in nodes if isinstance(getattr(node, "id", None), str)
+    }
+    for kind in ("angle", "thickness"):
+        assert by_id[f"impeller-{kind}-mixed-families"].value == []
+        assert by_id[f"impeller-{kind}-family-advanced"].open is False
+        assert by_id[f"impeller-{kind}-family-label"].children.startswith("Shared ")
+
+
+def test_loaded_mixed_control_section_opens_advanced_without_mutating_config(geometry):
+    from copy import deepcopy
+
+    config = deepcopy(geometry.config)
+    middle = deepcopy(config["sections"][0])
+    middle["v"] = 0.5
+    middle["camberline"]["family"] = "quartic_bezier"
+    config["sections"].insert(1, middle)
+    before = deepcopy(config)
+    nodes = list(walk(controls.sidebar(config)))
+    by_id = {
+        node.id: node for node in nodes if isinstance(getattr(node, "id", None), str)
+    }
+    assert by_id["impeller-angle-mixed-families"].value == ["independent"]
+    assert by_id["impeller-angle-family-advanced"].open is True
+    assert by_id["impeller-thickness-mixed-families"].value == []
+    assert config == before

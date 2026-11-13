@@ -9,15 +9,19 @@ import numpy as np
 from scipy.integrate import cumulative_simpson
 from scipy.interpolate import PchipInterpolator
 
-from ..blade_parametrization.geometry import turning_angle
+from .angles import family_of, integrated_tangent, metal_angle
 
 
 def _legacy_camber(section_map, control, u, integration_points):
     parameters = control["camberline"]
-    beta = turning_angle(u, parameters)
-    grid = np.linspace(0, 1, integration_points)
-    integral = cumulative_simpson(np.tan(turning_angle(grid, parameters)), x=grid, initial=0.0)
-    theta = np.deg2rad(control["stacking_offset_deg"]) + section_map.prime_length * PchipInterpolator(grid, integral)(u)
+    beta = metal_angle(u, parameters)
+    if family_of(parameters) == "turning":
+        grid = np.linspace(0, 1, integration_points)
+        integral = cumulative_simpson(np.tan(metal_angle(grid, parameters)), x=grid, initial=0.0)
+        values = PchipInterpolator(grid, integral)(u)
+    else:
+        values = integrated_tangent(u, parameters, integration_points)
+    theta = np.deg2rad(control["stacking_offset_deg"]) + section_map.prime_length * values
     return beta, theta
 
 
@@ -92,7 +96,9 @@ class RakeControl:
 def section_camber(section_map, control, u, integration_points, *, rake=None):
     """Evaluate the selected law and stacking, with the same per-span target."""
     beta, theta = _legacy_camber(section_map, control, u, integration_points)
-    details = {"law": "legacy_turning", "inactive_camberline_controls": []}
+    family = family_of(control["camberline"])
+    details = {"law": "legacy_turning" if family == "turning" else family,
+               "inactive_camberline_controls": [] if family == "turning" else ["turning_location", "turning_concentration", "interpolation"]}
     if rake is not None and rake.mode == "trailing_edge":
         theta = theta + rake.target(control["v"]) - theta[-1]
     details.update(

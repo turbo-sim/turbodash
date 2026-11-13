@@ -111,7 +111,13 @@ def _diagnostic_figures(result, disk):
 def write_report(result, path, *, blade, disk):
     """Write one portable HTML file, including libraries, meshes and SVG plots."""
     from turbodash.visualization.impeller_assets import inline_viewer_assets
-    from .output import _grid_surface, _plain, _wall_points, _selected_sections
+    from .output import (
+        _grid_surface,
+        _plain,
+        _wall_points,
+        _selected_sections,
+        blade_surface,
+    )
 
     # Resolve shared browser assets before doing the expensive report work.
     assets = inline_viewer_assets()
@@ -128,7 +134,11 @@ def write_report(result, path, *, blade, disk):
         | {
             "angular_samples": disk.metadata["angular_samples"],
             "hub_profile_samples": disk.metadata["hub_profile_samples"],
-            "face_regions": disk.face_regions.tolist() if getattr(disk, "face_regions", None) is not None else None,
+            "face_regions": (
+                disk.face_regions.tolist()
+                if getattr(disk, "face_regions", None) is not None
+                else None
+            ),
         },
         "shroud": mesh_data(shroud),
         "blade_count": result.blade_count,
@@ -138,6 +148,16 @@ def write_report(result, path, *, blade, disk):
         },
         "fingerprint": result.fingerprint,
     }
+    if getattr(result, "splitter", None) is not None:
+        splitter = result.splitter
+        payload["splitter"] = mesh_data(blade_surface(splitter)) | {
+            "edges": {
+                "leading": splitter.camber[:, 0].tolist(),
+                "trailing": splitter.camber[:, -1].tolist(),
+            }
+        }
+        payload["splitter_count"] = result.blade_count
+        payload["total_blade_count"] = 2 * result.blade_count
     payload_json = json.dumps(
         _plain(payload), separators=(",", ":"), allow_nan=False
     ).replace("</", "<\\/")
@@ -170,11 +190,23 @@ def write_report(result, path, *, blade, disk):
         float(np.max(disk.profile_zr[:, 0])) - float(np.max(disk.hub_profile_zr[:, 0]))
     )
     nose_mm = 1e3 * disk.metadata.get("nose_length_m", 0.0)
-    centre_label = f"Bore radius {bore_mm:.2f} mm" if bore_mm > 0 else "Solid centre · no shaft bore"
+    centre_label = (
+        f"Bore radius {bore_mm:.2f} mm"
+        if bore_mm > 0
+        else "Solid centre · no shaft bore"
+    )
     note = (
         "The disk follows the hub and blade-root extent with a flat back face. "
-        + (f"A {nose_mm:.2f} mm rounded nose extends the hub upstream. " if nose_mm > 0 else "")
-        + ("A cylindrical bore passes through the disk. " if bore_mm > 0 else "The centre is solid, with no shaft bore. ")
+        + (
+            f"A {nose_mm:.2f} mm rounded nose extends the hub upstream. "
+            if nose_mm > 0
+            else ""
+        )
+        + (
+            "A cylindrical bore passes through the disk. "
+            if bore_mm > 0
+            else "The centre is solid, with no shaft bore. "
+        )
         + "Disk and blades are displayed separately; the printable STL fuses them into one solid."
     )
     residual = rake["max_abs_rake_error_deg"]
@@ -220,6 +252,12 @@ def write_report(result, path, *, blade, disk):
         for key, title, caption in cards
     )
     name = escape(result.config["name"].replace("_", " "))
+    splitter_card = (
+        f"<div><span>Splitter blades</span><strong>{result.blade_count}"
+        f'<small> · {100 * result.config["construction"]["splitter_length_fraction"]:g}% length</small></strong></div>'
+        if getattr(result, "splitter", None) is not None
+        else ""
+    )
     document = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Impeller geometry | Turbodash</title><style>{_STYLE}</style></head>
@@ -231,6 +269,7 @@ def write_report(result, path, *, blade, disk):
 <div><span>Exit rake target</span><strong>{rake_label}</strong></div>
 <div><span>Leading-edge azimuth shift</span><strong>{leading_shift:+.2f}°</strong><small>shroud relative to hub</small></div>
 <div><span>Main blades</span><strong>{result.blade_count}</strong></div>
+{splitter_card}
 <div><span>Outlet diameter</span><strong>{2e3 * result.config['dimensions']['outlet_radius']:.1f}<small> mm</small></strong></div>
 </section>
 <section class="assembly" aria-label="Interactive impeller geometry">

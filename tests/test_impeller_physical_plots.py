@@ -6,7 +6,7 @@ import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 import pytest
 
-from turbodash.apps.app_impeller import model, plots
+from turbodash.apps.app_impeller import model, plots, thickness_controls
 from turbodash.geometry.blade_parametrization.geometry import (
     denton_thickness,
     turning_angle,
@@ -17,7 +17,8 @@ from turbodash.geometry.impeller.config import _section_thickness
 
 @pytest.fixture(scope="module")
 def case():
-    config = model.default_config()
+    # Preserve the rounded legacy law, including its side protrusions and seams.
+    config = thickness_controls.select_family(model.default_config(), "denton", "all")
     config["numerics"].update(
         streamwise_points=41, spanwise_points=5, integration_points=501
     )

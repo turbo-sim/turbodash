@@ -28,6 +28,7 @@ from turbodash.geometry.impeller.meridional import (
 from turbodash.geometry.impeller.meridional.curves import (
     CubicWallCurve,
     EllipseWallCurve,
+    QuinticWallCurve,
     WallCurve,
 )
 
@@ -142,7 +143,7 @@ def plot_walls(ax, ch, control=False, endpoints=True):
                 alpha=0.7,
                 zorder=2,
             )
-            derived = [2, 3, 4] if len(cp) == 7 else []
+            derived = [2, 3, 4] if len(cp) == 7 else [2, 3] if len(cp) == 6 else []
             for i, point in enumerate(cp):
                 ax.scatter(
                     *(point * 1000),
@@ -173,6 +174,11 @@ def plot_walls(ax, ch, control=False, endpoints=True):
                         6: (-26, 7),
                     },
                 }
+                if len(cp) == 6:
+                    offsets = {
+                        "hub": {0: (-22, -14), 1: (-7, -16), 2: (-5, -16), 3: (7, -1), 4: (7, -1), 5: (7, 4)},
+                        "shroud": {0: (-25, 4), 1: (-7, 7), 2: (-27, 3), 3: (-28, 2), 4: (-28, 2), 5: (-26, 7)},
+                    }
                 if len(cp) == 4:
                     offsets = {
                         "hub": {0: (-22, -14), 1: (-7, -16), 2: (7, -1), 3: (7, 4)},
@@ -462,6 +468,55 @@ def signed_curvature(wall, u):
     ) / np.linalg.norm(first, axis=-1) ** 3
 
 
+def quintic_figure():
+    fig, axes = plt.subplots(1, 2, figsize=(13, 6.2))
+    fig.subplots_adjust(left=0.06, right=0.98, bottom=0.17, top=0.87, wspace=0.29)
+    fig.suptitle(
+        "Six-point quintic Bezier: zero endpoint curvature without bow",
+        x=0.06,
+        ha="left",
+        fontsize=16,
+        fontweight="bold",
+    )
+    ch = channel("quintic_bezier")
+    axes_style(axes[0], "Six-point wall polygons; two derived interior coefficients")
+    plot_walls(axes[0], ch, control=True)
+    axes[0].legend(loc="upper left", frameon=False)
+    axes[1].set_title("Signed curvature evaluated from analytical derivatives", loc="left", pad=14)
+    axes[1].set_xlabel("Curve parameter u [-]")
+    axes[1].set_ylabel("Signed curvature [1/m]")
+    axes[1].set_xlim(-0.02, 1.02)
+    axes[1].set_xticks(np.linspace(0, 1, 6))
+    axes[1].grid(True)
+    axes[1].set_axisbelow(True)
+    axes[1].axhline(0, color="#a0afb8", lw=0.8)
+    for name, color in (("hub", HUB), ("shroud", SHROUD)):
+        wall = getattr(ch, name)
+        axes[1].plot(U, signed_curvature(wall, U), color=color, lw=2.2, label=name.title())
+        axes[1].scatter(
+            [0, 1], signed_curvature(wall, np.array([0.0, 1.0])),
+            s=40 if name == "hub" else 20,
+            facecolor="white", edgecolor=color, lw=1.4, zorder=5,
+        )
+    axes[1].set_ylim(bottom=-0.5)
+    axes[1].text(
+        0.05, 0.96, "Both walls: curvature = 0 at u = 0 and u = 1",
+        transform=axes[1].transAxes, va="top", fontsize=9,
+    )
+    axes[1].legend(loc="upper left", bbox_to_anchor=(0, 0.89), frameon=False)
+    fig.text(
+        0.06, 0.065,
+        "Tangent lengths: hub 35 / 40 mm; shroud 25 / 30 mm. P1 and P4 lie at the specified Cartesian distances from their endpoints.",
+        fontsize=9, color=MUTED,
+    )
+    fig.text(
+        0.06, 0.025,
+        "Filled P2 and P3 are derived; each endpoint and its two adjacent coefficients are collinear. Bow is absent from this family.",
+        fontsize=9, color=MUTED,
+    )
+    save(fig, "quintic_bezier")
+
+
 def smooth_figure():
     fig, axes = plt.subplots(
         1, 3, figsize=(16, 6.2), gridspec_kw={"width_ratios": [1.05, 1, 1.08]}
@@ -577,7 +632,7 @@ def verification():
         "circle_example_endpoints_mm": [[0, 50], [150, 200]],
         "checks": {},
     }
-    for family in ("ellipse", "cubic_bezier", "smooth_bezier"):
+    for family in ("ellipse", "cubic_bezier", "quintic_bezier", "smooth_bezier"):
         ch = channel(family, bowed=family == "smooth_bezier")
         data = {}
         for name in ("hub", "shroud"):
@@ -642,6 +697,25 @@ def verification():
                     ).tolist(),
                 )
                 assert err < 1e-15 and equivalence < 1e-14
+                if family == "quintic_bezier":
+                    assert row["degree"] == 5 and row["control_point_count"] == 6
+                    second = wall.derivative(np.array([0.0, 1.0]), order=2)
+                    ignored = QuinticWallCurve(
+                        wall.start, wall.end, replace(SHAPES[name], bow=0.2)
+                    )
+                    bow_ignored_error = float(np.max(np.abs(ignored.point(U) - wall.point(U))))
+                    derivative_error = float(np.max(np.abs(
+                        np.linalg.norm(wall.derivative(np.array([0.0, 1.0])), axis=1)
+                        - 5 * np.array(expected)
+                    )))
+                    row.update(
+                        endpoint_second_derivatives_m=second.tolist(),
+                        endpoint_derivative_length_error_m=derivative_error,
+                        ignored_bow_max_error_m=bow_ignored_error,
+                    )
+                    assert np.max(np.abs(second)) < 1e-14
+                    assert max(abs(k) for k in row["endpoint_signed_curvature_per_m"]) < 1e-12
+                    assert derivative_error < 1e-14 and bow_ignored_error == 0
                 if family == "smooth_bezier":
                     zero = WallCurve(wall.start, wall.end, replace(SHAPES[name], bow=0))
                     bow = 0.02 if name == "hub" else -0.02
@@ -680,8 +754,9 @@ def main():
     common_parameters()
     ellipse_figure()
     cubic_figure()
+    quintic_figure()
     smooth_figure()
-    print("Generated four SVG figures and verified the geometry equations.")
+    print("Generated five SVG figures and verified the geometry equations.")
     print(DEST.relative_to(ROOT))
 
 

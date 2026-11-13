@@ -221,7 +221,7 @@ def main():
                     "nodes=>nodes.every(node=>node.closest('[data-kind=tangent]') && getComputedStyle(node).pointerEvents==='none' && !node.hasAttribute('tabindex'))"
                 )
                 assert (
-                    page.locator("#wall-parameter-handles [data-control-point]").count()
+                    page.locator("#wall-parameter-handles [data-control-point][data-wall=hub], #wall-parameter-handles [data-control-point][data-wall=shroud]").count()
                     == 8
                 )
                 assert (

@@ -9,6 +9,7 @@ from copy import deepcopy
 
 import numpy as np
 from flask import jsonify, request
+from dash import html
 
 from turbodash.apps.shared.wall_editor import WallEditor, nurbspy_api
 from turbodash.geometry.impeller import (
@@ -53,7 +54,9 @@ class _ImpellerWallEditor(WallEditor):
         scene["meridional_family"] = config.get("meridional_family", "smooth_bezier")
         scene["parameter_handles"] = wall_handles.descriptors(config)
         scene["wall_control_points"] = wall_handles.control_points(config)
-        scene["control_values"], scene["control_limits"] = _preview_controls(config)
+        scene["control_values"], scene["control_limits"] = _preview_controls(
+            config, nose_tip_radius_m=(overlay or {}).get("nose_tip_radius_m")
+        )
         return scene
 
 
@@ -68,6 +71,70 @@ identity = _editor.identity
 make_scene = _editor.make_scene
 config_from_state = _editor.config_from_state
 evaluate_edit = _editor.evaluate_edit
+
+
+def _filled_patch(points, name="Impeller disk"):
+    """Triangulate a display polygon without screening editable geometry."""
+    vertices = np.asarray(points, dtype=float)
+    if len(vertices) > 1 and np.array_equal(vertices[0], vertices[-1]):
+        vertices = vertices[:-1]
+    faces = []
+    if len(vertices) >= 3:
+        scale = max(1.0, float(np.max(np.abs(vertices))))
+        tolerance = np.finfo(float).eps * scale**2 * 32
+        area = np.sum(
+            vertices[:, 0] * np.roll(vertices[:, 1], -1)
+            - vertices[:, 1] * np.roll(vertices[:, 0], -1)
+        )
+        orientation = 1.0 if area >= 0 else -1.0
+        remaining = list(range(len(vertices)))
+
+        def cross(a, b):
+            return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+        while len(remaining) > 3:
+            found = False
+            for local, middle in enumerate(remaining):
+                first, last = (
+                    remaining[local - 1],
+                    remaining[(local + 1) % len(remaining)],
+                )
+                a, b, c = vertices[[first, middle, last]]
+                if orientation * cross(b - a, c - a) <= tolerance:
+                    continue
+                others = [i for i in remaining if i not in (first, middle, last)]
+                q = vertices[others]
+                inside = (
+                    (orientation * cross(b - a, q - a) >= -tolerance)
+                    & (orientation * cross(c - b, q - b) >= -tolerance)
+                    & (orientation * cross(a - c, q - c) >= -tolerance)
+                )
+                if np.any(inside):
+                    continue
+                faces.append([first, middle, last])
+                remaining.pop(local)
+                found = True
+                break
+            if not found:
+                # Folded or collapsed exploratory outlines still get a finite
+                # display fill; triangulation never rejects the design.
+                faces.extend(
+                    [remaining[0], remaining[i], remaining[i + 1]]
+                    for i in range(1, len(remaining) - 1)
+                )
+                remaining = []
+                break
+        if len(remaining) == 3:
+            faces.append(remaining)
+    return {
+        "name": name,
+        "vertices": vertices.tolist(),
+        "faces": faces,
+        "points": vertices.tolist(),
+        "closed": True,
+        "color": "#808080",
+        "opacity": 0.2,
+    }
 
 
 def overlay_data(geometry, disk, revision):
@@ -86,25 +153,49 @@ def overlay_data(geometry, disk, revision):
     add("Outlet station", "#a8b6bf", geometry.channel.point(1.0, np.array([0.0, 1.0])))
     add("Leading edge", "#32946a", geometry.mapping.point(0.0, spans))
     add("Trailing edge", "#a8598d", geometry.mapping.point(1.0, spans))
+    if getattr(geometry, "splitter", None) is not None:
+        add(
+            "Splitter leading edge",
+            "#d18b20",
+            np.array(
+                [
+                    geometry.splitter.mapping.section(float(span)).point(0.0)
+                    for span in spans
+                ]
+            ),
+        )
     nose = getattr(disk, "nose_profile_zr", None)
     if nose is not None:
         add("Hub nose", "#c88a2c", nose)
-    patches = [
-        {
-            "name": "Impeller disk",
-            "color": "#87949f",
-            "opacity": 0.18,
-            "closed": True,
-            "points": (1000.0 * np.asarray(disk.profile_zr)).tolist(),
-        }
-    ]
+    continuation = disk.metadata.get("hub_continuation_profile_zr_m")
+    if continuation is not None and disk.metadata.get("hub_continuation_active", True):
+        add("Hub continuation", "#8b6b3c", continuation)
+    patches = [_filled_patch(1000.0 * np.asarray(disk.profile_zr))]
+    nose_scene = wall_handles.nose_scene(geometry.config, disk)
     return {
         "revision": revision,
         "fingerprint": geometry.fingerprint,
         "wall_identity": identity(geometry.config),
+        "wall_curves": {
+            name: (
+                1000 * getattr(geometry.channel, name).point(np.linspace(0, 1, 161))
+            ).tolist()
+            for name in ("hub", "shroud")
+        },
+        "parameter_handles": wall_handles.descriptors(
+            geometry.config, channel=geometry.channel
+        ),
+        "wall_control_points": wall_handles.control_points(
+            geometry.config, channel=geometry.channel
+        ),
         "lines": lines,
         "patches": patches,
-        "nose_handle": wall_handles.nose_descriptor(geometry.config, disk),
+        "nose_tip_radius_m": disk.metadata["nose_tip_radius_m"],
+        **{
+            key: value
+            for key, value in nose_scene.items()
+            if key not in ("curve", "continuation")
+        },
     }
 
 
@@ -141,6 +232,7 @@ def apply_commit(config, commit=None, *, clear=False):
             mode=edit.get("mode", "reach"),
             angle_deg=edit.get("angle_deg"),
             nose_handle=edit.get("nose_handle"),
+            parameter_delta=edit.get("parameter_delta"),
         )
     if "wall_restore" in commit:
         snapshot = commit["wall_restore"]
@@ -168,7 +260,7 @@ def apply_commit(config, commit=None, *, clear=False):
     return config_from_state(config, commit["state"])
 
 
-def _preview_controls(config):
+def _preview_controls(config, *, nose_tip_radius_m=None):
     """Return display values and limits without constructing any geometry."""
     values, limits = {}, {}
     for path in controls.FIELD_PATHS:
@@ -176,7 +268,12 @@ def _preview_controls(config):
             continue
         if path.split(".", 1)[0] not in config:
             continue
-        value = controls.to_display(path, controls.get_value(config, path))
+        native = (
+            nose_tip_radius_m
+            if path == "disk.nose_tip_radius_m" and nose_tip_radius_m is not None
+            else controls.get_value(config, path)
+        )
+        value = controls.to_display(path, native)
         values[path] = value
         if value is None:
             continue
@@ -190,7 +287,7 @@ def _preview_controls(config):
     return values, limits
 
 
-def register(app, config, overlay=None):
+def register(app, config, overlay=None, *, native=True):
     """Return native editor layout and register its local preview transport.
 
     Host layout must provide draft-config, impeller-wall-revision, wall-commit,
@@ -209,14 +306,17 @@ def register(app, config, overlay=None):
                 raise ValueError(
                     "Engineering inputs changed. Wait for the refreshed editor."
                 )
-            nose_handle, nose = None, None
+            nose_scene, nose = None, None
             if payload.get("name") == "nose":
                 if (
                     isinstance(payload.get("index"), bool)
-                    or payload.get("index") != 0
+                    or not isinstance(payload.get("index"), int)
+                    or payload.get("index") not in (0, 1)
                     or payload.get("mode", "reach") != "reach"
                 ):
-                    raise ValueError("Select the axial nose length handle.")
+                    raise ValueError(
+                        "Select an axial nose length or tip radius handle."
+                    )
                 context = payload.get("nose_handle")
                 if (
                     context is None
@@ -224,8 +324,12 @@ def register(app, config, overlay=None):
                     and overlay.get("wall_identity") == identity(source)
                 ):
                     context = overlay.get("nose_handle")
-                candidate, nose_handle, nose = wall_handles.nose_preview(
-                    source, payload.get("position"), context=context
+                candidate, nose_scene, nose = wall_handles.nose_preview(
+                    source,
+                    payload.get("position"),
+                    index=payload["index"],
+                    context=context,
+                    parameter_delta=payload.get("parameter_delta"),
                 )
                 source = wall_handles.promote_config(source)
             else:
@@ -242,7 +346,14 @@ def register(app, config, overlay=None):
             candidate, channel, _, _ = _ChannelModel.build_geometry(candidate)
             samples = np.linspace(0.0, 1.0, 121)
             values, limits = _preview_controls(candidate)
-            source_values, source_limits = _preview_controls(source)
+            source_values, source_limits = _preview_controls(
+                source,
+                nose_tip_radius_m=(
+                    (context or {}).get("nose_tip_radius_m")
+                    if payload.get("name") == "nose"
+                    else None
+                ),
+            )
             packet = {
                 "config": candidate,
                 "identity": identity(candidate),
@@ -261,9 +372,16 @@ def register(app, config, overlay=None):
                     for name in ("hub", "shroud")
                 },
             }
-            if nose_handle is not None:
-                packet["nose_handle"] = nose_handle
+            if nose_scene is not None:
+                packet.update(
+                    {
+                        key: value
+                        for key, value in nose_scene.items()
+                        if key not in ("curve", "continuation")
+                    }
+                )
                 packet["curves"]["nose"] = nose
+                packet["curves"]["hub_continuation"] = nose_scene["continuation"]
             if not payload.get("preview_only"):
                 packet["scene"] = make_scene(
                     candidate, previous_state=payload.get("state")
@@ -273,6 +391,46 @@ def register(app, config, overlay=None):
             return response
         except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
             return jsonify(error=str(error)), 400
+
+    if not native:
+        return html.Div(
+            [
+                html.Div(
+                    [
+                        html.H2("Meridional channel shape"),
+                        html.Div(
+                            [
+                                html.Button(
+                                    "Fit", id="impeller-wall-fit", type="button"
+                                ),
+                                html.Button(
+                                    "Undo",
+                                    id="impeller-wall-undo",
+                                    type="button",
+                                    disabled=True,
+                                ),
+                                html.Button(
+                                    "Redo",
+                                    id="impeller-wall-redo",
+                                    type="button",
+                                    disabled=True,
+                                ),
+                            ],
+                            className="impeller-plot-actions",
+                        ),
+                    ],
+                    className="impeller-plot-heading",
+                ),
+                html.Div(
+                    id="impeller-meridional-plot",
+                    className="impeller-three-plot",
+                    style={"height": "440px"},
+                ),
+                html.Div(id="wall-notice", role="status", style={"display": "none"}),
+                html.Button("Apply", id="wall-apply", style={"display": "none"}),
+            ],
+            className="impeller-meridional-three-host",
+        )
 
     return _editor.register(
         app,

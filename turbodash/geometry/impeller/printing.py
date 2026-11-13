@@ -60,6 +60,7 @@ def _root_extension(result, depth):
     # extra ring and conformal cap. -1 is a private sentinel, not physical v.
     extended = SimpleNamespace(
         **sides,
+        config=getattr(result, "config", None),
         sections=[root, *result.sections],
         v=np.r_[-1.0, result.v],
         mapping=SimpleNamespace(
@@ -94,7 +95,9 @@ def _validate_connected(mesh, *, expected_euler=0):
     # A solid disk has Euler characteristic 2; a through bore changes it to 0.
     euler = len(mesh.vertices) - 3 * len(mesh.faces) // 2 + len(mesh.faces)
     if euler != expected_euler:
-        raise ValueError("Printable impeller topology does not match the selected disk/bore.")
+        raise ValueError(
+            "Printable impeller topology does not match the selected disk/bore."
+        )
     quality["euler_characteristic"] = int(euler)
     return quality
 
@@ -142,10 +145,16 @@ def build_printable_impeller(result, *, root_overlap_m=0.0005, disk_options=None
         raise ValueError(
             "root_overlap_m is too small for disk faceting; increase angular_samples."
         )
-    blade = _root_extension(result, depth)
-    blade_solid, disk_solid = _solid(blade, library), _solid(disk.mesh, library)
+    families = [result]
+    if getattr(result, "splitter", None) is not None:
+        families.append(result.splitter)
+    blade_solids = [
+        _solid(_root_extension(family, depth), library) for family in families
+    ]
+    disk_solid = _solid(disk.mesh, library)
     blades = [
         blade_solid.rotate((0.0, 0.0, 360.0 * index / result.blade_count))
+        for blade_solid in blade_solids
         for index in range(result.blade_count)
     ]
     overlaps = [float((disk_solid ^ item).volume()) for item in blades]
@@ -200,12 +209,21 @@ def build_printable_impeller(result, *, root_overlap_m=0.0005, disk_options=None
         "surface_quality": quality,
         "notes": [
             "One fused disk and blade row with an open shroud side; "
-            + ("shaft bore retained." if has_bore else "solid centre with no shaft bore."),
+            + (
+                "shaft bore retained."
+                if has_bore
+                else "solid centre with no shaft bore."
+            ),
             "Full size in millimetres; STL has no standardized unit field. Select mm in the slicer.",
             "The 0.5 mm default root extension is for solid attachment, not a structural fillet.",
             "Printer size, minimum printable features, material and supports require slicer setup; no functional rotor qualification.",
         ],
     }
+    if len(families) > 1:
+        metadata.update(
+            splitter_count=int(result.blade_count),
+            total_blade_count=2 * int(result.blade_count),
+        )
     return PrintableImpeller(mesh, metadata)
 
 

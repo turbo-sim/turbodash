@@ -18,6 +18,7 @@ from turbodash.geometry.impeller.config import config_fingerprint
 from turbodash.geometry.impeller.meridional import (
     CubicWallCurve,
     EllipseWallCurve,
+    QuinticWallCurve,
     MeanlineDimensions,
     MeridionalChannel,
     WallCurve,
@@ -117,7 +118,7 @@ def test_parallel_station_directions_use_endpoint_preserving_ellipse_fallback():
     )
 
 
-@pytest.mark.parametrize("curve_type", [WallCurve, CubicWallCurve])
+@pytest.mark.parametrize("curve_type", [WallCurve, CubicWallCurve, QuinticWallCurve])
 def test_angle_changes_preserve_independent_tangent_proportion_inputs(curve_type):
     shape = WallShape(0, 90, 0.65, 0.7, 0.02)
     original = curve_type([0, 0.1], [0.2, 0.4], shape)
@@ -154,7 +155,58 @@ def test_cubic_has_four_points_and_exact_specified_tangent_reaches():
     np.testing.assert_allclose(wall.as_bspline()(0.3), wall.point(0.3), atol=2e-16)
 
 
-@pytest.mark.parametrize("family", ["ellipse", "cubic_bezier", "smooth_bezier"])
+
+def test_quintic_has_six_exact_coefficients_and_zero_endpoint_curvature():
+    shape = WallShape(
+        inlet_angle_deg=12,
+        outlet_angle_deg=78,
+        inlet_tangent_length_m=0.04,
+        outlet_tangent_length_m=0.06,
+        bow=0.8,
+    )
+    wall = QuinticWallCurve([0, 0.1], [0.2, 0.4], shape)
+    spec = wall.as_nurbs()
+    assert spec["degree"] == 5 and spec["control_points"].shape == (6, 2)
+    np.testing.assert_array_equal(spec["weights"], np.ones(6))
+    controls = spec["control_points"]
+    np.testing.assert_allclose(controls[2], 2 * controls[1] - controls[0])
+    np.testing.assert_allclose(controls[3], 2 * controls[4] - controls[5])
+    for u, length, angle in ((0, 0.04, 12), (1, 0.06, 78)):
+        direction = np.array([np.cos(np.deg2rad(angle)), np.sin(np.deg2rad(angle))])
+        np.testing.assert_allclose(wall.derivative(u), 5 * length * direction)
+        np.testing.assert_allclose(wall.derivative(u, order=2), 0, atol=3e-15)
+        assert wall.curvature(u) == pytest.approx(0, abs=2e-13)
+    no_bow = QuinticWallCurve(wall.start, wall.end, replace(shape, bow=0))
+    u = np.linspace(0, 1, 101)
+    np.testing.assert_array_equal(wall.point(u), no_bow.point(u))
+    spline = wall.as_bspline()
+    for order in (0, 1, 2):
+        expected = wall.point(u) if order == 0 else wall.derivative(u, order=order)
+        np.testing.assert_allclose(spline(u, nu=order), expected, atol=4e-15)
+
+
+def test_quintic_and_bow_baseline_match_at_equal_endpoint_derivatives():
+    shape = WallShape(
+        inlet_tangent_length_m=0.04,
+        outlet_tangent_length_m=0.06,
+        bow=0,
+    )
+    quintic = QuinticWallCurve([0, 0.1], [0.2, 0.4], shape)
+    elevated = WallCurve(
+        quintic.start,
+        quintic.end,
+        replace(
+            shape,
+            inlet_tangent_length_m=5 / 6 * shape.inlet_tangent_length_m,
+            outlet_tangent_length_m=5 / 6 * shape.outlet_tangent_length_m,
+        ),
+    )
+    u = np.linspace(0, 1, 101)
+    np.testing.assert_allclose(quintic.point(u), elevated.point(u), atol=2e-16)
+    np.testing.assert_allclose(quintic.derivative(u), elevated.derivative(u), atol=5e-16)
+
+
+@pytest.mark.parametrize("family", ["ellipse", "cubic_bezier", "quintic_bezier", "smooth_bezier"])
 def test_all_families_sample_without_building_arclength(family, monkeypatch):
     channel = MeridionalChannel(MeanlineDimensions.from_ratios(), family=family)
 
@@ -174,7 +226,7 @@ def test_inactive_legacy_offsets_are_kept_but_only_smooth_family_applies_them():
     dimensions = MeanlineDimensions.from_ratios()
     offsets = {"hub": {3: [0.1, -0.1]}}
     u = np.linspace(0, 1, 101)
-    for family in ("ellipse", "cubic_bezier"):
+    for family in ("ellipse", "cubic_bezier", "quintic_bezier"):
         baseline = MeridionalChannel(dimensions, family=family)
         stored = MeridionalChannel(
             dimensions, family=family, control_point_displacements=offsets
@@ -190,7 +242,7 @@ def test_family_identity_and_prepared_cache_include_curve_selection(config):
     clear_geometry_cache()
     results = {}
     fingerprints = set()
-    for family in ("ellipse", "cubic_bezier", "smooth_bezier"):
+    for family in ("ellipse", "cubic_bezier", "quintic_bezier", "smooth_bezier"):
         candidate = normalize_config(dict(config, meridional_family=family))
         result = build_impeller(candidate)
         assert result.channel.family == family
@@ -198,17 +250,17 @@ def test_family_identity_and_prepared_cache_include_curve_selection(config):
         assert result.config["meridional_family"] == family
         results[family] = result
         fingerprints.add(config_fingerprint(candidate))
-    assert len(fingerprints) == 3
-    assert geometry_cache_info().misses == 3
+    assert len(fingerprints) == 4
+    assert geometry_cache_info().misses == 4
     for family, result in results.items():
         repeated = build_impeller(dict(config, meridional_family=family))
         np.testing.assert_array_equal(repeated.plus, result.plus)
-    assert geometry_cache_info().hits == 3
+    assert geometry_cache_info().hits == 4
     assert not np.allclose(results["ellipse"].plus, results["cubic_bezier"].plus)
     assert not np.allclose(results["cubic_bezier"].plus, results["smooth_bezier"].plus)
 
 
-@pytest.mark.parametrize("curve_type", [EllipseWallCurve, CubicWallCurve])
+@pytest.mark.parametrize("curve_type", [EllipseWallCurve, CubicWallCurve, QuinticWallCurve])
 def test_standalone_free_point_edit_reports_unsupported_family(curve_type):
     wall = curve_type([0, 0.1], [0.2, 0.4])
     assert apply_displacements(wall, {}) is wall

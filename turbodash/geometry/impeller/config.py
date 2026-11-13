@@ -17,6 +17,12 @@ from ..blade_parametrization.parameters import (
     _validate_value,
 )
 from ..blade_parametrization.thickness import fullness_coefficients
+from ..blade_parametrization.thickness_models import (
+    family_of as thickness_family_of,
+    resolved_thickness,
+    EXTRA_FIELDS as THICKNESS_EXTRA_FIELDS,
+)
+from .angles import CAMBER_FIELDS, EXTRA_FIELDS, family_of, normalize_camber
 from .meridional import (
     BladeEdges,
     MeanlineDimensions,
@@ -72,7 +78,12 @@ def _section_thickness(section, length_m):
     under span interpolation. The maintained thickness kernel still checks its
     coupled fullness and nonnegative-body conditions at every evaluated span.
     """
-    thickness = dict(section["thickness"])
+    thickness = (
+        dict(section["thickness"])
+        if thickness_family_of(section["thickness"]) == "denton"
+        and section["thickness"].get("specification", "dimensional") == "dimensional"
+        else resolved_thickness(section["thickness"], length_m)
+    )
     for name in _LENGTH_KEYS:
         thickness[name + "_ratio"] = thickness.pop(name + "_m") / length_m
     return thickness
@@ -92,14 +103,28 @@ def section_parameters(section, length_m=1.0):
     values = {group: dict(fields) for group, fields in DEFAULTS.items()}
     for group, fields in (
         ("camberline", section["camberline"]),
-        ("thickness", _section_thickness(section, length_m)),
+        (
+            "thickness",
+            (
+                _section_thickness(section, length_m)
+                if thickness_family_of(section["thickness"]) == "denton"
+                else {}
+            ),
+        ),
     ):
         for key, value in fields.items():
+            if (group == "camberline" and key in EXTRA_FIELDS) or (
+                group == "thickness"
+                and key in THICKNESS_EXTRA_FIELDS
+                and key not in DEFAULTS["thickness"]
+            ):
+                continue
             path = f"{group}.{key}"
             if path not in FIELD_SPECS:
                 raise ValueError(f"Unknown parameter: {path}.")
             values[group][key] = _validate_value(path, value)
-    fullness_coefficients(values["thickness"])
+    if thickness_family_of(section["thickness"]) == "denton":
+        fullness_coefficients(values["thickness"])
     return values
 
 
@@ -161,10 +186,12 @@ def normalize_config(data):
         if not isinstance(family, str) or family not in (
             "ellipse",
             "cubic_bezier",
+            "quintic_bezier",
             "smooth_bezier",
         ):
             raise ValueError(
-                "meridional_family must be ellipse, cubic_bezier, or smooth_bezier."
+                "meridional_family must be ellipse, cubic_bezier, "
+                "quintic_bezier, or smooth_bezier."
             )
         result["meridional_family"] = family
     count = data.get("blade_count")
@@ -172,14 +199,30 @@ def normalize_config(data):
         raise ValueError("blade_count must be an integer >= 2.")
     result["blade_count"] = int(count)
     construction = _mapping(
-        data.get("construction", {}), "construction", {"shrouded", "splitters"}
+        data.get("construction", {}),
+        "construction",
+        {"shrouded", "splitters", "splitter_length_fraction"},
     )
     result["construction"] = {"shrouded": True, "splitters": False} | construction
+    if result["construction"]["shrouded"] is not True:
+        raise ValueError("This implementation supports shrouded blades only.")
+    if type(result["construction"]["splitters"]) is not bool:
+        raise ValueError("construction.splitters must be a boolean.")
     if (
-        result["construction"]["shrouded"] is not True
-        or result["construction"]["splitters"] is not False
+        result["construction"]["splitters"]
+        or "splitter_length_fraction" in construction
     ):
-        raise ValueError("This implementation supports shrouded main blades only.")
+        fraction = construction.get("splitter_length_fraction", 0.7)
+        if (
+            isinstance(fraction, (bool, np.bool_))
+            or not isinstance(fraction, Real)
+            or not np.isfinite(fraction)
+            or not 0 < fraction <= 1
+        ):
+            raise ValueError(
+                "construction.splitter_length_fraction must be greater than zero and at most one."
+            )
+        result["construction"]["splitter_length_fraction"] = float(fraction)
     result["inlet_interpolation"] = data.get("inlet_interpolation", "tangent_radius")
     if result["inlet_interpolation"] not in ("tangent_radius", "angle_span"):
         raise ValueError("inlet_interpolation must be tangent_radius or angle_span.")
@@ -210,15 +253,25 @@ def normalize_config(data):
     # Disk controls are optional so historical aerodynamic-only files keep
     # their identity. When supplied, they travel with YAML and app exports.
     if "disk" in data:
-        disk = {"bore_radius_m": 0.0, "nose_length_m": 0.0, "back_thickness_m": None}
+        disk = {
+            "bore_radius_m": 0.0,
+            "nose_length_m": 0.0,
+            "back_thickness_m": None,
+            "nose_tip_radius_m": None,
+        }
         disk.update(_mapping(data["disk"], "disk", disk))
+        # Omitted automatic roundness does not change historical identities.
+        if disk["nose_tip_radius_m"] is None:
+            disk.pop("nose_tip_radius_m")
         for key, value in disk.items():
             if value is None and key == "back_thickness_m":
                 continue
             disk[key] = _number(value, f"disk.{key}")
-            if disk[key] < 0 or (key == "back_thickness_m" and disk[key] == 0):
+            if disk[key] < 0 or (
+                key in ("back_thickness_m", "nose_tip_radius_m") and disk[key] == 0
+            ):
                 raise ValueError(
-                    f"disk.{key} must be nonnegative (back thickness strictly positive)."
+                    f"disk.{key} must be nonnegative (back thickness and tip radius strictly positive)."
                 )
         if disk["nose_length_m"] > 0 and disk["bore_radius_m"] > 0:
             raise ValueError(
@@ -254,34 +307,80 @@ def normalize_config(data):
             {"v", "camberline", "thickness", "stacking_offset_deg"},
         )
         v = _number(section.get("v"), "section.v")
-        camber = _mapping(
-            section.get("camberline", {}), "camberline", DEFAULTS["camberline"]
-        )
+        camber = _mapping(section.get("camberline", {}), "camberline", CAMBER_FIELDS)
         if not {"inlet_metal_angle_deg", "outlet_metal_angle_deg"} <= set(camber):
             raise ValueError(
                 "Each section needs independent inlet and outlet metal angles."
             )
-        camber = DEFAULTS["camberline"] | camber
-        thickness = _THICKNESS_DEFAULTS | _mapping(
+        camber = normalize_camber(camber)
+        supplied_thickness = _mapping(
             section.get("thickness", {}),
             "thickness",
-            set(_THICKNESS_DEFAULTS) | {k + "_m" for k in _LENGTH_KEYS},
+            set(_THICKNESS_DEFAULTS)
+            | {k + "_m" for k in _LENGTH_KEYS}
+            | set(THICKNESS_EXTRA_FIELDS),
         )
+        if supplied_thickness.get("family") == "impeller":
+            supplied_thickness["family"] = "naca"
+        thickness_family = thickness_family_of(supplied_thickness)
+        thickness = (
+            _THICKNESS_DEFAULTS | supplied_thickness
+            if thickness_family == "denton"
+            else supplied_thickness
+        )
+        specification = thickness.get("specification", "dimensional")
+        if specification not in ("dimensional", "normalized"):
+            raise ValueError(
+                "thickness.specification must be dimensional or normalized."
+            )
         thickness = {
-            key: _number(value, f"thickness.{key}") for key, value in thickness.items()
+            key: (
+                value
+                if key in ("family", "specification", "trailing_edge_shape")
+                else _number(value, f"thickness.{key}")
+            )
+            for key, value in thickness.items()
         }
-        for name in _LENGTH_KEYS:
-            if name + "_m" not in thickness:
-                raise ValueError(f"Each section needs {name}_m.")
-            thickness[name + "_m"] = _number(thickness[name + "_m"], name + "_m")
-        for end in ("leading", "trailing"):
-            if (
-                thickness[end + "_edge_thickness_m"] <= 0
-                or thickness[end + "_edge_fraction"] <= 0
-            ):
+        suffix = "_ratio" if specification == "normalized" else "_m"
+        required = (
+            _LENGTH_KEYS if thickness_family == "denton" else ("maximum_thickness",)
+        )
+        for name in required:
+            if name + suffix not in thickness:
+                raise ValueError(f"Each section needs {name+suffix}.")
+        if thickness_family == "naca":
+            resolved = resolved_thickness(thickness)
+            thickness.setdefault(
+                "maximum_thickness_location", resolved["maximum_thickness_location"]
+            )
+            for name in ("leading_edge_radius", "trailing_edge_thickness"):
+                thickness.setdefault(name + suffix, resolved[name + "_m"])
+            if thickness_family == "naca":
+                thickness.setdefault("trailing_edge_wedge_angle_deg", 0.0)
+                if thickness.get("trailing_edge_shape", "cut_off") not in (
+                    "cut_off",
+                    "rounded",
+                ):
+                    raise ValueError(
+                        "thickness.trailing_edge_shape must be cut_off or rounded."
+                    )
+            if not 0 < thickness["maximum_thickness_location"] < 1:
                 raise ValueError(
-                    "Rounded ends require positive shoulder thickness and rounding fraction."
+                    "maximum_thickness_location must lie strictly between 0 and 1."
                 )
+            if thickness["leading_edge_radius" + suffix] < 0:
+                raise ValueError(
+                    "Leading-edge radius must be nonnegative for the square-root nose."
+                )
+        else:
+            for end in ("leading", "trailing"):
+                if (
+                    thickness[end + "_edge_thickness" + suffix] <= 0
+                    or thickness[end + "_edge_fraction"] <= 0
+                ):
+                    raise ValueError(
+                        "Rounded ends require positive shoulder thickness and rounding fraction."
+                    )
         normalized = {
             "v": v,
             "camberline": camber,
@@ -295,7 +394,9 @@ def normalize_config(data):
         )  # Reuse maintained scalar domains/coupled fullness checks.
         normalized["camberline"] = {
             key: (
-                value if key == "interpolation" else _number(value, f"camberline.{key}")
+                value
+                if key in ("interpolation", "family")
+                else _number(value, f"camberline.{key}")
             )
             for key, value in camber.items()
         }
@@ -304,10 +405,6 @@ def normalize_config(data):
     if spans[0] != 0 or spans[-1] != 1 or np.any(np.diff(spans) <= 0):
         raise ValueError(
             "Section v values must strictly increase from hub=0 to shroud=1."
-        )
-    if len({s["camberline"]["interpolation"] for s in result["sections"]}) != 1:
-        raise ValueError(
-            "All control sections must use the same camberline interpolation mode."
         )
     # Enforce portable finite metadata too; return defensive plain Python values.
     try:

@@ -50,3 +50,28 @@ def test_probe_query_matches_actual_full_section(frozen_manifest):
     queried = reference._section_at(api, geometry, 0.53, geometry.u[indices])
     for name in ("plus", "minus", "camber", "beta", "theta", "target_thickness_m", "measured_thickness_m"):
         np.testing.assert_allclose(getattr(queried, name), getattr(full, name)[indices], rtol=1e-12, atol=1e-13, err_msg=name)
+
+
+def test_frozen_dependencies_ignore_later_optional_modules(frozen_manifest):
+    pinned = frozen_manifest["shared_dependencies"]
+    assert reference.shared_hashes(pinned) == pinned
+    added = set(reference.shared_hashes()) - set(pinned)
+    assert "turbodash/geometry/blade_parametrization/thickness_models.py" in added
+    assert "turbodash/geometry/blade_parametrization/edges.py" in added
+
+
+def test_frozen_dependency_changes_still_fail(monkeypatch, frozen_manifest):
+    pinned_path = reference.ROOT / next(iter(frozen_manifest["shared_dependencies"]))
+    original_sha256 = reference.sha256
+
+    def tampered_sha256(path):
+        return "0" * 64 if Path(path) == pinned_path else original_sha256(path)
+
+    monkeypatch.setattr(reference, "sha256", tampered_sha256)
+    with pytest.raises(AssertionError, match="Shared scalar dependencies changed"):
+        reference.load_manifest()
+
+
+def test_frozen_dependency_paths_stay_within_scalar_package():
+    with pytest.raises(AssertionError, match="leaves the scalar package"):
+        reference.shared_hashes(["turbodash/geometry/impeller/geometry.py"])

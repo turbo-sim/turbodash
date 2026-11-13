@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .curves import CubicWallCurve, EllipseWallCurve, WallCurve
+from .curves import CubicWallCurve, EllipseWallCurve, QuinticWallCurve, WallCurve
 from .editing import apply_displacements, normalize_displacements
 from .parameters import MeanlineDimensions, WallShape, unit_interval
 
@@ -77,10 +77,13 @@ class MeridionalChannel:
         curve_types = {
             "ellipse": EllipseWallCurve,
             "cubic_bezier": CubicWallCurve,
+            "quintic_bezier": QuinticWallCurve,
             "smooth_bezier": WallCurve,
         }
         if not isinstance(family, str) or family not in curve_types:
-            raise ValueError("Select ellipse, cubic_bezier, or smooth_bezier.")
+            raise ValueError(
+                "Select ellipse, cubic_bezier, quintic_bezier, or smooth_bezier."
+            )
         curve_type = curve_types[family]
         self.family = family
         self.dimensions = dimensions

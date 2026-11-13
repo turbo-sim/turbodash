@@ -167,7 +167,7 @@ def test_folded_channel_can_build_remaining_geometry(baseline):
         {"unknown": 1},
         {"blade_count": 20.0},
         {"construction": {"shrouded": False}},
-        {"construction": {"splitters": True}},
+        {"construction": {"splitters": "enabled"}},
         {"numerics": {"spanwise_points": 2}},
         {"inlet_interpolation": "arbitrary"},
     ],

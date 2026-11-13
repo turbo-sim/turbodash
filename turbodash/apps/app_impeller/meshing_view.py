@@ -195,6 +195,16 @@ def _field(spec):
     )
 
 
+def _plot_fonts(figure):
+    """Use the workbench font consistently in mesh inspection charts."""
+    font = {"family": "Segoe UI, Arial, sans-serif", "size": 15, "color": "#000"}
+    figure.update_layout(font=font, legend={"font": font})
+    figure.update_xaxes(title_font={**font, "size": 18}, tickfont=font, automargin=True)
+    figure.update_yaxes(title_font={**font, "size": 18}, tickfont=font, automargin=True)
+    figure.update_annotations(font=font)
+    return figure
+
+
 def empty_figure(message="Generate a mesh to show the saved mesh cells."):
     """Retain the 2D WebGL context while a job is pending or stale."""
     figure = go.Figure(go.Scattergl(x=[], y=[], mode="lines", showlegend=False))
@@ -215,7 +225,7 @@ def empty_figure(message="Generate a mesh to show the saved mesh cells."):
         xaxis={"visible": False},
         yaxis={"visible": False},
     )
-    return figure
+    return _plot_fonts(figure)
 
 
 def _select(key, label, options, value, description):
@@ -670,7 +680,7 @@ def mesh_figures(directory, coordinate="m_prime_normalized"):
         uirevision=f"{directory.name}-{coordinate}",
         meta={**reference.layout.meta, "coordinate_kind": coordinate},
     )
-    return reference, go.Figure(meridional)
+    return _plot_fonts(reference), _plot_fonts(go.Figure(meridional))
 
 
 def reference_available(status):

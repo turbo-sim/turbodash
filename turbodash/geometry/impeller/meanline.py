@@ -10,19 +10,33 @@ from copy import deepcopy
 import json
 import math
 
-
 _REQUIRED = (
-    "D_1_h", "D_1_s", "D_2", "b_2", "L_z", "beta_1b_h", "beta_1b_s",
-    "beta_2b", "t_b_1", "t_b_2", "Z_r_full",
+    "D_1_h",
+    "D_1_s",
+    "D_2",
+    "b_2",
+    "L_z",
+    "beta_1b_h",
+    "beta_1b_s",
+    "beta_2b",
+    "t_b_1",
+    "t_b_2",
+    "Z_r_full",
 )
 
 
-def from_meanline_geometry(geometry, *, provenance=None):
-    """Return the approved shrouded, main-blade-only starting configuration.
+def from_meanline_geometry(geometry, *, provenance=None, splitter_length_fraction=0.7):
+    """Return an editable shrouded main-blade and optional splitter design.
 
     ``geometry`` is the compressor's completed geometry dictionary from the
-    reversible meanline result. Noninteger full-blade counts and nonzero splitter
-    counts are rejected, rather than silently rounded or dropped.
+    reversible meanline result. Splitter counts must be zero or equal to the
+    main-blade count, corresponding to one splitter between each main pair.
+    Counts are never silently rounded or dropped.
+
+    When splitters are present, ``splitter_length_fraction`` supplies their
+    fraction of the main blade's local meridional arclength at every span.
+    The meanline does not determine their detailed shape or length; this
+    explicit starting assumption is recorded in ``source``.
 
     The meanline's ``L_z`` locates the hub outlet. Here ``axial_length`` locates
     the outlet centre, so the conversion is ``L_z - b_2 / 2``. The inlet and
@@ -66,8 +80,36 @@ def from_meanline_geometry(geometry, *, provenance=None):
     count = values["Z_r_full"]
     if count < 2 or not count.is_integer():
         raise ValueError("Z_r_full must be an integer >= 2 for this impeller model.")
-    if float(geometry.get("Z_r_split", 0)) != 0:
-        raise ValueError("Splitters are outside this adapter's main-blade-only scope.")
+    raw_splitters = geometry.get("Z_r_split", 0)
+    try:
+        splitter_count = float(raw_splitters)
+    except (TypeError, ValueError) as error:
+        raise ValueError("Z_r_split must be zero or equal to Z_r_full.") from error
+    if (
+        isinstance(raw_splitters, bool)
+        or not math.isfinite(splitter_count)
+        or splitter_count not in (0, count)
+    ):
+        raise ValueError(
+            "Z_r_split must be zero or equal to Z_r_full; only one splitter per main-blade pitch is supported."
+        )
+    construction = {"shrouded": True, "splitters": splitter_count != 0}
+    if splitter_count:
+        try:
+            fraction = float(splitter_length_fraction)
+        except (TypeError, ValueError) as error:
+            raise ValueError(
+                "splitter_length_fraction must be greater than zero and at most one."
+            ) from error
+        if (
+            isinstance(splitter_length_fraction, bool)
+            or not math.isfinite(fraction)
+            or not 0 < fraction <= 1
+        ):
+            raise ValueError(
+                "splitter_length_fraction must be greater than zero and at most one."
+            )
+        construction["splitter_length_fraction"] = fraction
     if provenance is not None and not isinstance(provenance, Mapping):
         raise TypeError("provenance must be a JSON-safe mapping.")
     source = deepcopy(dict(provenance or {}))
@@ -98,6 +140,16 @@ def from_meanline_geometry(geometry, *, provenance=None):
         "inlet_interpolation": "Linear interpolation of tangent of inlet angle against actual leading-edge radius.",
         "stacking": "Aligned leading edges, zero circumferential offsets.",
     }
+    if splitter_count:
+        source["shape_assumptions"]["splitters"] = {
+            "count": int(splitter_count),
+            "length_fraction": construction["splitter_length_fraction"],
+            "length_measure": "Local main-blade meridional arclength at each span.",
+            "placement": "One splitter halfway between each pair of main blades.",
+            "camber": "Unchanged downstream main-blade camber with a half-pitch rotation.",
+            "thickness": "Inherited thickness law regenerated on the shorter chord with a new leading edge.",
+            "reason": "Editable geometric starting choices; splitter length and detailed shape are not supplied by the meanline.",
+        }
     wall = {
         "inlet_angle_deg": 0.0,
         "outlet_angle_deg": 90.0,
@@ -120,18 +172,20 @@ def from_meanline_geometry(geometry, *, provenance=None):
     }
     sections = []
     for v, inlet_angle in ((0.0, values["beta_1b_h"]), (1.0, values["beta_1b_s"])):
-        sections.append({
-            "v": v,
-            "camberline": {
-                "inlet_metal_angle_deg": inlet_angle,
-                "outlet_metal_angle_deg": values["beta_2b"],
-                "interpolation": "angle",
-                "turning_location": 0.5,
-                "turning_concentration": 1.2,
-            },
-            "thickness": dict(thickness),
-            "stacking_offset_deg": 0.0,
-        })
+        sections.append(
+            {
+                "v": v,
+                "camberline": {
+                    "inlet_metal_angle_deg": inlet_angle,
+                    "outlet_metal_angle_deg": values["beta_2b"],
+                    "interpolation": "angle",
+                    "turning_location": 0.5,
+                    "turning_concentration": 1.2,
+                },
+                "thickness": dict(thickness),
+                "stacking_offset_deg": 0.0,
+            }
+        )
     return {
         "schema_version": 1,
         "name": "meanline_impeller",
@@ -149,13 +203,20 @@ def from_meanline_geometry(geometry, *, provenance=None):
         "shroud": dict(wall),
         "control_point_displacements": {},
         "blade_edges": {
-            "leading_hub": 0.0, "leading_shroud": 0.0,
-            "trailing_hub": 1.0, "trailing_shroud": 1.0,
-            "leading_bow": 0.0, "trailing_bow": 0.0,
+            "leading_hub": 0.0,
+            "leading_shroud": 0.0,
+            "trailing_hub": 1.0,
+            "trailing_shroud": 1.0,
+            "leading_bow": 0.0,
+            "trailing_bow": 0.0,
         },
         "blade_count": int(count),
         "sections": sections,
         "inlet_interpolation": "tangent_radius",
-        "construction": {"shrouded": True, "splitters": False},
-        "numerics": {"streamwise_points": 161, "spanwise_points": 17, "integration_points": 2001},
+        "construction": construction,
+        "numerics": {
+            "streamwise_points": 161,
+            "spanwise_points": 17,
+            "integration_points": 2001,
+        },
     }

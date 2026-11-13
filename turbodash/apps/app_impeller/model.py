@@ -36,7 +36,18 @@ def default_config(path=None):
 
     config = load_config(path)
     if use_default:
+        config["sections"][-1]["thickness"]["maximum_thickness_m"] = (
+            0.8 * config["sections"][0]["thickness"]["maximum_thickness_m"]
+        )
         config["meridional_family"] = "cubic_bezier"
+        config.setdefault("disk", {}).update(
+            nose_length_m=0.09, nose_tip_radius_m=0.28, bore_radius_m=0.0
+        )
+        for section in config["sections"]:
+            section["camberline"]["family"] = "turning"
+        from .thickness_controls import select_family
+
+        config = select_family(config, "naca", "all")
     return promote_config(config)
 
 
@@ -78,6 +89,27 @@ def validate_config(config):
     return deepcopy(geometry)
 
 
+def cached_geometry(config, fingerprint=None):
+    """Return an accepted geometry snapshot without starting a calculation.
+
+    View-only requests must use an already completed blade and disk. A stale
+    or evicted design asks the client to wait for normal geometry acceptance.
+    """
+    from .wall_handles import promote_config
+
+    key = _completed_key(promote_config(config))
+    with _completed_geometry_lock:
+        geometry = _completed_geometry.get(key)
+        if geometry is None:
+            raise ValueError("Wait for the current geometry before changing span.")
+        if fingerprint is not None and fingerprint != geometry.fingerprint:
+            raise ValueError(
+                "The displayed geometry changed; wait for its current span."
+            )
+        _completed_geometry.move_to_end(key)
+        return deepcopy(geometry)
+
+
 def _build_config(config):
     """Evaluate a cache miss, including the bounded display disk."""
     from .wall_handles import validate_tangent_reaches
@@ -106,18 +138,26 @@ def _build_config(config):
         angular_samples=16,
         nose_samples=81,
         include_root_stations=resolve_disk,
+        validate_geometry=False,
     )
     if resolve_disk:
-        # Resolve legacy/automatic disk dimensions once so every control has an
-        # explicit value and the downloaded YAML reproduces the visible body.
-        config["disk"] = {
-            key: disk.metadata.get(key, 0.0)
-            for key in ("bore_radius_m", "back_thickness_m", "nose_length_m")
-        }
+        # Retain the established migration for automatic body dimensions.
+        # An omitted nose radius stays automatic until an explicit nose edit;
+        # its exact current value is supplied separately in display metadata.
+        config["disk"] = dict(config.get("disk", {}))
+        config["disk"].update(
+            {
+                key: disk.metadata.get(key, 0.0)
+                for key in ("bore_radius_m", "back_thickness_m", "nose_length_m")
+            }
+        )
         # These display-body settings do not change the already built blade.
         geometry.config = config
         geometry.fingerprint = config_fingerprint(config)
-    # Keep one checked disk for figures and the independent 3-D preview; this
+        if geometry.splitter is not None:
+            geometry.splitter.config = config
+            geometry.splitter.fingerprint = geometry.fingerprint
+    # Keep one display disk for figures and the independent 3-D preview; this
     # app-only attachment never changes the accepted configuration or exports.
     geometry._app_disk = disk
     return geometry

@@ -2,7 +2,6 @@
 
 from copy import deepcopy
 from numbers import Integral, Real
-from types import SimpleNamespace
 
 import numpy as np
 
@@ -12,6 +11,7 @@ from turbodash.geometry.impeller import (
     WallShape,
     normalize_config,
 )
+from turbodash.geometry.impeller.nose import nose_profile, nose_tip_radius_from_handle
 
 
 def _geometry(config):
@@ -68,7 +68,12 @@ def tangent_length_maximum(config, name=None, end=None):
 
 
 def _handle_coefficient(config):
-    return 1.0 if _family(config) in ("cubic_bezier", "ellipse") else 5 / 12
+    return {
+        "ellipse": 1.0,
+        "cubic_bezier": 1.0,
+        "quintic_bezier": 0.5,
+        "smooth_bezier": 5 / 12,
+    }[_family(config)]
 
 
 def _control_points(wall, family):
@@ -81,6 +86,7 @@ def _editable_indices(config):
     return {
         "ellipse": (0, 1),
         "cubic_bezier": (0, 1, 2, 3),
+        "quintic_bezier": (0, 1, 4, 5),
         "smooth_bezier": (0, 1, 3, 5, 6),
     }[_family(config)]
 
@@ -110,36 +116,111 @@ def control_points(config, *, channel=None):
     }
 
 
-def nose_descriptor(config, disk):
-    """Locate the nose length handle using the authoritative disk construction."""
-    if disk.metadata["bore_radius_m"] != 0:
-        return None
-    length = float(disk.metadata["nose_length_m"])
-    hub_start = np.asarray(disk.hub_profile_zr[0], dtype=float)
-    tip = np.array([hub_start[0] - length, 0.0])
-    _, channel = _geometry(config)
-    tangent = channel.hub.derivative(0.0)
-    norm = np.linalg.norm(tangent)
-    tangent = tangent / norm if norm else _tangent_direction(config, "hub", "inlet")
-    return {
+def _nose_scene(config, context, *, samples=81):
+    """Generate the editable nose scene with the shared Python polynomial."""
+    start = np.asarray(context["hub_start"], dtype=float) / 1000
+    tangent = np.asarray(context["hub_tangent"], dtype=float)
+    curvature = float(context["hub_curvature"])
+    length = config["disk"]["nose_length_m"]
+    curve, points, metadata = nose_profile(
+        start,
+        tangent,
+        curvature,
+        length,
+        config["disk"].get("nose_tip_radius_m"),
+        samples,
+    )
+    common = {
+        "hub_start": (1000 * start).tolist(),
+        "hub_tangent": tangent.tolist(),
+        "hub_curvature": curvature,
+        "nose_tip_radius_m": metadata["nose_tip_radius_m"],
+        "hub_continuation_points": context.get("hub_continuation_points", []),
+    }
+    tip = np.array([start[0] - length, 0.0])
+    length_handle = {
         "index": 0,
         "kind": "nose",
         "name": "nose",
         "path": "disk.nose_length_m",
-        "label": "Rounded nose length",
+        "label": "Nose axial length",
         "position": (1000 * tip).tolist(),
         "direction": [-1.0, 0.0],
         "displacement_per_value": [-1.0, 0.0],
         "value": 1000 * length,
         "unit": "mm",
         "min": 0.0,
-        "hub_start": (1000 * hub_start).tolist(),
-        "hub_tangent": tangent.tolist(),
+        **common,
+    }
+    handles = [length_handle]
+    if points is not None:
+        radius = metadata["nose_tip_radius_m"]
+        distance = points[1, 1]
+        # ds/drho for the first coefficient: the inverse remains in Python.
+        derivative = distance / (2 * radius)
+        handles.append(
+            {
+                "index": 1,
+                "kind": "nose_radius",
+                "name": "nose",
+                "path": "disk.nose_tip_radius_m",
+                "label": "Nose tip radius",
+                "position": (1000 * points[1]).tolist(),
+                "direction": [0.0, 1.0],
+                "displacement_per_value": [0.0, float(derivative)],
+                "value": 1000 * radius,
+                "unit": "mm",
+                "min": 0.0,
+                **common,
+            }
+        )
+    for handle in handles:
+        handle["gestures"] = {
+            "left": {
+                "direction": handle["direction"],
+                "kind": "axis",
+                "mode": "reach",
+                "path": handle["path"],
+                "label": handle["label"],
+            }
+        }
+    return {
+        "nose_handle": length_handle,
+        "nose_handles": handles,
+        "nose_control_points": [] if points is None else (1000 * points).tolist(),
+        "curve": (1000 * curve).tolist(),
+        "continuation": common["hub_continuation_points"] if length > 0 else [],
     }
 
 
-def edit_nose(config, position, *, context=None):
-    """Map an axial nose edit without rebuilding the blade or revolved disk.
+def nose_scene(config, disk):
+    """Return physical controls and all derived coefficients of the actual cap."""
+    if disk.metadata["bore_radius_m"] != 0:
+        return {"nose_handle": None, "nose_handles": [], "nose_control_points": []}
+    metadata = disk.metadata
+    context = {
+        "hub_start": (1000 * np.asarray(metadata["nose_join_point_zr_m"])).tolist(),
+        "hub_tangent": metadata["nose_join_tangent"],
+        "hub_curvature": metadata["nose_join_curvature_per_m"],
+        "hub_continuation_points": (
+            (1000 * np.asarray(metadata.get("hub_continuation_profile_zr_m"))).tolist()
+            if metadata.get("hub_continuation_profile_zr_m") is not None
+            else []
+        ),
+    }
+    resolved = deepcopy(config)
+    resolved["disk"]["nose_length_m"] = metadata["nose_length_m"]
+    resolved["disk"]["nose_tip_radius_m"] = metadata["nose_tip_radius_m"]
+    return _nose_scene(resolved, context)
+
+
+def nose_descriptor(config, disk):
+    """Return the axial handle, including exact accepted hub join context."""
+    return nose_scene(config, disk)["nose_handle"]
+
+
+def edit_nose(config, position, *, index=0, context=None, parameter_delta=None):
+    """Map a physical nose edit without rebuilding the blade or revolved disk.
 
     The current accepted overlay supplies the exact blade-root hub extension.
     Legacy callers without an overlay resolve that context once on demand.
@@ -161,15 +242,37 @@ def edit_nose(config, position, *, context=None):
     start = np.asarray(context["hub_start"], dtype=float)
     if start.shape != (2,) or not np.isfinite(start).all():
         raise ValueError("A nose preview needs a finite hub start.")
-    length = (start[0] - position[0]) / 1000
-    if length < 0:
-        raise ValueError("Rounded nose length must be nonnegative.")
     candidate = deepcopy(config)
-    candidate["disk"]["nose_length_m"] = float(length)
+    if candidate["disk"].get("nose_tip_radius_m") is None:
+        # Freeze the accepted physical roundness before either nose parameter
+        # changes. Reading a design alone must retain its legacy omission.
+        candidate["disk"]["nose_tip_radius_m"] = float(context["nose_tip_radius_m"])
+    if index == 0:
+        length = (start[0] - position[0]) / 1000
+        if length < 0:
+            raise ValueError("Nose axial length must be nonnegative.")
+        candidate["disk"]["nose_length_m"] = float(length)
+    else:
+        length = candidate["disk"]["nose_length_m"]
+        if parameter_delta is None:
+            radius = nose_tip_radius_from_handle(start / 1000, length, position / 1000)
+        else:
+            if (
+                isinstance(parameter_delta, bool)
+                or not isinstance(parameter_delta, Real)
+                or not np.isfinite(parameter_delta)
+            ):
+                raise ValueError("A nose radius step must be a finite distance in mm.")
+            radius = candidate["disk"]["nose_tip_radius_m"] + parameter_delta / 1000
+            if not np.isfinite(radius) or radius <= 0:
+                raise ValueError("Nose tip radius must be positive.")
+        candidate["disk"]["nose_tip_radius_m"] = float(radius)
     return candidate
 
 
-def nose_preview(config, position, *, context=None, samples=81):
+def nose_preview(
+    config, position, *, index=0, context=None, parameter_delta=None, samples=81
+):
     """Sample the authoritative Python nose polynomial using accepted context."""
     if context is None:
         from .model import validate_config
@@ -177,22 +280,11 @@ def nose_preview(config, position, *, context=None, samples=81):
         geometry = validate_config(config)
         config = geometry.config
         context = nose_descriptor(config, geometry._app_disk)
-    candidate = edit_nose(config, position, context=context)
-    start = np.asarray(context["hub_start"], dtype=float) / 1000
-    tangent = np.asarray(context["hub_tangent"], dtype=float)
-    length = candidate["disk"]["nose_length_m"]
-    if length == 0:
-        curve = np.array([[start[0], 0.0], start])
-    else:
-        from turbodash.geometry.impeller.disk import _rounded_nose
-
-        mapper = SimpleNamespace(
-            u_from_prime=lambda _: 0.0, derivative=lambda _: tangent
-        )
-        curve, _ = _rounded_nose(mapper, 0.0, start, length, samples)
-    handle = deepcopy(context)
-    handle.update(position=[1000 * start[0] - 1000 * length, 0.0], value=1000 * length)
-    return candidate, handle, (1000 * curve).tolist()
+    candidate = edit_nose(
+        config, position, index=index, context=context, parameter_delta=parameter_delta
+    )
+    scene = _nose_scene(candidate, context, samples=samples)
+    return candidate, scene, scene["curve"]
 
 
 def tangent_maximum(config, name, end):
@@ -323,6 +415,24 @@ def descriptors(config, *, channel=None):
                     value=1000 * dimensions["outlet_width"],
                     unit="mm",
                 )
+            direction = handle["direction"]
+            handle["gestures"] = {
+                "left": {
+                    "direction": direction,
+                    "kind": "axis",
+                    "mode": "reach",
+                    "path": handle["path"],
+                    "label": handle["label"],
+                }
+            }
+            if handle["kind"] == "tangent":
+                handle["gestures"]["right"] = {
+                    "direction": [-direction[1], direction[0]],
+                    "kind": "angle",
+                    "mode": "angle",
+                    "path": handle["angle_path"],
+                    "label": f"{name.title()} {handle['end']} tangent angle",
+                }
             handles.append(handle)
         result[name] = handles
     return result
@@ -338,6 +448,7 @@ def edit(
     angle_deg=None,
     channel=None,
     nose_handle=None,
+    parameter_delta=None,
 ):
     """Project a handle's requested position onto its engineering constraint.
 
@@ -351,11 +462,17 @@ def edit(
         if (
             isinstance(index, bool)
             or not isinstance(index, Integral)
-            or index != 0
+            or index not in (0, 1)
             or mode != "reach"
         ):
-            raise ValueError("Select the axial nose length handle.")
-        return edit_nose(config, position, context=nose_handle)
+            raise ValueError("Select an axial nose length or tip radius handle.")
+        return edit_nose(
+            config,
+            position,
+            index=index,
+            context=nose_handle,
+            parameter_delta=parameter_delta,
+        )
     if name not in ("hub", "shroud"):
         raise ValueError("Select the hub or shroud wall.")
     if (
@@ -383,6 +500,16 @@ def edit(
             raise ValueError(
                 "Angular editing requires an inlet or outlet tangent handle."
             )
+        end = "inlet" if index == tangent_indices[0] else "outlet"
+        if angle_deg is None:
+            pivot = 1000 * (wall.start if end == "inlet" else wall.end)
+            vector = (position - pivot) * (1 if end == "inlet" else -1)
+            reference = float(_tangent_angle(config, name, end))
+            if np.linalg.norm(vector) > 1e-12:
+                measured = float(np.rad2deg(np.arctan2(vector[1], vector[0])))
+                angle_deg = reference + (measured - reference + 180) % 360 - 180
+            else:
+                angle_deg = reference
         if (
             isinstance(angle_deg, bool)
             or not isinstance(angle_deg, Real)
@@ -390,7 +517,6 @@ def edit(
         ):
             raise ValueError("A tangent angle must be a finite number of degrees.")
         candidate = deepcopy(config)
-        end = "inlet" if index == tangent_indices[0] else "outlet"
         candidate[name][f"{end}_angle_deg"] = float(angle_deg)
         validate_tangent_reaches(candidate)
         return normalize_config(candidate)

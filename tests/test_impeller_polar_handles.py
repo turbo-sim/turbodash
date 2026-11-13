@@ -70,7 +70,7 @@ def test_angle_edit_preserves_reach_and_rebuilds_the_exact_tangent(
     )
 
 
-@pytest.mark.parametrize("angle", [None, True, float("nan"), float("inf")])
+@pytest.mark.parametrize("angle", [True, float("nan"), float("inf")])
 def test_invalid_angle_edit_is_rejected_without_mutating_config(config, angle):
     before = deepcopy(config)
     with pytest.raises(ValueError):
@@ -255,7 +255,7 @@ def test_disk_edits_invalidate_editor_identity(config):
     assert walls.identity(changed) != walls.identity(config)
 
 
-@pytest.mark.parametrize("index", [False, True, 1, "0"])
+@pytest.mark.parametrize("index", [False, True, 2, "0"])
 def test_nose_handle_rejects_malformed_indices(config, index):
     with pytest.raises(ValueError, match="axial nose"):
         wall_handles.edit(config, "nose", index, [0, 0])
@@ -280,6 +280,7 @@ def test_nose_preview_uses_exact_python_cap_without_rebuilding_blade(
     context = wall_handles.nose_descriptor(geometry.config, geometry._app_disk)
     target = np.asarray(context["position"]) + [-2, 0]
     expected_config = deepcopy(geometry.config)
+    expected_config["disk"]["nose_tip_radius_m"] = context["nose_tip_radius_m"]
     expected_config["disk"]["nose_length_m"] += 0.002
     expected = model.validate_config(expected_config)
     app = Dash(__name__)
@@ -320,3 +321,148 @@ def test_nose_preview_uses_exact_python_cap_without_rebuilding_blade(
         },
     )
     assert committed == packet["config"]
+
+
+@pytest.mark.parametrize("family", ["ellipse", "cubic_bezier", "quintic_bezier", "smooth_bezier"])
+def test_tip_radius_drag_and_keyboard_match_full_python_nose(
+    config, family, monkeypatch
+):
+    from dash import Dash
+
+    config["meridional_family"] = family
+    geometry = model.validate_config(config)
+    source = deepcopy(geometry.config)
+    scene = wall_handles.nose_scene(source, geometry._app_disk)
+    context, radius_handle = scene["nose_handles"]
+    assert [item["path"] for item in scene["nose_handles"]] == [
+        "disk.nose_length_m",
+        "disk.nose_tip_radius_m",
+    ]
+    assert_allclose(
+        scene["nose_control_points"],
+        1000 * np.asarray(geometry._app_disk.metadata["nose_control_points_zr_m"]),
+    )
+    assert_allclose(radius_handle["position"], scene["nose_control_points"][1])
+    target = np.asarray(radius_handle["position"]) + [11.0, -1.0]
+    expected_config = wall_handles.edit(source, "nose", 1, target, nose_handle=context)
+    assert expected_config["disk"]["nose_tip_radius_m"] < context["nose_tip_radius_m"]
+    assert expected_config["disk"]["nose_length_m"] == source["disk"]["nose_length_m"]
+    expected = model.validate_config(expected_config)
+    app = Dash(__name__)
+    app.layout = walls.register(app, source)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Nose radius drag must not rebuild blade/disk geometry")
+
+    monkeypatch.setattr(model, "validate_config", forbidden)
+    payload = {
+        "config": source,
+        "identity": walls.identity(source),
+        "name": "nose",
+        "index": 1,
+        "position": target.tolist(),
+        "nose_handle": context,
+        "preview_only": True,
+    }
+    response = app.server.test_client().post("/_impeller_walls/parameter", json=payload)
+    assert response.status_code == 200, response.get_json()
+    packet = response.get_json()
+    assert_allclose(
+        packet["curves"]["nose"], 1000 * expected._app_disk.nose_profile_zr, atol=1e-12
+    )
+    assert_allclose(
+        packet["nose_handles"][1]["position"][0], radius_handle["position"][0]
+    )
+    assert packet["control_values"]["disk.nose_tip_radius_m"] == pytest.approx(
+        1000 * expected_config["disk"]["nose_tip_radius_m"]
+    )
+    keyboard = dict(payload, parameter_delta=0.25)
+    response = app.server.test_client().post(
+        "/_impeller_walls/parameter", json=keyboard
+    )
+    assert response.status_code == 200, response.get_json()
+    keyboard_packet = response.get_json()
+    assert keyboard_packet["config"]["disk"]["nose_tip_radius_m"] == pytest.approx(
+        context["nose_tip_radius_m"] + 0.00025
+    )
+    committed = walls.apply_commit(
+        source,
+        {
+            "identity": walls.identity(source),
+            "parameter_edit": keyboard,
+        },
+    )
+    assert committed == keyboard_packet["config"]
+    assert geometry.config == source
+
+
+def test_legacy_length_edit_preserves_exact_radius_at_angled_hub_attachment(config):
+    config["hub"]["inlet_angle_deg"] = 20.0
+    config["blade_edges"]["leading_hub"] = 0.0
+    geometry = model.validate_config(config)
+    assert "nose_tip_radius_m" not in geometry.config["disk"]
+    before = deepcopy(geometry.config)
+    disk = geometry._app_disk
+    overlay = walls.overlay_data(geometry, disk, 0)
+    context = overlay["nose_handle"]
+    expected_radius = disk.metadata["nose_tip_radius_m"]
+    assert context["nose_tip_radius_m"] == expected_radius
+    scene = walls.make_scene(geometry.config, overlay=overlay)
+    assert scene["control_values"]["disk.nose_tip_radius_m"] == 1000 * expected_radius
+    candidate = wall_handles.edit(
+        geometry.config,
+        "nose",
+        0,
+        np.asarray(context["position"]) + [-3.0, 0],
+        nose_handle=context,
+    )
+    assert geometry.config == before
+    assert candidate["disk"]["nose_tip_radius_m"] == expected_radius
+    updated = model.validate_config(candidate)
+    assert updated._app_disk.metadata["nose_tip_radius_m"] == expected_radius
+
+
+def test_flat_solid_nose_keeps_only_length_handle(config):
+    config["disk"]["nose_length_m"] = 0.0
+    geometry = model.validate_config(config)
+    scene = wall_handles.nose_scene(geometry.config, geometry._app_disk)
+    assert len(scene["nose_handles"]) == 1
+    assert scene["nose_handles"][0]["path"] == "disk.nose_length_m"
+    assert scene["nose_control_points"] == []
+    candidate, preview, curve = wall_handles.nose_preview(
+        geometry.config,
+        np.asarray(scene["nose_handle"]["position"]) + [-10.0, 0],
+        context=scene["nose_handle"],
+    )
+    assert candidate["disk"]["nose_length_m"] == pytest.approx(0.01)
+    assert len(preview["nose_handles"]) == 2
+    assert np.shape(preview["nose_control_points"]) == (6, 2)
+    assert np.isfinite(curve).all()
+
+
+@pytest.mark.parametrize("radius_factor", [0.6, 1.25, 3.0])
+def test_nose_radius_handle_has_no_upper_geometric_limit(config, radius_factor, monkeypatch):
+    geometry = model.validate_config(config)
+    context = wall_handles.nose_descriptor(geometry.config, geometry._app_disk)
+    length = config["disk"]["nose_length_m"]
+    hub_radius_mm = context["hub_start"][1]
+    target = [context["position"][0], radius_factor * hub_radius_mm]
+    candidate = wall_handles.edit_nose(config, target, index=1, context=context)
+    assert candidate["disk"]["nose_tip_radius_m"] == pytest.approx(
+        16 * (target[1] / 1000) ** 2 / length
+    )
+    expected = model.validate_config(candidate)
+    assert_allclose(expected._app_disk.metadata["nose_control_points_zr_m"][1], np.asarray(target) / 1000)
+    assert np.isfinite(expected._app_disk.mesh.vertices).all()
+    assert expected.config == candidate
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("An unrestricted nose preview must not rebuild the rest of the geometry")
+
+    monkeypatch.setattr(model, "validate_config", unexpected)
+    _, scene, curve = wall_handles.nose_preview(config, target, index=1, context=context)
+    assert_allclose(scene["nose_control_points"][1], target)
+    assert_allclose(curve, 1000 * expected._app_disk.nose_profile_zr, atol=1e-12)
+    handle = scene["nose_handles"][1]
+    radius = candidate["disk"]["nose_tip_radius_m"]
+    assert handle["displacement_per_value"][1] == pytest.approx((target[1] / 1000) / (2 * radius))

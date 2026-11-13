@@ -2,7 +2,7 @@
 
 from .blades import BladeEdges, BladeMeridional
 from .channel import MeridionalChannel
-from .curves import CubicWallCurve, EllipseWallCurve, WallCurve
+from .curves import CubicWallCurve, EllipseWallCurve, QuinticWallCurve, WallCurve
 from .editing import (
     EDITABLE_CONTROL_POINTS,
     apply_displacements,
@@ -16,6 +16,7 @@ __all__ = [
     "WallShape",
     "WallCurve",
     "CubicWallCurve",
+    "QuinticWallCurve",
     "EllipseWallCurve",
     "MeridionalChannel",
     "BladeEdges",

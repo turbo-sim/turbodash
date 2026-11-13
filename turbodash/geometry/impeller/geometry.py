@@ -12,6 +12,15 @@ import json
 
 import numpy as np
 from ..blade_parametrization.geometry import denton_thickness
+from ..blade_parametrization.thickness_models import (
+    family_of as thickness_family_of,
+    resolved_thickness,
+    full_thickness,
+    sampling_grid as thickness_sampling_grid,
+    trailing_edge_is_rounded,
+    rounded_edge_data,
+)
+from ..blade_parametrization.edges import square_trailing_edge
 from .config import config_fingerprint, normalize_config, _section_thickness
 from .mapping import StreamSurfaceMap
 from .meridional import BladeEdges, MeanlineDimensions, MeridionalChannel, WallShape
@@ -94,7 +103,69 @@ class _SectionInterpolator:
     def __init__(self, config, mapping):
         self.mapping = mapping
         controls = config["sections"]
+        from .angles import EXTRA_FIELDS, resolved_camber
+
+        if any(set(section["camberline"]) & set(EXTRA_FIELDS) for section in controls):
+            controls = [
+                dict(section, camberline=resolved_camber(section["camberline"]))
+                for section in controls
+            ]
+        if any(
+            set(section["thickness"])
+            & {"family", "leading_edge_radius_m", "specification"}
+            for section in controls
+        ):
+            physical_controls = []
+            for section in controls:
+                thickness = resolved_thickness(
+                    section["thickness"], mapping.section(section["v"]).length_m
+                )
+                if section["thickness"].get("specification") == "normalized":
+                    # Ratios belong to their own explicit span controls. Resolve
+                    # each there before span interpolation, so changing units
+                    # preserves the complete blade rather than just its ends.
+                    thickness = {
+                        key: value
+                        for key, value in thickness.items()
+                        if not key.endswith("_ratio")
+                    }
+                    thickness["specification"] = "dimensional"
+                physical_controls.append(dict(section, thickness=thickness))
+            controls = physical_controls
+        self.controls = controls
         self.spans = np.array([section["v"] for section in controls])
+        self.mixed = {
+            "camberline": len(
+                {
+                    (
+                        section["camberline"].get("family", "turning"),
+                        (
+                            section["camberline"].get("interpolation", "angle")
+                            if section["camberline"].get("family", "turning")
+                            == "turning"
+                            else None
+                        ),
+                    )
+                    for section in controls
+                }
+            )
+            > 1,
+            "thickness": len(
+                {
+                    (
+                        thickness_family_of(section["thickness"]),
+                        section["thickness"].get("specification", "dimensional"),
+                        (
+                            section["thickness"].get("trailing_edge_shape", "cut_off")
+                            if thickness_family_of(section["thickness"]) == "naca"
+                            else None
+                        ),
+                    )
+                    for section in controls
+                }
+            )
+            > 1,
+        }
         self.groups = {}
         for group in ("camberline", "thickness"):
             self.groups[group] = {
@@ -104,6 +175,7 @@ class _SectionInterpolator:
                     else np.array([section[group][key] for section in controls])
                 )
                 for key, value in controls[0][group].items()
+                if all(key in section[group] for section in controls)
             }
         self.stacking = np.array(
             [section["stacking_offset_deg"] for section in controls]
@@ -126,6 +198,28 @@ class _SectionInterpolator:
                 )
                 for key, value in values.items()
             }
+        interval = max(
+            0,
+            min(np.searchsorted(self.spans, v, side="right") - 1, len(self.spans) - 2),
+        )
+        lower, upper = self.spans[interval : interval + 2]
+        weight = float((v - lower) / (upper - lower))
+        for group, mixed in self.mixed.items():
+            if not mixed:
+                continue
+            if weight == 0.0 or weight == 1.0:
+                result[group] = deepcopy(self.controls[interval + int(weight)][group])
+            else:
+                result[group]["_blend"] = [
+                    {
+                        "weight": 1 - weight,
+                        "parameters": deepcopy(self.controls[interval][group]),
+                    },
+                    {
+                        "weight": weight,
+                        "parameters": deepcopy(self.controls[interval + 1][group]),
+                    },
+                ]
         result["stacking_offset_deg"] = float(np.interp(v, self.spans, self.stacking))
         if self.tangent_radius:
             index = min(
@@ -145,6 +239,14 @@ class _SectionInterpolator:
             slopes = self.inlet_slopes[index : index + 2]
             result["camberline"]["inlet_metal_angle_deg"] = float(
                 np.rad2deg(np.arctan(slopes[0] + fraction * (slopes[1] - slopes[0])))
+            )
+        if "_blend" in result["camberline"]:
+            inlet = sum(
+                item["weight"] * item["parameters"]["inlet_metal_angle_deg"]
+                for item in result["camberline"]["_blend"]
+            )
+            result["camberline"]["_inlet_angle_correction_deg"] = (
+                result["camberline"]["inlet_metal_angle_deg"] - inlet
             )
         return result
 
@@ -168,6 +270,7 @@ class ImpellerSection:
     plus: np.ndarray
     minus: np.ndarray
     diagnostics: dict
+    side_source_u: np.ndarray | None = None
 
     def from_prime(self, prime):
         return self.mapping.from_prime(prime)
@@ -189,9 +292,15 @@ class ImpellerGeometry:
     diagnostics: dict
     rake_control: object = None
     _section_interpolator: object = None
+    _camber_evaluator: object = None
+    splitter: object = None
 
     def section(self, v):
         """Evaluate any span on the same streamwise grid (not an XYZ loft)."""
+        return self.sample_section(v, self.u)
+
+    def sample_section(self, v, u):
+        """Evaluate the authoritative family on an explicit display/export grid."""
         if config_fingerprint(normalize_config(self.config)) != self.fingerprint:
             raise ValueError(
                 "Geometry inputs changed after evaluation; call build_impeller with the edited configuration."
@@ -211,15 +320,89 @@ class ImpellerGeometry:
         return _build_section(
             self.mapping,
             control,
-            self.u,
+            np.asarray(u, dtype=float),
             self.config["numerics"]["integration_points"],
             rake=self.rake_control,
+            camber_evaluator=self._camber_evaluator,
         )
 
 
 def _interpolate_section(config, mapping, v):
     """Compatibility evaluator; builds prepare one reusable interpolator."""
     return _SectionInterpolator(config, mapping)(v)
+
+
+def thickness_context(section_map, control):
+    """Physical camber metrics at both ends of the normalized conformal law."""
+    radii = np.asarray(
+        section_map.from_prime(np.array([0.0, section_map.prime_length]))
+    )[:, 1]
+    angles = np.deg2rad(
+        [
+            control["camberline"]["inlet_metal_angle_deg"],
+            control["camberline"]["outlet_metal_angle_deg"],
+        ]
+    )
+    metrics = section_map.prime_length * radii / np.abs(np.cos(angles))
+    return dict(
+        length_m=section_map.length_m,
+        leading_metric_m=float(metrics[0]),
+        trailing_metric_m=float(metrics[1]),
+    )
+
+
+def section_thickness_context(config, section="hub"):
+    """Resolve metrics for a named endpoint or integer control-section index.
+
+    Negative indices follow Python indexing. No blade, disk or plot is built.
+    """
+    config = normalize_config(config)
+    if isinstance(section, str) and section in ("hub", "shroud"):
+        index = 0 if section == "hub" else -1
+    elif isinstance(section, (int, np.integer)) and not isinstance(
+        section, (bool, np.bool_)
+    ):
+        index = int(section)
+    else:
+        raise ValueError("Choose hub, shroud, or an integer thickness control index.")
+    if not -len(config["sections"]) <= index < len(config["sections"]):
+        raise ValueError("Thickness control index is outside the configured sections.")
+    control = config["sections"][index]
+    spans = np.asarray([s["v"] for s in config["sections"]])
+    mapping = _mapping_for_design(config, spans, True)
+    return thickness_context(mapping.section(control["v"]), control)
+
+
+def _cutoff_section_charts(
+    section_map,
+    control,
+    stations,
+    integration_points,
+    rake,
+    context,
+    camber_evaluator=None,
+):
+    """Evaluate source normal offsets and apply a true constant-m-prime cut."""
+
+    def source_side(sign, values):
+        values = np.asarray(values, dtype=float)
+        augmented = np.r_[values, 1.0]
+        local_beta, local_theta, _ = (camber_evaluator or section_camber)(
+            section_map, control, augmented, integration_points, rake=rake
+        )
+        local_beta, local_theta = local_beta[:-1], local_theta[:-1]
+        local_prime = section_map.prime_length * values
+        local_radius = section_map.from_prime(local_prime)[:, 1]
+        target = full_thickness(values, control["thickness"], **context)
+        offset = (target / (2 * local_radius))[:, None] * np.column_stack(
+            (-np.sin(local_beta), np.cos(local_beta))
+        )
+        return np.column_stack((local_prime, local_theta)) + sign * offset
+
+    transition = control["thickness"].get("maximum_thickness_location", 0.3)
+    return square_trailing_edge(
+        source_side, stations, section_map.prime_length, transition
+    )
 
 
 def _build_section(
@@ -229,18 +412,29 @@ def _build_section(
     integration_points,
     *,
     rake=None,
+    camber_evaluator=None,
 ):
     section_map = mapping.section(control["v"])
-    thickness = _section_thickness(control, section_map.length_m)
-    beta, theta, rake_details = section_camber(
+    family = thickness_family_of(control["thickness"])
+    thickness = (
+        _section_thickness(control, section_map.length_m)
+        if family == "denton"
+        else None
+    )
+    beta, theta, rake_details = (camber_evaluator or section_camber)(
         section_map, control, u, integration_points, rake=rake
     )
+    context = thickness_context(section_map, control) if family != "denton" else None
     prime = section_map.prime_length * u
     camber_chart = np.column_stack((prime, theta))
     meridional_u = section_map.u_from_prime(prime)
     zr = section_map.point(meridional_u)
     radius = zr[:, 1]
-    target = section_map.length_m * denton_thickness(u, thickness)[1]
+    target = (
+        section_map.length_m * denton_thickness(u, thickness)[1]
+        if family == "denton"
+        else full_thickness(u, control["thickness"], **context)
+    )
     # Explicit local metric correction: ds^2 = r^2 (dm_prime^2 + dtheta^2).
     # This targets paired Euclidean thickness to first order; measure the finite
     # 3-D distance afterwards, without a root solve or remapping iteration.
@@ -249,11 +443,34 @@ def _build_section(
     )
     plus_chart, minus_chart = camber_chart + offset, camber_chart - offset
     side_chart = np.stack((plus_chart, minus_chart))
-    side_u = section_map.u_from_prime(side_chart[..., 0])
-    plus, minus = _xyz(section_map.point(side_u), side_chart[..., 1])
-    measured = np.linalg.norm(plus - minus, axis=-1)
-    active = target > np.max(target) * 1e-8
-    relative_error = np.abs(measured[active] / target[active] - 1)
+    source_side_u = section_map.u_from_prime(side_chart[..., 0])
+    source_plus, source_minus = _xyz(
+        section_map.point(source_side_u), side_chart[..., 1]
+    )
+    measured = np.linalg.norm(source_plus - source_minus, axis=-1)
+    source_parameters, cut_treatments = None, None
+    rounded = trailing_edge_is_rounded(control["thickness"])
+    if not rounded:
+        side_chart, source_parameters, cut_treatments = _cutoff_section_charts(
+            section_map,
+            control,
+            u,
+            integration_points,
+            rake,
+            context,
+            camber_evaluator=camber_evaluator,
+        )
+        plus_chart, minus_chart = side_chart
+        side_u = section_map.u_from_prime(side_chart[..., 0])
+        plus, minus = _xyz(section_map.point(side_u), side_chart[..., 1])
+        absolute_target = np.abs(target)
+        active = absolute_target > np.max(absolute_target) * 1e-8
+        relative_error = np.abs(measured[active] / absolute_target[active] - 1)
+    else:
+        side_u, plus, minus = source_side_u, source_plus, source_minus
+        comparison = target if family == "denton" else np.abs(target)
+        active = comparison > np.max(comparison) * 1e-8
+        relative_error = np.abs(measured[active] / comparison[active] - 1)
     diagnostics = {
         "rake": rake_details,
         "v": float(control["v"]),
@@ -262,11 +479,42 @@ def _build_section(
         "wrap_angle_deg": float(np.rad2deg(theta[-1] - theta[0])),
         "maximum_target_thickness_m": float(np.max(target)),
         "maximum_measured_thickness_m": float(np.max(measured)),
-        "maximum_relative_thickness_error": float(np.max(relative_error)),
-        "maximum_absolute_thickness_error_m": float(np.max(np.abs(measured - target))),
+        "maximum_relative_thickness_error": (
+            float(np.max(relative_error)) if relative_error.size else 0.0
+        ),
+        "maximum_absolute_thickness_error_m": float(
+            np.max(
+                np.abs(measured - (target if family == "denton" else np.abs(target)))
+            )
+        ),
         "minimum_side_meridional_u": float(side_u.min()),
         "maximum_side_meridional_u": float(side_u.max()),
     }
+    if family != "denton" and not rounded:
+        diagnostics.update(
+            thickness_family=family,
+            thickness_measurement="matched source normal-offset pairs before trailing-edge cut",
+            trailing_edge="constant_m_prime_cut",
+            trailing_edge_cut_m_prime=float(section_map.prime_length),
+            trailing_edge_cut_width_m=float(
+                radius[-1] * abs(plus_chart[-1, 1] - minus_chart[-1, 1])
+            ),
+            trailing_edge_cut_chord_m=float(np.linalg.norm(plus[-1] - minus[-1])),
+            trailing_edge_source_parameters=source_parameters[:, -1].tolist(),
+            trailing_edge_cut_treatments=cut_treatments,
+            leading_metric_m=float(context["leading_metric_m"]),
+        )
+    elif family != "denton":
+        diagnostics.update(
+            thickness_family=family,
+            thickness_measurement="matched rounded normal-offset pairs",
+            trailing_edge="rounded_cap",
+            leading_metric_m=float(context["leading_metric_m"]),
+        )
+        if family == "naca":
+            diagnostics["rounded_trailing_edge"] = rounded_edge_data(
+                control["thickness"], **context
+            )
     return ImpellerSection(
         control["v"],
         u,
@@ -285,6 +533,7 @@ def _build_section(
         plus,
         minus,
         diagnostics,
+        source_parameters,
     )
 
 
@@ -294,7 +543,8 @@ def build_impeller(config, *, use_cache=True):
     Span controls are interpolated as scalar parameters, then each section is
     constructed on its own surface. Result u is normalized conformal distance;
     mapping.point(u,v) instead uses normalized meridional footprint position.
-    Rounded endpoints coincide exactly. Caps and periodic copies are exports.
+    Rounded endpoints coincide exactly; finite-edge families retain both cut
+    vertices at constant final m-prime. Caps and periodic copies are exports.
     Geometry-only preparation is cached across designs; use_cache=False gives
     an uncached evaluation. Blade collision assessment is outside this API.
     """
@@ -316,6 +566,13 @@ def build_impeller(config, *, use_cache=True):
     extras = []
     for control in controls:
         t = control["thickness"]
+        if thickness_family_of(t) != "denton":
+            extras.extend(
+                thickness_sampling_grid(
+                    t, 41, **thickness_context(mapping.section(control["v"]), control)
+                )
+            )
+            continue
         extras.extend(
             [
                 t["maximum_thickness_location"],
@@ -327,6 +584,28 @@ def build_impeller(config, *, use_cache=True):
         extras.extend(1 - t["trailing_edge_fraction"] * edge)
     u = np.unique(np.r_[base, extras])
     u = u[np.r_[True, np.diff(u) > 1e-13]]
+    if any(
+        thickness_family_of(control["thickness"]) != "denton"
+        and trailing_edge_is_rounded(control["thickness"])
+        for control in controls
+    ):
+        # Cap grids from different spans can contain nanometre-separated
+        # stations. Merge those numerical duplicates before tessellation so
+        # the standard float32 STL representation retains distinct vertices.
+        # The law and user parameters are unchanged; exact peaks and ends win
+        # over an adjacent ordinary integration station.
+        protected = {0.0, 1.0} | {
+            control["thickness"]["maximum_thickness_location"] for control in controls
+        }
+        merged = [u[0]]
+        for value in u[1:]:
+            if value - merged[-1] > 1e-7:
+                merged.append(value)
+            elif value in protected and merged[-1] not in protected:
+                merged[-1] = value
+            elif value in protected and merged[-1] in protected:
+                merged.append(value)
+        u = np.asarray(merged)
     # Deduplication can retain a shoulder immediately before 1 instead of the
     # exact endpoint. Preserve both rounded seams even for extreme controls.
     u[0], u[-1] = 0.0, 1.0
@@ -348,7 +627,9 @@ def build_impeller(config, *, use_cache=True):
         raise ValueError("Impeller coordinates must be finite.")
     max_error = max(s.diagnostics["maximum_relative_thickness_error"] for s in sections)
     warnings = []
-    if max_error > 0.01:
+    if max_error > 0.01 and all(
+        thickness_family_of(s["thickness"]) == "denton" for s in config["sections"]
+    ):
         warnings.append(
             "Explicit local-metric thickness differs from measured paired 3-D distance by more than 1%; inspect thickness/curvature."
         )
@@ -363,13 +644,13 @@ def build_impeller(config, *, use_cache=True):
         "validation_scope": "Finite coordinates, channel orientation and scalar-law domains; no blade collision assessment.",
         "shrouded": True,
         "tip_clearance_m": 0.0,
-        "splitters": False,
+        "splitters": config["construction"]["splitters"],
         "streamwise_samples": len(u),
         "spanwise_samples": len(v),
         "sections": [s.diagnostics for s in sections],
         "warnings": warnings,
     }
-    return ImpellerGeometry(
+    result = ImpellerGeometry(
         config,
         config_fingerprint(config),
         channel,
@@ -385,3 +666,8 @@ def build_impeller(config, *, use_cache=True):
         rake,
         interpolate,
     )
+    if config["construction"]["splitters"]:
+        from .splitters import build_splitter
+
+        result.splitter = build_splitter(result)
+    return result

@@ -67,11 +67,12 @@ class WallCurve:
         projections = directions @ chord
         reach0 = shape.inlet_tangent_fraction * projections[0] * directions[0]
         reach1 = shape.outlet_tangent_fraction * projections[1] * directions[1]
-        # The editor displays cubic C1/C2 directly, and the smooth family's
-        # degree-elevated P1/P5 at 5/12 of its engineering reach. Explicit
-        # lengths therefore describe the same visible Cartesian distance for
-        # both families, regardless of chord projection or tangent angle.
-        reach_scale = 1.0 if self.family == "cubic_bezier" else 12 / 5
+        # Explicit lengths are adjacent Cartesian control-point distances in
+        # each family's exported polygon. The baseline quintic has half-reach
+        # coefficients; its degree-six bow representation elevates them once.
+        reach_scale = {"cubic_bezier": 1.0, "quintic_bezier": 2.0}.get(
+            self.family, 12 / 5
+        )
         if shape.inlet_tangent_length_m is not None:
             reach0 = reach_scale * shape.inlet_tangent_length_m * directions[0]
         if shape.outlet_tangent_length_m is not None:
@@ -220,6 +221,29 @@ class WallCurve:
         return (
             first[..., 0] * second[..., 1] - first[..., 1] * second[..., 0]
         ) / np.linalg.norm(first, axis=-1) ** 3
+
+
+class QuinticWallCurve(WallCurve):
+    """Six-point Bezier wall with zero endpoint second derivatives.
+
+    Tangent lengths are the actual endpoint-to-adjacent-control distances.
+    Stored bow values are inactive; all six coefficients follow from endpoint
+    positions, angles, lengths, and the zero-curvature boundary conditions.
+    """
+
+    family = "quintic_bezier"
+
+    def __init__(self, start, end, shape=WallShape(), **kwargs):
+        super().__init__(start, end, shape, **kwargs)
+        self._bow_vector = np.zeros(2)
+
+    def as_bspline(self):
+        return BSpline(
+            np.r_[np.zeros(6), np.ones(6)],
+            self._control.copy(),
+            5,
+            extrapolate=False,
+        )
 
 
 class CubicWallCurve(WallCurve):

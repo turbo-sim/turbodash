@@ -8,10 +8,12 @@ import pytest
 
 from turbodash.geometry.impeller import load_config, normalize_config
 from turbodash.geometry.impeller.config import config_fingerprint
-from turbodash.geometry.impeller.meridional import CubicWallCurve, WallCurve, WallShape
+from turbodash.geometry.impeller.meridional import (
+    CubicWallCurve, QuinticWallCurve, WallCurve, WallShape,
+)
 
 
-@pytest.mark.parametrize("curve_type", [CubicWallCurve, WallCurve])
+@pytest.mark.parametrize("curve_type", [CubicWallCurve, QuinticWallCurve, WallCurve])
 @pytest.mark.parametrize("angles", [(0.0, 90.0), (21.0, 132.0), (-150.0, 201.0)])
 def test_explicit_lengths_are_actual_adjacent_control_point_distances(
     curve_type, angles
@@ -39,7 +41,7 @@ def test_explicit_lengths_are_actual_adjacent_control_point_distances(
     assert not wall._arclength_ready
 
 
-@pytest.mark.parametrize("curve_type", [CubicWallCurve, WallCurve])
+@pytest.mark.parametrize("curve_type", [CubicWallCurve, QuinticWallCurve, WallCurve])
 def test_rotation_and_endpoint_motion_do_not_change_cartesian_lengths(curve_type):
     shape = WallShape(inlet_tangent_length_m=0.04, outlet_tangent_length_m=0.06)
     reference = curve_type([0.0, 0.1], [0.2, 0.4], shape)
@@ -60,7 +62,7 @@ def test_rotation_and_endpoint_motion_do_not_change_cartesian_lengths(curve_type
 
 
 @pytest.mark.parametrize(
-    "curve_type,coefficient", [(CubicWallCurve, 1.0), (WallCurve, 5 / 12)]
+    "curve_type,coefficient", [(CubicWallCurve, 1.0), (QuinticWallCurve, 0.5), (WallCurve, 5 / 12)]
 )
 def test_one_explicit_endpoint_does_not_reinterpret_the_other_legacy_endpoint(
     curve_type, coefficient
@@ -108,7 +110,7 @@ def test_legacy_normalization_and_identity_omit_unused_length_fields():
     assert config_fingerprint(canonical) != original_fingerprint
 
 
-@pytest.mark.parametrize("curve_type", [CubicWallCurve, WallCurve])
+@pytest.mark.parametrize("curve_type", [CubicWallCurve, QuinticWallCurve, WallCurve])
 def test_zero_explicit_lengths_remain_available_for_raw_polynomial_preview(curve_type):
     wall = curve_type(
         [0.0, 0.1],

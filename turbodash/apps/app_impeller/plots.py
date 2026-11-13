@@ -1,19 +1,24 @@
 """Engineering figures from evaluated geometry; no duplicate shape laws."""
 
+from numbers import Real
+from types import SimpleNamespace
+
 import numpy as np
 import plotly.graph_objects as go
 from dash import html
 from scipy.special import expit
 
-from turbodash.geometry.blade_parametrization.geometry import (
-    turning_angle,
-    denton_thickness,
+from turbodash.geometry.blade_parametrization.thickness_models import (
+    family_of as thickness_family,
+    full_thickness,
+    sampling_grid as thickness_sampling_grid,
+    trailing_edge_is_rounded,
 )
-from turbodash.geometry.impeller.config import _section_thickness
+from turbodash.geometry.impeller.angles import metal_angle, family_of, sampling_grid
 from turbodash.geometry.impeller.geometry import (
-    _build_section,
     _mapping_for_design,
     _SectionInterpolator,
+    thickness_context,
 )
 from turbodash.geometry.impeller.rake import section_camber
 
@@ -35,15 +40,27 @@ def _figure(key, xlabel, ylabel):
     figure.update_layout(
         template="plotly_white",
         margin=dict(l=58, r=18, t=35, b=48),
-        font=dict(family="Segoe UI, Arial, sans-serif", size=11, color="#294553"),
+        font=dict(family="Segoe UI, Arial, sans-serif", size=15, color="#000"),
         paper_bgcolor="white",
         plot_bgcolor="white",
         hovermode="closest",
         legend=dict(orientation="h", x=0, y=1.02, yanchor="bottom"),
         uirevision=f"impeller-{key}",
     )
-    figure.update_xaxes(title=xlabel, gridcolor="#e9eef1", zerolinecolor="#cbd8df")
-    figure.update_yaxes(title=ylabel, gridcolor="#e9eef1", zerolinecolor="#cbd8df")
+    figure.update_xaxes(
+        title=xlabel,
+        title_font=dict(size=18),
+        tickfont=dict(size=15),
+        gridcolor="#e9eef1",
+        zerolinecolor="#cbd8df",
+    )
+    figure.update_yaxes(
+        title=ylabel,
+        title_font=dict(size=18),
+        tickfont=dict(size=15),
+        gridcolor="#e9eef1",
+        zerolinecolor="#cbd8df",
+    )
     return figure
 
 
@@ -66,32 +83,36 @@ def _refined_law(function, initial, tolerance):
 def _section_laws(section, count):
     control = section.parameters
     camber = control["camberline"]
-    thickness = _section_thickness(control, section.mapping.length_m)
+    thickness = control["thickness"]
+    context = thickness_context(section.mapping, control)
     base = 0.5 * (1 - np.cos(np.linspace(0, np.pi, count)))
-    fraction = np.linspace(1e-6, 1 - 1e-6, 161)
-    log_odds = (np.log(fraction) - np.log1p(-fraction)) / camber[
-        "turning_concentration"
-    ]
-    log_odds += np.log(camber["turning_location"]) - np.log1p(
-        -camber["turning_location"]
-    )
-    # Resolve concentrated turning using its known parameter scale, then
-    # evaluate/refine the maintained function itself; no smoothing surrogate.
-    turning_grid = expit(log_odds)
+    if family_of(camber) == "turning":
+        fraction = np.linspace(1e-6, 1 - 1e-6, 161)
+        log_odds = (np.log(fraction) - np.log1p(-fraction)) / camber[
+            "turning_concentration"
+        ]
+        log_odds += np.log(camber["turning_location"]) - np.log1p(
+            -camber["turning_location"]
+        )
+        # Preserve the concentrated legacy-law sampling exactly.
+        angle_grid = np.r_[base, expit(log_odds), camber["turning_location"]]
+    else:
+        angle_grid = sampling_grid(camber, count)
     angle = _refined_law(
-        lambda u: turning_angle(u, camber),
-        np.r_[base, turning_grid, camber["turning_location"]],
-        np.deg2rad(0.002),
+        lambda u: metal_angle(u, camber), angle_grid, np.deg2rad(0.002)
     )
-    edge = 0.5 * (1 - np.cos(np.linspace(0, np.pi, 51)))
-    thickness_grid = np.r_[
-        base,
-        thickness["leading_edge_fraction"] * edge,
-        1 - thickness["trailing_edge_fraction"] * edge,
-        thickness["maximum_thickness_location"],
-    ]
+    if thickness_family(thickness) == "denton":
+        edge = 0.5 * (1 - np.cos(np.linspace(0, np.pi, 51)))
+        thickness_grid = np.r_[
+            base,
+            thickness["leading_edge_fraction"] * edge,
+            1 - thickness["trailing_edge_fraction"] * edge,
+            thickness["maximum_thickness_location"],
+        ]
+    else:
+        thickness_grid = thickness_sampling_grid(thickness, count, **context)
     full = _refined_law(
-        lambda u: section.mapping.length_m * denton_thickness(u, thickness)[1],
+        lambda u: full_thickness(u, thickness, **context),
         thickness_grid,
         5e-7,
     )
@@ -140,6 +161,36 @@ def _coordinate_meta(section, prime, name, kind, **extra):
     }
 
 
+def _control_coordinates(table, locations):
+    """Project free graph coefficients without evaluating external geometry.
+
+    A control coefficient may lie outside the blade interval. Its display
+    coordinate uses the accepted map's endpoint secant beyond either end,
+    matching the browser's linear coordinate projection.
+    """
+    locations, grid = np.asarray(locations), np.asarray(table["u"])
+    result = {}
+    for key in ("m_prime", "m", "m_prime_normalized", "m_normalized"):
+        values = np.asarray(table[key])
+        projected = np.interp(locations, grid, values)
+        projected = np.where(
+            locations < grid[0],
+            values[0]
+            + (locations - grid[0]) * (values[1] - values[0]) / (grid[1] - grid[0]),
+            projected,
+        )
+        projected = np.where(
+            locations > grid[-1],
+            values[-1]
+            + (locations - grid[-1])
+            * (values[-1] - values[-2])
+            / (grid[-1] - grid[-2]),
+            projected,
+        )
+        result[key] = projected.tolist()
+    return result
+
+
 def _coordinate_figure(key, ylabel, *, equal_scale=False):
     figure = _figure(key, "Normalized conformal distance m′/m′tot [−]", ylabel)
     figure.update_layout(
@@ -155,44 +206,60 @@ def _coordinate_figure(key, ylabel, *, equal_scale=False):
 def _profile_section(geometry, section, count):
     """Evaluate a dense display section without changing the accepted design.
 
-    Only the two plotted sections are evaluated. The grid resolves their own
+    Only the requested display section is evaluated. The grid resolves its own
     edge rounding and concentrated turning, independent of interior span grids.
     """
     count = min(1201, max(601, count or 601))
     control = section.parameters
     thickness, camber = control["thickness"], control["camberline"]
     edge = 0.5 * (1 - np.cos(np.linspace(0, np.pi, 51)))
-    fraction = np.linspace(1e-6, 1 - 1e-6, 161)
-    turning_grid = expit(
-        (np.log(fraction) - np.log1p(-fraction)) / camber["turning_concentration"]
-        + np.log(camber["turning_location"])
-        - np.log1p(-camber["turning_location"])
-    )
-    grid = np.unique(
-        np.r_[
-            0.5 * (1 - np.cos(np.linspace(0, np.pi, count))),
+    if family_of(camber) == "turning":
+        fraction = np.linspace(1e-6, 1 - 1e-6, 161)
+        turning_grid = expit(
+            (np.log(fraction) - np.log1p(-fraction)) / camber["turning_concentration"]
+            + np.log(camber["turning_location"])
+            - np.log1p(-camber["turning_location"])
+        )
+    else:
+        turning_grid = sampling_grid(camber, count)
+    mapper = geometry.mapping.section(control["v"])
+    if hasattr(mapper, "main_prime_start"):
+        start = mapper.main_prime_start / mapper.parent.prime_length
+        turning_grid = (turning_grid - start) / (1 - start)
+        turning_grid = turning_grid[(turning_grid >= 0) & (turning_grid <= 1)]
+    if thickness_family(thickness) == "denton":
+        thickness_grid = np.r_[
             thickness["maximum_thickness_location"],
             thickness["leading_edge_fraction"] * edge,
             1 - thickness["trailing_edge_fraction"] * edge,
+        ]
+    else:
+        thickness_grid = thickness_sampling_grid(
+            thickness, count, **thickness_context(mapper, control)
+        )
+    grid = np.unique(
+        np.r_[
+            0.5 * (1 - np.cos(np.linspace(0, np.pi, count))),
+            thickness_grid,
             turning_grid,
         ]
     )
     grid = grid[np.r_[True, np.diff(grid) > 1e-13]]
     grid[0], grid[-1] = 0.0, 1.0
-    return _build_section(
-        geometry.mapping,
-        control,
-        grid,
-        geometry.config["numerics"]["integration_points"],
-        rake=geometry.rake_control,
-    )
+    return geometry.sample_section(control["v"], grid)
 
 
 def _add_profiles(figure, geometry, section, name, color, count):
     section = _profile_section(geometry, section, count)
-    # Pressure/suction sides share their rounded LE/TE endpoints. Traverse one
-    # side downstream, then the other upstream, closing on the original LE.
-    outline = np.vstack((section.plus_chart, section.minus_chart[-2::-1]))
+    # A finite cut-off keeps both TE vertices so their connecting segment is
+    # visible at constant conformal coordinate. The legacy rounded seam is
+    # traversed once, retaining the established profile arrays exactly.
+    reverse = (
+        section.minus_chart[-2::-1]
+        if trailing_edge_is_rounded(section.parameters["thickness"])
+        else section.minus_chart[::-1]
+    )
+    outline = np.vstack((section.plus_chart, reverse))
     coordinates = _coordinates(section, outline[:, 0])
     pitch = 2 * np.pi / geometry.blade_count
     for blade_index in (-1, 0, 1):
@@ -223,6 +290,7 @@ def _add_profiles(figure, geometry, section, name, color, count):
                 + "<br>m′/m′tot=%{x:.5f}<br>θ=%{y:.5f} rad<extra></extra>",
             )
         )
+    return section
 
 
 def build_figures(
@@ -247,6 +315,7 @@ def build_figures(
             "Span v · hub = 0, shroud = 1",
             "Circumferential position θ [deg]",
         )
+    dense_profiles = {}
     for index, name, color in ((0, "Hub", HUB_COLOR), (-1, "Shroud", SHROUD_COLOR)):
         section = geometry.sections[index]
         if display_points is None:
@@ -267,6 +336,7 @@ def build_figures(
                 x=angle_meta["coordinates"]["m_prime_normalized"],
                 y=np.degrees(beta),
                 name=name,
+                legendgroup=name,
                 mode="lines",
                 line=dict(color=color, width=2.3),
                 meta=angle_meta,
@@ -286,7 +356,7 @@ def build_figures(
                 + "<br>m′/m′tot=%{x:.5f}<br>t=%{y:.4f} mm<extra></extra>",
             )
         )
-        _add_profiles(
+        dense_profiles[name.lower()] = _add_profiles(
             figures["profiles"], geometry, section, name, color, display_points
         )
         points = (
@@ -329,6 +399,7 @@ def build_figures(
             angular_samples=16,
             nose_samples=81,
             include_root_stations=False,
+            validate_geometry=False,
         )
     nose = getattr(disk, "nose_profile_zr", None)
     if nose is not None and len(nose):
@@ -367,7 +438,57 @@ def build_figures(
                 )
             )
     figures["channel"].update_yaxes(scaleanchor="x", scaleratio=1)
+    editor = angle_editor_metadata(geometry)
+    figures["angles"].update_layout(
+        meta={
+            **figures["angles"].layout.meta,
+            "angle_editor": editor,
+        }
+    )
+    # Invisible point extents let Plotly include free coefficients in autorange.
+    # The SVG overlay owns their visible markers and interactions.
+    for index, name in ((0, "hub"), (-1, "shroud")):
+        points = np.asarray(editor["sections"][name]["control_points"])
+        if len(points):
+            coordinates = _control_coordinates(editor["maps"][name], points[:, 0])
+            figures["angles"].add_trace(
+                go.Scatter(
+                    x=points[:, 0],
+                    y=points[:, 1],
+                    mode="markers",
+                    marker={"opacity": 0, "size": 1},
+                    showlegend=False,
+                    name=name.title() + " control extents",
+                    legendgroup=name.title(),
+                    hoverinfo="skip",
+                    meta={
+                        "coordinates": coordinates,
+                        "kind": "angle_controls",
+                        "section": name.title(),
+                    },
+                )
+            )
+    _attach_geometry_plot_data(figures, geometry, dense_profiles)
     return figures
+
+
+def angle_editor_metadata(geometry):
+    """Accepted Python distance maps and physical metal-angle controls.
+
+    The browser only projects these samples onto the selected Plotly axes. It
+    never evaluates a turning law, Bezier polynomial, or meridional geometry.
+    """
+    from .angle_handles import descriptors
+
+    u = np.linspace(0.0, 1.0, 1001)
+    maps = {}
+    for index, name in ((0, "hub"), (-1, "shroud")):
+        section = geometry.sections[index]
+        maps[name] = {
+            "u": u.tolist(),
+            **_coordinates(section, u * section.mapping.prime_length),
+        }
+    return {"sections": descriptors(geometry.config), "maps": maps}
 
 
 def metric_cards(geometry):
@@ -386,7 +507,7 @@ def metric_cards(geometry):
             ),
         ),
         (
-            "LE azimuth shift",
+            "Leading-edge azimuth shift",
             f"{lean:+.2f}°",
             "Shroud relative to hub; not local lean",
         ),
@@ -398,8 +519,200 @@ def metric_cards(geometry):
     ]
     return [
         html.Div(
-            [html.Span(label), html.Strong(value), html.Small(detail)],
+            [html.Span(label), html.Strong(value)],
+            title=detail,
             className="impeller-metric",
         )
         for label, value, detail in items
     ]
+
+
+def _profile_span(span):
+    """Validate a view coordinate without adding shape-feasibility checks."""
+    if (
+        isinstance(span, (bool, np.bool_))
+        or not isinstance(span, Real)
+        or not np.isfinite(span)
+        or not 0 <= span <= 1
+    ):
+        raise ValueError("Span location must be a finite number from zero to one.")
+    return float(span)
+
+
+def profile_section_data(geometry, span=0.0, *, count=601, section=None):
+    """Prepare one actual span section for all five blade-view coordinates.
+
+    Only the selected section is evaluated. Repetition matrices and bounds
+    describe that outline; Cartesian views never substitute the full blade.
+    """
+    span = _profile_span(span)
+    if section is None:
+        control = geometry._section_interpolator(span)
+        section = _profile_section(geometry, SimpleNamespace(parameters=control), count)
+
+    def curve_data(selected, color, label):
+        rounded = trailing_edge_is_rounded(selected.parameters["thickness"])
+        reverse = (
+            selected.minus_chart[-2::-1] if rounded else selected.minus_chart[::-1]
+        )
+        outline = np.vstack((selected.plus_chart, reverse, selected.plus_chart[:1]))
+        xyzreverse = selected.minus[-2::-1] if rounded else selected.minus[::-1]
+        vertices = np.vstack((selected.plus, xyzreverse, selected.plus[:1])) * 1000
+        coords = _coordinates(selected, outline[:, 0])
+        radius = selected.mapping.from_prime(outline[:, 0])[:, 1] * 1000
+        angular = outline[:, 1] - section.theta[0]
+        prime_start = getattr(selected.mapping, "main_prime_start", 0.0)
+        physical_start = 1000 * getattr(selected.mapping, "main_physical_start_m", 0.0)
+        return {
+            "conformal": np.column_stack(
+                (outline[:, 0] + prime_start, angular)
+            ).tolist(),
+            "local_circumference": np.column_stack(
+                (np.asarray(coords["m"]) + physical_start, radius * angular, radius)
+            ).tolist(),
+            "cartesian": vertices.tolist(),
+            "color": color,
+            "label": label,
+        }
+
+    curves = {"section": curve_data(section, "#0072bd", "Blade section")}
+    splitter = getattr(geometry, "splitter", None)
+    if splitter is not None:
+        control = splitter._section_interpolator(span)
+        selected = _profile_section(
+            splitter, SimpleNamespace(parameters=control), count
+        )
+        curves["splitter"] = curve_data(selected, "#d95319", "Splitter blade")
+    blade_count = geometry.blade_count
+    order = [0]
+    k = 1
+    while len(order) < blade_count:
+        for index in (-k, k):
+            if len(order) < blade_count:
+                order.append(index)
+        k += 1
+    if splitter is not None:
+        order = list(range(blade_count))
+    offsets = (2 * np.pi / blade_count * np.asarray(order)).tolist()
+    matrices = []
+    for angle in offsets:
+        c, sine = np.cos(angle), np.sin(angle)
+        matrix = np.array(
+            [[c, -sine, 0, 0], [sine, c, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
+        )
+        matrices.append(matrix.ravel(order="F").tolist())
+    instances = [
+        dict(family=family, offset=offset, matrix=matrix)
+        for offset, matrix in zip(offsets, matrices)
+        for family in curves
+    ]
+    extents = {key: [] for key in ("xy", "yz", "zx")}
+    cumulative = {key: None for key in extents}
+    for instance in instances:
+        vertices = np.asarray(curves[instance["family"]]["cartesian"])
+        matrix = np.asarray(instance["matrix"]).reshape((4, 4), order="F")
+        rotated = vertices @ matrix[:3, :3].T
+        for key, axes in (("xy", (0, 1)), ("yz", (1, 2)), ("zx", (2, 0))):
+            points = rotated[:, axes]
+            current = np.array([points.min(axis=0), points.max(axis=0)])
+            old = cumulative[key]
+            cumulative[key] = (
+                current
+                if old is None
+                else np.array(
+                    [np.minimum(old[0], current[0]), np.maximum(old[1], current[1])]
+                )
+            )
+            extents[key].append(cumulative[key].tolist())
+    return dict(
+        kind="profiles",
+        span=span,
+        fingerprint=geometry.fingerprint,
+        curves=curves,
+        offsets=offsets,
+        matrices=matrices,
+        bounds_by_count=extents,
+        blade_count=len(instances),
+        **(
+            dict(instances=instances, main_blade_count=blade_count)
+            if splitter is not None
+            else {}
+        ),
+        chord={
+            "conformal": section.mapping.prime_length,
+            "meridional_mm": 1000 * section.mapping.length_m,
+        },
+        x_bounds={
+            "conformal": [
+                -0.1 * section.mapping.prime_length,
+                1.1 * section.mapping.prime_length,
+            ],
+            "local_circumference": [
+                -100 * section.mapping.length_m,
+                1100 * section.mapping.length_m,
+            ],
+        },
+        labels={
+            "conformal": [
+                "Conformal distance [dimensionless]",
+                "Angular displacement from leading edge [rad]",
+            ],
+            "local_circumference": [
+                "Meridional distance [mm]",
+                "Local circumferential displacement [mm]",
+            ],
+            "xy": ["Cartesian X [mm]", "Cartesian Y [mm]"],
+            "yz": ["Cartesian Y [mm]", "Cartesian Z [mm]"],
+            "zx": ["Cartesian Z [mm]", "Cartesian X [mm]"],
+        },
+    )
+
+
+def _attach_geometry_plot_data(figures, geometry, profiles):
+    """Attach renderer-independent data; Plotly is not mounted by the app."""
+    angle_data = angle_editor_metadata(geometry)
+    try:
+        from .thickness_handles import descriptors
+
+        thickness_sections = descriptors(geometry.config, geometry=geometry)
+    except ImportError:
+        thickness_sections = {}
+    except TypeError:
+        from .thickness_handles import descriptors
+
+        thickness_sections = descriptors(geometry.config)
+    for kind in ("angles", "thickness"):
+        figure = figures[kind]
+        curves = []
+        for trace in figure.data:
+            meta = trace.meta or {}
+            if meta.get("kind") not in ("angle", "thickness"):
+                continue
+            curves.append(
+                dict(
+                    section=meta["section"].lower(),
+                    color=trace.line.color,
+                    coordinates=meta["coordinates"],
+                    y=list(trace.y),
+                )
+            )
+        packet = dict(
+            kind=kind,
+            curves=curves,
+            maps=angle_data["maps"],
+            sections=angle_data["sections"] if kind == "angles" else thickness_sections,
+            y_label=(
+                "Metal angle [degrees]"
+                if kind == "angles"
+                else "Full normal thickness [mm]"
+            ),
+        )
+        figure.update_layout(meta={**figure.layout.meta, "geometry_plot": packet})
+    figures["profiles"].update_layout(
+        meta={
+            **figures["profiles"].layout.meta,
+            "geometry_plot": profile_section_data(
+                geometry, 0.0, section=profiles["hub"]
+            ),
+        }
+    )

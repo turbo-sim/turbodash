@@ -192,11 +192,15 @@ def main():
                     == 0
                 )
                 assert (
-                    page.locator("#wall-parameter-handles [data-control-point]").count()
+                    page.locator(
+                        "#wall-parameter-handles [data-control-point]:is([data-wall=hub],[data-wall=shroud])"
+                    ).count()
                     == 14
                 )
                 assert (
-                    page.locator("#wall-parameter-handles .wall-angle-glyph").count()
+                    page.locator(
+                        "#wall-parameter-handles :is([data-wall=hub],[data-wall=shroud]) .wall-angle-glyph"
+                    ).count()
                     == 4
                 )
                 assert page.locator(".wall-angle-handle, .wall-angle-dot").count() == 0
@@ -345,7 +349,12 @@ def main():
 
                 def check_extended_angle_preview():
                     assert field_value("hub.inlet_angle_deg") < -90
-                    assert page.locator("#wall-parameter-handles polyline").count() >= 2
+                    assert (
+                        page.locator(
+                            "#wall-parameter-handles polyline:is([data-wall=hub],[data-wall=shroud])"
+                        ).count()
+                        >= 2
+                    )
                     assert config() == before_extended_angle
                     assert helpers["revision"](page) == before_extended_revision
 

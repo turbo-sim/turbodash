@@ -176,6 +176,114 @@
         ]
       }
     },
+    "quintic_bezier": {
+      "hub": {
+        "endpoint_max_error_m": 0.0,
+        "degree": 5,
+        "control_point_count": 6,
+        "control_points_m": [
+          [
+            0.0,
+            0.05
+          ],
+          [
+            0.035,
+            0.05
+          ],
+          [
+            0.07,
+            0.05
+          ],
+          [
+            0.14,
+            0.12000000000000001
+          ],
+          [
+            0.14,
+            0.16
+          ],
+          [
+            0.14,
+            0.2
+          ]
+        ],
+        "adjacent_control_distances_m": [
+          0.035,
+          0.04000000000000001
+        ],
+        "handle_length_max_error_m": 6.938893903907228e-18,
+        "bspline_equivalence_max_error_m": 5.551115123125783e-17,
+        "endpoint_signed_curvature_per_m": [
+          0.0,
+          0.0
+        ],
+        "endpoint_second_derivatives_m": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            2.7755575615628914e-16
+          ]
+        ],
+        "endpoint_derivative_length_error_m": 2.7755575615628914e-17,
+        "ignored_bow_max_error_m": 0.0
+      },
+      "shroud": {
+        "endpoint_max_error_m": 0.0,
+        "degree": 5,
+        "control_point_count": 6,
+        "control_points_m": [
+          [
+            -0.0,
+            0.1
+          ],
+          [
+            0.025,
+            0.1
+          ],
+          [
+            0.05,
+            0.1
+          ],
+          [
+            0.12000000000000001,
+            0.14
+          ],
+          [
+            0.12000000000000001,
+            0.17
+          ],
+          [
+            0.12000000000000001,
+            0.2
+          ]
+        ],
+        "adjacent_control_distances_m": [
+          0.025,
+          0.03
+        ],
+        "handle_length_max_error_m": 0.0,
+        "bspline_equivalence_max_error_m": 5.551115123125783e-17,
+        "endpoint_signed_curvature_per_m": [
+          0.0,
+          0.0
+        ],
+        "endpoint_second_derivatives_m": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ],
+        "endpoint_derivative_length_error_m": 0.0,
+        "ignored_bow_max_error_m": 0.0
+      }
+    },
     "smooth_bezier": {
       "hub": {
         "endpoint_max_error_m": 0.0,

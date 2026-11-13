@@ -1,4 +1,4 @@
-"""The three meridional families expose only their own engineering controls."""
+"""The four meridional families expose only their own engineering controls."""
 
 from copy import deepcopy
 
@@ -21,6 +21,7 @@ def config():
     [
         ("ellipse", 2, ["radius", "axial"]),
         ("cubic_bezier", 4, ["radius", "tangent", "tangent", "axial"]),
+        ("quintic_bezier", 6, ["radius", "tangent", "tangent", "axial"]),
         ("smooth_bezier", 7, ["radius", "tangent", "bow", "tangent", "axial"]),
     ],
 )
@@ -37,7 +38,7 @@ def test_selected_family_owns_the_visible_points_and_handles(
         assert all(not item.get("optional") for item in descriptors[name])
 
 
-@pytest.mark.parametrize("family", ["cubic_bezier", "smooth_bezier"])
+@pytest.mark.parametrize("family", ["cubic_bezier", "quintic_bezier", "smooth_bezier"])
 @pytest.mark.parametrize("name", ["hub", "shroud"])
 @pytest.mark.parametrize("end", ["inlet", "outlet"])
 def test_rotating_tangent_changes_only_its_angle(config, family, name, end):
@@ -61,7 +62,7 @@ def test_rotating_tangent_changes_only_its_angle(config, family, name, end):
     assert config == original
 
 
-@pytest.mark.parametrize("family", ["cubic_bezier", "smooth_bezier"])
+@pytest.mark.parametrize("family", ["cubic_bezier", "quintic_bezier", "smooth_bezier"])
 @pytest.mark.parametrize("end", ["inlet", "outlet"])
 def test_dragging_actual_tangent_coefficient_updates_its_length(config, family, end):
     config["meridional_family"] = family
@@ -81,7 +82,7 @@ def test_dragging_actual_tangent_coefficient_updates_its_length(config, family, 
     np.testing.assert_allclose(actual["position"], target, atol=1e-12)
 
 
-@pytest.mark.parametrize("family", ["ellipse", "cubic_bezier", "smooth_bezier"])
+@pytest.mark.parametrize("family", ["ellipse", "cubic_bezier", "quintic_bezier", "smooth_bezier"])
 def test_outlet_width_handle_keeps_hub_outlet_anchored(config, family):
     config["meridional_family"] = family
     before = wall_handles.descriptors(config)
@@ -121,7 +122,7 @@ def test_ellipse_ignores_stored_bezier_shape_controls(config):
     wall_handles.validate_tangent_reaches(config)
 
 
-@pytest.mark.parametrize("family", ["ellipse", "cubic_bezier", "smooth_bezier"])
+@pytest.mark.parametrize("family", ["ellipse", "cubic_bezier", "quintic_bezier", "smooth_bezier"])
 def test_family_is_saved_in_preview_and_yaml(config, family):
     config["meridional_family"] = family
     app = Dash(__name__)

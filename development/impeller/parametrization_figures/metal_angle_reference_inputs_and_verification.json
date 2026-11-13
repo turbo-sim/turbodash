@@ -1,0 +1,66 @@
+{
+  "coordinate": "normalized conformal distance",
+  "angle_unit": "degrees",
+  "families": {
+    "turning": {
+      "inputs": {
+        "inlet_metal_angle_deg": -25.0,
+        "outlet_metal_angle_deg": -65.0,
+        "interpolation": "angle",
+        "turning_location": 0.45,
+        "turning_concentration": 2.0
+      },
+      "control_points_xi_deg": [],
+      "endpoint_angles_deg": [
+        -25.0,
+        -65.0
+      ],
+      "min_angle_deg": -65.0,
+      "max_angle_deg": -25.0
+    },
+    "quartic_bezier": {
+      "inputs": {
+        "inlet_metal_angle_deg": -25.0,
+        "outlet_metal_angle_deg": -65.0,
+        "interpolation": "angle",
+        "turning_location": 0.45,
+        "turning_concentration": 2.0,
+        "family": "quartic_bezier",
+        "control_1_location": 0.2,
+        "control_1_angle_deg": -12.0,
+        "control_2_location": 0.55,
+        "control_2_angle_deg": -80.0,
+        "control_3_location": 0.8,
+        "control_3_angle_deg": -45.0
+      },
+      "control_points_xi_deg": [
+        [
+          0.0,
+          -25.0
+        ],
+        [
+          0.2,
+          -12.0
+        ],
+        [
+          0.55,
+          -80.0
+        ],
+        [
+          0.8,
+          -45.0
+        ],
+        [
+          1.0,
+          -65.0
+        ]
+      ],
+      "endpoint_angles_deg": [
+        -25.0,
+        -65.0
+      ],
+      "min_angle_deg": -65.0,
+      "max_angle_deg": -23.473837791094997
+    }
+  }
+}

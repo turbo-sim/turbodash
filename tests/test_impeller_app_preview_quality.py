@@ -6,7 +6,7 @@ import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 import pytest
 
-from turbodash.apps.app_impeller import model, plots, viewer
+from turbodash.apps.app_impeller import model, plots, thickness_controls, viewer
 from turbodash.geometry.blade_parametrization.geometry import (
     denton_thickness,
     turning_angle,
@@ -48,6 +48,8 @@ def test_graph_packet_does_not_construct_or_transport_the_viewer(config, monkeyp
 def test_dense_graph_lines_resolve_maintained_laws_without_spline_overshoot(
     config, concentration, location
 ):
+    # This precision regression compares the maintained rounded Denton law.
+    config = thickness_controls.select_family(config, "denton", "all")
     for section in config["sections"]:
         section["camberline"].update(
             turning_concentration=concentration, turning_location=location
@@ -98,7 +100,14 @@ def test_dense_graph_lines_resolve_maintained_laws_without_spline_overshoot(
         assert_allclose(angle.y[[0, -1]], np.degrees(section.beta[[0, -1]]), atol=1e-12)
 
 
-def test_display_mesh_is_bounded_closed_and_does_not_change_accepted_inputs(config):
+@pytest.mark.parametrize(
+    "family,maximum_samples", [("denton", 108), ("naca", 120), ("impeller", 120)]
+)
+def test_display_mesh_is_bounded_closed_and_does_not_change_accepted_inputs(
+    config, family, maximum_samples
+):
+    # Finite-edge laws retain their extra nose/cut sampling within a fixed budget.
+    config = thickness_controls.select_family(config, family, "all")
     config["numerics"].update(streamwise_points=321, spanwise_points=33)
     config["sections"][-1]["thickness"].update(
         leading_edge_fraction=0.12, trailing_edge_fraction=0.11
@@ -108,7 +117,7 @@ def test_display_mesh_is_bounded_closed_and_does_not_change_accepted_inputs(conf
     data = viewer.payload(geometry, disk=geometry._app_disk)
     assert config == original and geometry.config == original
     assert data["fingerprint"] == geometry.fingerprint
-    assert data["preview"]["streamwise_samples"] <= 108
+    assert data["preview"]["streamwise_samples"] <= maximum_samples
     assert data["preview"]["spanwise_samples"] == 9
     assert len(data["blade"]["faces"]) < 5000
     assert len(data["disk"]["faces"]) < 6500

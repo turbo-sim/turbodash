@@ -12,6 +12,7 @@ from turbodash.geometry.blade_parametrization.thickness_models import (
     family_of as thickness_family,
     full_thickness,
     sampling_grid as thickness_sampling_grid,
+    thickness_curve,
     trailing_edge_is_rounded,
 )
 from turbodash.geometry.impeller.angles import metal_angle, family_of, sampling_grid
@@ -116,6 +117,12 @@ def _section_laws(section, count):
         thickness_grid,
         5e-7,
     )
+    if thickness_family(thickness) == "naca" and trailing_edge_is_rounded(thickness):
+        tail = thickness_curve(thickness, count, **context)
+        # The body remains adaptively resolved. The cap uses its own angular
+        # samples because arbitrary wedges need not be a single-valued graph.
+        tail = tail[len(thickness_sampling_grid(thickness, count, **context)) :]
+        full = (np.r_[full[0], tail[:, 0]], np.r_[full[1], tail[:, 1]])
     return angle, full
 
 
@@ -319,8 +326,8 @@ def build_figures(
     for index, name, color in ((0, "Hub", HUB_COLOR), (-1, "Shroud", SHROUD_COLOR)):
         section = geometry.sections[index]
         if display_points is None:
-            angle_u, beta = geometry.u, section.beta
-            thickness_u, full = geometry.u, section.target_thickness_m
+            angle_u, beta = section.u, section.beta
+            thickness_u, full = section.u, section.target_thickness_m
         else:
             (angle_u, beta), (thickness_u, full) = _section_laws(
                 section, display_points

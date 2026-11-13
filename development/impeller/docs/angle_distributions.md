@@ -9,7 +9,7 @@ The angle distribution defines camber direction. The [hub and shroud curves](hub
 | Turning location and concentration | Inlet and outlet metal angles | Half-turning location and turning concentration | 4 |
 | Five-point Bézier | Inlet and outlet metal angles | Horizontal location and angle ordinate of each of three interior points | 8 |
 
-With independent hub and shroud values, these totals become 8 or 16 numerical inputs for the pair. The selected family and the turning interpolation mode are discrete choices. A shared family does not link the hub and shroud numerical values.
+With independent hub and shroud values, these totals become 8 or 16 numerical inputs for the pair. The selected family and the turning interpolation mode are shared discrete choices across the blade. Hub and shroud numerical values remain independent; the section selector chooses which values to edit. The app applies the hub's family when opening an older design with different families across span.
 
 ![Two metal-angle laws evaluated by the Python implementation](../parametrization_figures/metal_angle_families.svg)
 
@@ -25,7 +25,7 @@ M(v)=m'(L(v),v),\qquad
 \xi=\frac{m'}{M(v)}.
 $$
 
-Here $L(v)$ is the section's physical meridional length, and $M(v)$ is its total dimensionless conformal distance. Thus $\xi=0$ and $\xi=1$ denote the leading and trailing edges. A horizontal location of 0.3 means 30% of conformal distance; it generally differs from 30% of physical meridional distance, axial extent, or camber length.
+Here $L(v)$ is the section's physical meridional length, and $M(v)$ is its total dimensionless conformal distance. Thus $\xi=0$ and $\xi=1$ denote the leading edge and nominal body trailing endpoint. Rounded Modified NACA appends its circular cap beyond that body endpoint; its prescribed outlet metal angle remains the value at $\xi=1$. A horizontal location of 0.3 means 30% of conformal distance; it generally differs from 30% of physical meridional distance, axial extent, or camber length.
 
 The common parameters are the inlet metal angle $\beta_0=\beta(0)$ and outlet metal angle $\beta_1=\beta(1)$. The app exposes these in degrees. Equations involving trigonometric functions use radians unless an explicit degree conversion is shown.
 
@@ -180,13 +180,7 @@ $$
 
 The resulting law is evaluated on that intermediate section's own stream surface. Thus interpolating Bézier coefficients or turning parameters does not generally produce the same result as blending the two endpoint angle curves.
 
-When the controls use different families or different active turning interpolations, the implementation blends the evaluated angle laws within each control interval:
-
-$$
-B_{\mathrm{blend}}(\xi,v)=(1-w)B_j(\xi)+wB_{j+1}(\xi).
-$$
-
-The inlet-angle interpolation option applies in addition to this family selection:
+The app uses a common family and common active turning interpolation at all control sections. The inlet-angle interpolation option applies in addition to this family selection:
 
 - **Angle span** (`angle_span`) interpolates the inlet angle linearly in span.
 - **Tangent radius** (`tangent_radius`) interpolates its tangent against the actual leading-edge radius. If the neighboring control radii are $r_j,r_{j+1}$, then
@@ -197,14 +191,7 @@ $$
 +\eta_r\tan\beta_{0,j+1}\right].
 $$
 
-For a blended law, an endpoint correction retains that selected inlet angle without moving the outlet angle:
-
-$$
-\delta(v)=\beta_0(v)-B_{\mathrm{blend}}(0,v),\qquad
-B(\xi,v)=B_{\mathrm{blend}}(\xi,v)+\delta(v)(1-\xi).
-$$
-
-Tangent-radius interpolation requires distinct control radii and a section radius within their local interval. Angle-span interpolation supplies the coordinate-independent alternative. These options govern variation between sections; they are separate from the angle-versus-tangent interpolation inside the turning law.
+The resulting inlet value is used with the interpolated outlet angle and the remaining interpolated numerical parameters to evaluate the shared law. Tangent-radius interpolation requires distinct control radii and a section radius within their local interval. Angle-span interpolation supplies the coordinate-independent alternative. These options govern variation between sections; they are separate from the angle-versus-tangent interpolation inside the turning law.
 
 ## From angle to camber
 

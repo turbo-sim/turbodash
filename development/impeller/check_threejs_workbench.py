@@ -209,14 +209,10 @@ def main(url="http://127.0.0.1:8052/"):
                 >= 7
             )
             check("Denton shaping handles stay visible with sidebar linkage")
-            setprop("impeller-thickness-mixed-families", ["independent"])
-            page.wait_for_function(
-                "document.querySelector('#impeller-thickness-mixed-families input').checked"
-            )
             family("impeller-thickness-family", "naca", "thickness")
             assert (
                 accepted()["sections"][-1]["thickness"].get("family", "denton")
-                == "denton"
+                == "naca"
             )
             assert (
                 page.locator(
@@ -238,7 +234,7 @@ def main(url="http://127.0.0.1:8052/"):
                 != old["sections"][0]["thickness"]["trailing_edge_wedge_angle_deg"]
             )
             check(
-                "Existing Turbodash modified NACA uses independent hub selection and exposes the wedge gesture"
+                "Shared TurboDash Modified NACA keeps numerical section values independent and exposes the original wedge gesture"
             )
             old = value("window.__impellerAccepted.revision")
             setprop("impeller-thickness-specification", "normalized")
@@ -256,14 +252,10 @@ def main(url="http://127.0.0.1:8052/"):
             check(
                 "Thickness handles update normalized meridional-length inputs through Python"
             )
-            setprop("impeller-angle-mixed-families", ["independent"])
-            page.wait_for_function(
-                "document.querySelector('#impeller-angle-mixed-families input').checked"
-            )
             family("impeller-metal-angle-family", "quartic_bezier", "camberline")
             assert (
                 accepted()["sections"][-1]["camberline"].get("family", "turning")
-                == "turning"
+                == "quartic_bezier"
             )
             old = accepted()
             drag(
@@ -277,7 +269,9 @@ def main(url="http://127.0.0.1:8052/"):
             assert (
                 now["sections"][-1]["camberline"] == old["sections"][-1]["camberline"]
             )
-            check("Angle handles retain Python previews and independent section laws")
+            check(
+                "Angle handles retain Python previews and independent numerical section values under one shared law"
+            )
             for kind in ("angle", "thickness"):
                 before = calls["geometry"]
                 setprop(f"impeller-{kind}-coordinate", "m")

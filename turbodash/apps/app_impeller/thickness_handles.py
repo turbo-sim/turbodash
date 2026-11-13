@@ -10,8 +10,7 @@ from turbodash.geometry.blade_parametrization.thickness_models import (
     family_of,
     full_thickness,
     resolved_thickness,
-    sampling_grid,
-    rounded_edge_data,
+    thickness_curve,
 )
 from .thickness_controls import section_control
 
@@ -36,7 +35,7 @@ def descriptors(config, geometry=None):
         family = family_of(parameters)
         prefix = f"sections.{index}.thickness."
         location = values["maximum_thickness_location"]
-        maximum = 1000 * values["maximum_thickness_m"]
+        maximum = 1000 * float(full_thickness(location, parameters, **context))
         handles = []
 
         def add(
@@ -113,14 +112,9 @@ def descriptors(config, geometry=None):
                 family == "naca"
                 and parameters.get("trailing_edge_shape", "cut_off") == "rounded"
             )
-            trailing_location = (
-                rounded_edge_data(parameters, **context)["junction_location"]
-                if rounded
-                else 1.0
-            )
             add(
                 "trailing",
-                [trailing_location, 1000 * values["trailing_edge_thickness_m"]],
+                [1.0, 1000 * values["trailing_edge_thickness_m"]],
                 "trailing_edge_thickness_m",
                 section.title()
                 + (
@@ -136,16 +130,29 @@ def descriptors(config, geometry=None):
                 values["leading_edge_fraction"],
                 values["trailing_edge_fraction"],
             )
+            # The shoulder inputs are unrounded endpoint scales. Their
+            # handles belong on the evaluated curve, away from the prescribed
+            # maximum where changing an endpoint scale has zero sensitivity.
+            leading_station = min(leading_fraction, 0.5 * location)
+            trailing_station = max(1 - trailing_fraction, 0.5 * (1 + location))
             add(
                 "shoulder",
-                [leading_fraction, 1000 * values["leading_edge_thickness_m"]],
+                [
+                    leading_station,
+                    1000
+                    * float(full_thickness(leading_station, parameters, **context)),
+                ],
                 "leading_edge_thickness_m",
                 section.title() + " leading edge shoulder thickness",
                 direction=[0, 1],
             )
             add(
                 "shoulder",
-                [1 - trailing_fraction, 1000 * values["trailing_edge_thickness_m"]],
+                [
+                    trailing_station,
+                    1000
+                    * float(full_thickness(trailing_station, parameters, **context)),
+                ],
                 "trailing_edge_thickness_m",
                 section.title() + " trailing edge shoulder thickness",
                 direction=[0, 1],
@@ -228,6 +235,19 @@ def edit(
     delta = point[1] - handle["position"][1]
     if not np.isfinite(delta):
         raise ValueError("Use a finite handle movement.")
+
+    def set_curve_height():
+        # Denton's body is affine in each dimensional thickness scale.
+        # Invert the displayed ordinate, keeping every other input fixed.
+        current = values[field]
+        step = max(abs(current), 0.001)
+        trial = deepcopy(parameters)
+        _put(trial, field, current + step, context)
+        ordinate = 1000 * float(full_thickness(handle["position"][0], trial, **context))
+        sensitivity = (ordinate - handle["position"][1]) / step
+        if sensitivity != 0:
+            _put(parameters, field, current + delta / sensitivity, context)
+
     if handle["kind"] == "peak":
         if alternate:
             _put(
@@ -237,7 +257,12 @@ def edit(
                 context,
             )
         else:
-            _put(parameters, "maximum_thickness_m", point[1] / 1000, context)
+            if family_of(parameters) == "denton":
+                set_curve_height()
+            else:
+                _put(parameters, "maximum_thickness_m", point[1] / 1000, context)
+    elif handle["kind"] == "shoulder":
+        set_curve_height()
     elif handle["kind"] == "trailing" and alternate and family_of(parameters) == "naca":
         parameters["trailing_edge_wedge_angle_deg"] = values[
             "trailing_edge_wedge_angle_deg"
@@ -298,10 +323,9 @@ def preview(config):
     curves = {}
     for section in ("hub", "shroud"):
         parameters, _, context = _physical(config, section)
-        stations = sampling_grid(parameters, 401, **context)
-        curves[section] = np.column_stack(
-            (stations, 1000 * full_thickness(stations, parameters, **context))
-        ).tolist()
+        curve = thickness_curve(parameters, 401, **context)
+        curve[:, 1] *= 1000
+        curves[section] = curve.tolist()
     return dict(
         config=config,
         sections=descriptors(config),

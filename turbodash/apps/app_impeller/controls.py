@@ -105,6 +105,7 @@ for wall, index in (("Hub", 0), ("Shroud", -1)):
     for name, label, low, high, step, unit, scale in (
         ("maximum_thickness_m", "Maximum thickness", 0.1, 15, 0.05, "mm", 1000),
         ("maximum_thickness_location", "Maximum location", 0.05, 0.95, 0.01, "", 1),
+        ("shape_exponent", "Body thickness exponent", 1, 6, 0.1, "", 1),
         ("leading_edge_radius_m", "Leading edge radius", 0.01, 5, 0.01, "mm", 1000),
         (
             "leading_edge_thickness_m",
@@ -170,7 +171,6 @@ for wall, index in (("Hub", 0), ("Shroud", -1)):
             "",
             1,
         ),
-        ("shape_exponent", "Body shape exponent", 1, 6, 0.1, "", 1),
         (
             "trailing_edge_wedge_angle_deg",
             "Trailing edge wedge angle",
@@ -201,7 +201,7 @@ for wall, index in (("Hub", 0), ("Shroud", -1)):
         FIELD_SPECS[f"{prefix}.thickness.{name}"]["thickness_families"] = _families
     FIELD_SPECS[f"{prefix}.thickness.leading_edge_radius_m"][
         "help"
-    ] = "Leading-edge radius of curvature in the locally developed Modified NACA profile, expressed in physical millimetres."
+    ] = "Leading-edge radius of curvature in the locally developed Modified NACA profile. Use millimetres or the ratio to meridional blade length, according to the selected thickness specification."
     FIELD_SPECS[f"{prefix}.thickness.trailing_edge_thickness_m"][
         "help"
     ] = "Full normal thickness at the trailing body endpoint or rounded cap connection. A rounded tip closes to zero thickness. The finished cut-face width also depends on the local metal angle."
@@ -390,7 +390,8 @@ _HELP = {
     "trailing_edge_rounding_exponent": "Controls the rounded trailing-edge profile between its shoulder and closed point. It changes how rapidly thickness reduces toward the trailing edge.",
     "leading_edge_fullness": "Adjusts fullness near the leading-edge shoulder while retaining the prescribed edge and body thickness conditions. Positive and negative values redistribute local thickness.",
     "trailing_edge_fullness": "Adjusts fullness near the trailing-edge shoulder while retaining the prescribed edge and body thickness conditions.",
-    "shape_exponent": "Controls how broadly the body thickness is distributed around its maximum. Edge rounding is controlled separately.",
+    "trailing_edge_wedge_angle_deg": "Included wedge angle of the body-side slopes in the local developed reference profile. This is the original Modified NACA parameter. In rounded mode, zero gives a semicircular cap in the conformal plane; nonzero values change the circular radius and sweep.",
+    "shape_exponent": "Modified Denton only. Sets the overall body thickness exponent: larger values give a broader, flatter region around maximum thickness. Shoulder fullness and edge rounding are controlled separately.",
 }
 _CHANNEL_HELP = {
     "inlet_hub_radius": "Radius of the hub at the channel inlet station, in millimetres.",
@@ -609,7 +610,12 @@ def field(path, config, *, section=None):
         path.startswith("sections.") and ".thickness." in path and path.endswith("_m")
     )
     unit = "ratio" if dimensional and display_scale(config, path) == 1 else spec["unit"]
-    label = spec["label"] + (f" [{unit}]" if unit else "")
+    field_label = spec["label"]
+    if path.endswith(".thickness.trailing_edge_thickness_m"):
+        control = config["sections"][int(path.split(".")[1])]["thickness"]
+        if control.get("family", "denton") == "naca":
+            field_label = "Trailing edge thickness"
+    label = field_label + (f" [{unit}]" if unit else "")
     if section:
         label = section.title() + " " + label
     view = control_view(config)
@@ -627,20 +633,29 @@ def field(path, config, *, section=None):
                             ),
                             **{
                                 "data-tooltip": spec["help"],
-                                "data-field-label": spec["label"],
+                                "data-field-label": field_label,
                                 "data-field-unit": spec["unit"],
                             },
                         ),
                         className="td-blade-label",
                     ),
-                    dcc.Input(
-                        id=identifier,
-                        type="number",
-                        value=value,
-                        step=1 if spec["kind"] == "int" else "any",
-                        debounce=True,
-                        disabled=disabled,
-                        persistence=False,
+                    html.Div(
+                        [
+                            dcc.Input(
+                                id=identifier,
+                                type="number",
+                                value=value,
+                                step=1 if spec["kind"] == "int" else "any",
+                                debounce=True,
+                                disabled=disabled,
+                                persistence=False,
+                            ),
+                            html.Span(
+                                className="impeller-number-display",
+                                **{"aria-hidden": "true"},
+                            ),
+                        ],
+                        className="impeller-number-wrap",
                     ),
                 ],
                 className="td-blade-input-line",
@@ -862,21 +877,7 @@ def _section_fields(config, category, names):
         fields = [
             _inspector_field(f"sections.{index}.{category}.{name}", config)
             for name in names
-            if name != "shape_exponent"
         ]
-        if "shape_exponent" in names:
-            fields.append(
-                _inspector_section(
-                    "Overall thickness shaping",
-                    [
-                        _inspector_field(
-                            f"sections.{index}.{category}.shape_exponent", config
-                        )
-                    ],
-                    opened=False,
-                    advanced=True,
-                )
-            )
         groups.append(
             html.Div(
                 fields,
@@ -978,58 +979,22 @@ def _channel_panel(config):
     return [dimensions, walls, nose, footprint]
 
 
-def _mixed_family(config, kind):
-    group = "camberline" if kind == "angle" else "thickness"
-    default = "turning" if kind == "angle" else "denton"
-    choices = set()
-    for section in config["sections"]:
-        parameters = section[group]
-        family = parameters.get("family", default)
-        interpolation = (
-            parameters.get("interpolation", "angle")
-            if kind == "angle" and family == "turning"
-            else None
-        )
-        choices.add((family, interpolation))
-    return len(choices) > 1
-
-
-def _family_advanced(config, kind):
-    mixed = _mixed_family(config, kind)
-    return _inspector_section(
-        "Advanced parametrization",
-        [
-            html.Div(
-                dcc.Checklist(
-                    id=f"impeller-{kind}-mixed-families",
-                    options=[
-                        {
-                            "label": "Use different parametrizations for hub and shroud",
-                            "value": "independent",
-                        }
-                    ],
-                    value=["independent"] if mixed else [],
-                    labelStyle={
-                        "display": "flex",
-                        "alignItems": "center",
-                        "gap": "8px",
-                        "fontSize": "12px",
-                        "color": "#000",
-                    },
-                    inputStyle={"margin": "0", "accentColor": "#176b89"},
-                ),
-                style={"padding": "10px"},
-                title="Allow a separate parametrization at each section. Numerical inputs remain independent in either mode.",
-            ),
-            *(
-                _section_fields(config, "thickness", ["trailing_edge_wedge_angle_deg"])
-                if kind == "thickness"
-                else []
-            ),
-        ],
-        identifier=f"impeller-{kind}-family-advanced",
-        opened=mixed,
-        advanced=True,
+def _naca_wedge_controls(config):
+    return html.Div(
+        _inspector_section(
+            "Trailing edge wedge angle",
+            _section_fields(config, "thickness", ["trailing_edge_wedge_angle_deg"]),
+            opened=False,
+            advanced=True,
+        ),
+        id="impeller-naca-wedge-controls",
+        style={
+            "display": (
+                "block"
+                if config["sections"][0]["thickness"].get("family", "denton") == "naca"
+                else "none"
+            )
+        },
     )
 
 
@@ -1039,12 +1004,8 @@ def _angle_selector(config):
         html.Div(
             [
                 _label(
-                    (
-                        "Hub angle parametrization"
-                        if _mixed_family(config, "angle")
-                        else "Shared angle parametrization"
-                    ),
-                    "Choose the selected section's law in advanced mode, or one law shared by all sections. Numerical inputs remain independent.",
+                    "Shared angle parametrization",
+                    "Choose one angle law for all blade sections. Hub and shroud numerical inputs remain independent.",
                     id="impeller-angle-family-label",
                     htmlFor="impeller-metal-angle-family",
                 ),
@@ -1070,12 +1031,8 @@ def _angle_selector(config):
         html.Div(
             [
                 _label(
-                    (
-                        "Hub turning interpolation"
-                        if _mixed_family(config, "angle")
-                        else "Shared turning interpolation"
-                    ),
-                    "Choose metal angle or its tangent as the turning-law interpolation. Shared mode applies the choice to all sections.",
+                    "Shared turning interpolation",
+                    "Choose metal angle or its tangent as the turning-law interpolation for all blade sections.",
                     id="impeller-angle-interpolation-label",
                     htmlFor="impeller-angle-interpolation",
                 ),
@@ -1145,7 +1102,6 @@ def _angles_panel(config):
         _section_selector("impeller-angle-section"),
         *_angle_selector(config),
         *_section_fields(config, "camberline", names),
-        _family_advanced(config, "angle"),
         _placement_controls(config),
     ]
 
@@ -1169,12 +1125,8 @@ def _thickness_panel(config):
         html.Div(
             [
                 _label(
-                    (
-                        "Hub thickness parametrization"
-                        if _mixed_family(config, "thickness")
-                        else "Shared thickness parametrization"
-                    ),
-                    "Choose the selected section's law in advanced mode, or one law shared by all sections. Numerical inputs remain independent.",
+                    "Shared thickness parametrization",
+                    "Choose one thickness law for all blade sections. Hub and shroud numerical inputs remain independent.",
                     id="impeller-thickness-family-label",
                     htmlFor="impeller-thickness-family",
                 ),
@@ -1194,8 +1146,8 @@ def _thickness_panel(config):
         html.Div(
             [
                 _label(
-                    "Trailing-edge shape",
-                    "Choose a finite cut-off face or a rounded cap. The thickness input specifies normal body thickness for a cut-off end and cap-connection thickness for a rounded end.",
+                    "Shared trailing edge shape",
+                    "Choose a finite cut-off face or a rounded cap for all blade sections. Hub and shroud trailing edge thicknesses remain independent.",
                     htmlFor="impeller-naca-trailing-edge-shape",
                 ),
                 dcc.Dropdown(
@@ -1242,7 +1194,7 @@ def _thickness_panel(config):
         ),
         html.Div(id="impeller-thickness-description", hidden=True),
         *_section_fields(config, "thickness", names),
-        _family_advanced(config, "thickness"),
+        _naca_wedge_controls(config),
     ]
 
 

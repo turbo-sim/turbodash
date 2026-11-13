@@ -94,8 +94,12 @@ def test_normalized_mode_matches_dimensional_geometry_and_preserves_ratio_after_
         ):
             t[name + "_ratio"] = physical[name + "_m"] / section.mapping.length_m
     converted = build_impeller(normalized)
-    assert_allclose(converted.plus, dimensional.plus, rtol=0, atol=1e-14)
-    assert_allclose(converted.minus, dimensional.minus, rtol=0, atol=1e-14)
+    # Unit conversion changes the last floating-point bit of the thickness.
+    # NACA's independently solved cut positions have a 2e-14 station tolerance;
+    # compare the mapped surfaces to sub-picometre physical precision.
+    tolerance = 1e-13 if family == "naca" else 1e-14
+    assert_allclose(converted.plus, dimensional.plus, rtol=0, atol=tolerance)
+    assert_allclose(converted.minus, dimensional.minus, rtol=0, atol=tolerance)
     resized = deepcopy(normalized)
     resized["dimensions"]["axial_length"] *= 1.4
     enlarged = build_impeller(resized)

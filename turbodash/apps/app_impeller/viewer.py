@@ -15,7 +15,11 @@ from flask import Response
 
 from turbodash.geometry.impeller.disk import build_disk, _revolve_profile
 from turbodash.geometry.impeller.backface import backface_scene
-from turbodash.geometry.impeller.geometry import _SectionInterpolator, thickness_context
+from turbodash.geometry.impeller.geometry import (
+    _SectionInterpolator,
+    thickness_context,
+    section_sampling_grid,
+)
 from turbodash.geometry.blade_parametrization.thickness_models import (
     family_of as thickness_family_of,
     sampling_grid as thickness_sampling_grid,
@@ -62,6 +66,7 @@ def _display_geometry(geometry):
     u = np.unique(np.r_[0.5 * (1 - np.cos(np.linspace(0, np.pi, 81))), features])
     u = u[np.r_[True, np.diff(u) > 1e-13]]
     u[0], u[-1] = 0.0, 1.0
+    u = section_sampling_grid(u, controls, cap_count=25)
     sections = [geometry.sample_section(control["v"], u) for control in controls]
     return replace(
         geometry,

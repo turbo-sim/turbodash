@@ -76,7 +76,8 @@ def _section_thickness(section, length_m):
 
     Scalar domains were checked at the configuration boundary and remain valid
     under span interpolation. The maintained thickness kernel still checks its
-    coupled fullness and nonnegative-body conditions at every evaluated span.
+    coupled fullness denominator at every evaluated span. Signed body
+    thickness remains editable in the impeller's exploratory shape model.
     """
     thickness = (
         dict(section["thickness"])
@@ -122,7 +123,17 @@ def section_parameters(section, length_m=1.0):
             path = f"{group}.{key}"
             if path not in FIELD_SPECS:
                 raise ValueError(f"Unknown parameter: {path}.")
-            values[group][key] = _validate_value(path, value)
+            if group == "thickness" and key in {
+                "maximum_thickness_ratio",
+                "leading_edge_thickness_ratio",
+                "trailing_edge_thickness_ratio",
+            }:
+                # Signed and zero thickness amplitudes define finite normal
+                # offsets. They are editable in the impeller without changing
+                # the stricter generic turbine parameter model.
+                values[group][key] = _number(value, path)
+            else:
+                values[group][key] = _validate_value(path, value)
     if thickness_family_of(section["thickness"]) == "denton":
         fullness_coefficients(values["thickness"])
     return values
@@ -380,12 +391,9 @@ def normalize_config(data):
                 )
         else:
             for end in ("leading", "trailing"):
-                if (
-                    thickness[end + "_edge_thickness" + suffix] <= 0
-                    or thickness[end + "_edge_fraction"] <= 0
-                ):
+                if thickness[end + "_edge_fraction"] <= 0:
                     raise ValueError(
-                        "Rounded ends require positive shoulder thickness and rounding fraction."
+                        "Rounded ends require a positive rounding fraction."
                     )
         normalized = {
             "v": v,

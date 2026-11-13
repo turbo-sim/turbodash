@@ -376,9 +376,10 @@ def test_advanced_parameters_are_available_under_their_own_task(geometry):
         "dimensions.outlet_flow_angle_deg",
         "blade_edges.leading_bow",
         "blade_edges.trailing_bow",
-        "sections.0.thickness.shape_exponent",
-        "sections.-1.thickness.shape_exponent",
+        "sections.0.thickness.trailing_edge_wedge_angle_deg",
+        "sections.-1.thickness.trailing_edge_wedge_angle_deg",
     } <= advanced_paths
+    assert not any(path.endswith(".shape_exponent") for path in advanced_paths)
     compatibility = next(
         node
         for node in nodes
@@ -390,18 +391,55 @@ def test_advanced_parameters_are_available_under_their_own_task(geometry):
     )
 
 
-def test_family_selectors_are_shared_by_default_and_mixing_is_advanced(geometry):
+def test_family_selectors_are_always_shared_without_mixing_options(geometry):
     nodes = list(walk(controls.sidebar(geometry.config)))
     by_id = {
         node.id: node for node in nodes if isinstance(getattr(node, "id", None), str)
     }
     for kind in ("angle", "thickness"):
-        assert by_id[f"impeller-{kind}-mixed-families"].value == []
-        assert by_id[f"impeller-{kind}-family-advanced"].open is False
+        assert f"impeller-{kind}-mixed-families" not in by_id
+        assert f"impeller-{kind}-family-advanced" not in by_id
         assert by_id[f"impeller-{kind}-family-label"].children.startswith("Shared ")
+    assert not any(
+        "different parametrizations" in str(getattr(node, "children", "")).lower()
+        for node in nodes
+    )
 
 
-def test_loaded_mixed_control_section_opens_advanced_without_mutating_config(geometry):
+def test_denton_exponent_is_a_direct_family_specific_input(geometry):
+    from copy import deepcopy
+
+    for family in ("naca", "denton"):
+        config = deepcopy(geometry.config)
+        for section in config["sections"]:
+            section["thickness"]["family"] = family
+        nodes = list(walk(controls.sidebar(config)))
+        assert not any(
+            getattr(node, "children", None) == "Overall thickness shaping"
+            for node in nodes
+        )
+        for index in (0, -1):
+            wrapper = next(
+                node
+                for node in nodes
+                if getattr(node, "id", None)
+                == f"impeller-thickness-field-sections-{index}-thickness-shape_exponent"
+            )
+            assert wrapper.style["display"] == (
+                "block" if family == "denton" else "none"
+            )
+            assert (
+                wrapper.to_plotly_json()["props"]["data-thickness-families"] == "denton"
+            )
+        wedge = next(
+            node
+            for node in nodes
+            if getattr(node, "id", None) == "impeller-naca-wedge-controls"
+        )
+        assert wedge.style["display"] == ("block" if family == "naca" else "none")
+
+
+def test_sidebar_uses_shared_labels_even_for_unprocessed_mixed_config(geometry):
     from copy import deepcopy
 
     config = deepcopy(geometry.config)
@@ -414,7 +452,28 @@ def test_loaded_mixed_control_section_opens_advanced_without_mutating_config(geo
     by_id = {
         node.id: node for node in nodes if isinstance(getattr(node, "id", None), str)
     }
-    assert by_id["impeller-angle-mixed-families"].value == ["independent"]
-    assert by_id["impeller-angle-family-advanced"].open is True
-    assert by_id["impeller-thickness-mixed-families"].value == []
+    assert "impeller-angle-mixed-families" not in by_id
+    assert (
+        by_id["impeller-angle-family-label"].children == "Shared angle parametrization"
+    )
     assert config == before
+
+
+def test_trailing_thickness_label_matches_selected_family(geometry):
+    from copy import deepcopy
+
+    for family, expected in (
+        ("naca", "Trailing edge thickness [mm]"),
+        ("denton", "Trailing edge shoulder thickness [mm]"),
+    ):
+        config = deepcopy(geometry.config)
+        config["sections"][0]["thickness"].update(
+            family=family, specification="dimensional"
+        )
+        rendered = controls.field(
+            "sections.0.thickness.trailing_edge_thickness_m", config
+        )
+        label = next(
+            node for node in walk(rendered) if node.__class__.__name__ == "Label"
+        )
+        assert label.children == expected

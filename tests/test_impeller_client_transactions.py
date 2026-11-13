@@ -338,8 +338,8 @@ app.coordinates('m_normalized','m_prime_normalized','m_normalized','hub');
 dc.callback_context={triggered_id:'impeller-thickness-section'};
 assert.equal(app.selectSection('hub','shroud','hub'),'shroud');
 assert.equal(window.__impellerSection,'shroud');assert.equal(window.__impellerDraftRevision,4);
-assert.equal(updates.find(u=>u.id==='impeller-metal-angle-family').props.value,'quartic_bezier');
-assert.equal(updates.find(u=>u.id==='impeller-thickness-family').props.value,'naca');
+assert.equal(updates.find(u=>u.id==='impeller-metal-angle-family').props.value,'turning');
+assert.equal(updates.find(u=>u.id==='impeller-thickness-family').props.value,'denton');
 assert(!updates.some(u=>u.id==='draft-config' || u.id==='impeller-config-replacement'));
 assert.deepEqual(window.__impellerCoordinates,{profiles:'m_normalized',angles:'m_prime_normalized',thickness:'m_normalized'});
 """)
@@ -785,74 +785,36 @@ def test_shared_family_selection_applies_all_sections_with_independent_values():
 """)
 
 
-def test_enabling_mixed_families_changes_only_presentation():
-    run_client(FAMILY_POLICY_SETUP + r"""
-(async()=>{
- const before=copy(source);
- await app.selectThicknessMixedFamilies(['independent']);
- assert.equal(requests.length,0);assert.equal(window.__impellerDraftState.revision,7);
- assert(!updates.some(u=>u.id==='impeller-config-replacement'));
- assert.deepEqual(source,before);
- await app.selectThicknessFamily('naca');
- assert.equal(requests[0].section,'hub');
- const next=updates.filter(u=>u.id==='impeller-config-replacement').at(-1).props.data.config;
- assert.equal(next.sections[0].thickness.family,'naca');
- assert.equal(next.sections[1].thickness.family,'denton');assert.equal(next.sections[2].thickness.family,'denton');
-})().catch(error=>{console.error(error);process.exitCode=1;});
+def test_independent_family_controls_are_completely_removed():
+    run_client(r"""
+assert.equal(app.selectAngleMixedFamilies,undefined);
+assert.equal(app.selectThicknessMixedFamilies,undefined);
+assert.equal(window.__impellerFamilyPolicy,undefined);
 """)
 
 
-def test_disabling_equal_family_advanced_mode_needs_no_geometry_request():
-    run_client(FAMILY_POLICY_SETUP + r"""
-(async()=>{
- await app.selectAngleMixedFamilies(['independent']);
- await app.selectAngleMixedFamilies([]);
- assert.equal(requests.length,0);assert.equal(window.__impellerDraftState.revision,7);
- assert(!window.__impellerFamilyPolicy.independent.angle);
- assert(!updates.some(u=>u.id==='impeller-config-replacement'));
-})().catch(error=>{console.error(error);process.exitCode=1;});
-""")
-
-
-def test_loaded_mixed_middle_section_keeps_independent_family_selection():
+def test_family_selection_from_shroud_updates_every_span_control():
     run_client(FAMILY_POLICY_SETUP + r"""
 source.sections[1].camberline.family='quartic_bezier';
-(async()=>{
- await app.selectMetalAngleFamily('quartic_bezier');
- assert(window.__impellerFamilyPolicy.independent.angle);
- assert.equal(requests[0].section,'hub');
- const next=updates.filter(u=>u.id==='impeller-config-replacement').at(-1).props.data.config;
- assert.equal(next.sections[1].camberline.family,'quartic_bezier');
- assert.equal(next.sections[2].camberline.family,'turning');
-})().catch(error=>{console.error(error);process.exitCode=1;});
-""")
-
-
-def test_disabling_mixed_families_uses_captured_active_reference_and_all_sections():
-    run_client(FAMILY_POLICY_SETUP + r"""
-source.sections[0].camberline.family='quartic_bezier';source.sections[1].camberline.family='quartic_bezier';
 source.sections[2].camberline.interpolation='slope';window.__impellerSection='shroud';
 (async()=>{
- await app.selectAngleMixedFamilies([]);
+ await app.selectMetalAngleFamily('turning');
  assert.equal(requests[0].section,'all');assert.equal(requests[0].reference_section,'shroud');
  const next=updates.filter(u=>u.id==='impeller-config-replacement').at(-1).props.data.config;
  assert(next.sections.every(s=>s.camberline.family==='turning'&&s.camberline.interpolation==='slope'));
  assert.deepEqual(next.sections.map(s=>s.camberline.inlet_metal_angle_deg),[-31,-41,-51]);
- window.__impellerDraftState={config:next,revision:8};window.__impellerSelectSection('hub');
- assert(!window.__impellerFamilyPolicy.independent.angle);
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """)
 
 
-def test_reenabling_mixed_mode_cancels_inflight_shared_reconciliation():
+def test_later_shared_choice_cancels_an_inflight_family_request():
     run_client(FAMILY_POLICY_SETUP + r"""
-source.sections[2].thickness.family='naca';
 let release;global.fetch=(url,options)=>{const body=JSON.parse(options.body);requests.push(body);return new Promise(resolve=>{release=()=>resolve(result(body,url));});};
 (async()=>{
- const pending=app.selectThicknessMixedFamilies([]);
- await app.selectThicknessMixedFamilies(['independent']);
+ const pending=app.selectThicknessFamily('naca');
+ assert.equal(await app.selectThicknessFamily('denton'),noUpdate);
  release();assert.equal(await pending,noUpdate);
- assert.equal(requests.length,1);assert(window.__impellerFamilyPolicy.independent.thickness);
+ assert.equal(requests.length,1);
  assert(!updates.some(u=>u.id==='impeller-config-replacement'));
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """)
@@ -874,17 +836,17 @@ let release;global.fetch=(url,options)=>{const body=JSON.parse(options.body);req
 """)
 
 
-def test_uniform_bezier_does_not_enable_mixed_mode_for_inactive_interpolation():
+def test_turning_family_selection_is_shared_despite_inactive_interpolation():
     run_client(FAMILY_POLICY_SETUP + r"""
 source.sections.forEach(s=>s.camberline.family='quartic_bezier');source.sections[2].camberline.interpolation='slope';
 (async()=>{
  await app.selectMetalAngleFamily('turning');
- assert.equal(requests[0].section,'all');assert(!window.__impellerFamilyPolicy.independent.angle);
+ assert.equal(requests[0].section,'all');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """)
 
 
-def test_trailing_edge_choice_is_section_local_with_shared_naca_family():
+def test_trailing_edge_choice_is_shared_with_independent_section_values():
     run_client(r"""
 const copy=x=>JSON.parse(JSON.stringify(x));
 const source={sections:[{camberline:{family:'turning'},thickness:{family:'naca',maximum_thickness_m:.006}},
@@ -893,18 +855,67 @@ window.__impellerDraftState={config:source,revision:3};window.__impellerSection=
 const requests=[];
 global.fetch=async(url,options)=>{
  const body=JSON.parse(options.body);requests.push({url,body});
- const next=copy(body.config);next.sections[1].thickness.trailing_edge_shape=body.trailing_edge_shape;
+ const next=copy(body.config);next.sections.forEach(s=>s.thickness.trailing_edge_shape=body.trailing_edge_shape);
  return {ok:true,json:async()=>({config:next})};
 };
 (async()=>{
  await app.selectTrailingEdgeShape('rounded');
  assert.equal(requests.length,1);assert(requests[0].url.endsWith('/trailing_edge'));
- assert.equal(requests[0].body.section,'shroud');assert.equal(requests[0].body.trailing_edge_shape,'rounded');
+ assert.equal(requests[0].body.section,'all');assert.equal(requests[0].body.trailing_edge_shape,'rounded');
  const next=updates.filter(u=>u.id==='impeller-config-replacement').at(-1).props.data.config;
- assert.deepEqual(next.sections[0],source.sections[0]);assert.equal(next.sections[1].thickness.trailing_edge_shape,'rounded');
+ assert(next.sections.every(s=>s.thickness.trailing_edge_shape==='rounded'));
+ assert.deepEqual(next.sections.map(s=>s.thickness.maximum_thickness_m),[.006,.0048]);
  assert.equal(source.sections[1].thickness.trailing_edge_shape,undefined);
  window.__impellerDraftState={config:next,revision:4};window.__impellerSelectSection('hub');
- assert.equal(updates.filter(u=>u.id==='impeller-naca-trailing-edge-shape').at(-1).props.value,'cut_off');
+ assert.equal(window.__impellerTrailingEdgeView,'rounded');
  assert.equal(requests.length,1);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+""")
+
+
+def test_completed_trailing_finish_choice_does_not_override_undo_presentation():
+    run_client(r"""
+const copy=x=>JSON.parse(JSON.stringify(x));
+const source={sections:[{camberline:{family:'turning'},thickness:{family:'naca'}},{camberline:{family:'turning'},thickness:{family:'naca'}}]};
+window.__impellerDraftState={config:source,revision:1};let requests=0;
+global.fetch=async(url,options)=>{requests++;const body=JSON.parse(options.body),next=copy(body.config);next.sections.forEach(s=>s.thickness.trailing_edge_shape=body.trailing_edge_shape);return {ok:true,json:async()=>({config:next})};};
+(async()=>{
+ await app.selectTrailingEdgeShape('rounded');
+ const replacement=updates.filter(u=>u.id==='impeller-config-replacement').at(-1).props.data;
+ window.__impellerDraftState={config:replacement.config,revision:2};window.__impellerSelectSection('hub');
+ assert.equal(window.__impellerFamilySelections.choices['edge:all'],undefined);
+ window.__impellerDraftState={config:source,revision:3};window.__impellerSelectSection('shroud');
+ assert.equal(window.__impellerTrailingEdgeView,'cut_off');
+ assert.equal(updates.filter(u=>u.id==='impeller-naca-trailing-edge-shape').at(-1).props.value,'cut_off');
+ assert.equal(requests,1);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+""")
+
+
+def test_pending_units_stay_with_their_section_and_complete_while_hidden():
+    run_client(r"""
+const copy=x=>JSON.parse(JSON.stringify(x));
+const source={sections:[{camberline:{family:'turning'},thickness:{family:'naca'}},{camberline:{family:'turning'},thickness:{family:'naca'}}]};
+window.__impellerDraftState={config:source,revision:1};window.__impellerSelectSection('hub');
+let release,requests=0;global.fetch=async(url,options)=>{requests++;const body=JSON.parse(options.body);return new Promise(resolve=>{release=()=>{const next=copy(body.config);next.sections[0].thickness.specification=body.specification;resolve({ok:true,json:async()=>({config:next})});};});};
+(async()=>{
+ const pending=app.selectThicknessSpecification('normalized');
+ assert.equal(window.__impellerThicknessSpecificationView,'normalized');
+ window.__impellerSelectSection('shroud');
+ assert.equal(window.__impellerThicknessSpecificationView,'dimensional');
+ assert.equal(updates.filter(u=>u.id==='impeller-thickness-specification').at(-1).props.value,'dimensional');
+ window.__impellerSelectSection('hub');
+ assert.equal(window.__impellerThicknessSpecificationView,'normalized');
+ assert.equal(await app.selectThicknessSpecification('normalized'),noUpdate);
+ assert.equal(requests,1);window.__impellerSelectSection('shroud');
+ release();await pending;
+ const next=updates.filter(u=>u.id==='impeller-config-replacement').at(-1).props.data.config;
+ window.__impellerDraftState={config:next,revision:2};window.__impellerSelectSection('shroud');
+ assert.equal(window.__impellerFamilySelections.choices['specification:hub'],undefined);
+ assert.equal(window.__impellerThicknessSpecificationView,'dimensional');
+ window.__impellerSelectSection('hub');assert.equal(window.__impellerThicknessSpecificationView,'normalized');
+ window.__impellerDraftState={config:source,revision:3};window.__impellerSelectSection('hub');
+ assert.equal(window.__impellerThicknessSpecificationView,'dimensional');
+ assert.equal(requests,1);
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """)

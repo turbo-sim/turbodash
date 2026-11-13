@@ -70,8 +70,6 @@ def create_app(initial_config=None):
         dcc.Store(id="impeller-fields", data=controls.FIELD_SPECS),
         dcc.Store(id="impeller-family-ui-ready"),
         dcc.Store(id="impeller-metal-angle-ui-ready"),
-        dcc.Store(id="impeller-angle-policy-ready"),
-        dcc.Store(id="impeller-thickness-policy-ready"),
         dcc.Store(id="impeller-thickness-ui-ready"),
         dcc.Store(id="impeller-thickness-mode-ready"),
         dcc.Store(id="impeller-thickness-edge-ready"),
@@ -141,23 +139,6 @@ def create_app(initial_config=None):
         ClientsideFunction(namespace="impeller", function_name="selectThicknessFamily"),
         Output("impeller-thickness-ui-ready", "data"),
         Input("impeller-thickness-family", "value"),
-        prevent_initial_call=True,
-    )
-
-    app.clientside_callback(
-        ClientsideFunction(
-            namespace="impeller", function_name="selectAngleMixedFamilies"
-        ),
-        Output("impeller-angle-policy-ready", "data"),
-        Input("impeller-angle-mixed-families", "value"),
-        prevent_initial_call=True,
-    )
-    app.clientside_callback(
-        ClientsideFunction(
-            namespace="impeller", function_name="selectThicknessMixedFamilies"
-        ),
-        Output("impeller-thickness-policy-ready", "data"),
-        Input("impeller-thickness-mixed-families", "value"),
         prevent_initial_call=True,
     )
 
@@ -335,7 +316,7 @@ def create_app(initial_config=None):
                 **native,
                 "base_revision": revision,
                 "config": candidate,
-                "reset_family_policy": ctx.triggered_id == "impeller-yaml-upload",
+                "reset_family_selections": ctx.triggered_id == "impeller-yaml-upload",
                 "wall_identity": walls.identity(candidate),
                 "notice": notice,
                 "force_wall_refresh": (

@@ -18,7 +18,8 @@
         "family": "denton"
       },
       "final_tip_thickness_m": 0.0,
-      "sampled_maximum_thickness_m": 0.006015108703900245,
+      "body_endpoint_thickness_m": 0.0,
+      "sampled_maximum_thickness_m": 0.006015108672556767,
       "leading_radius_m": 9.375e-05
     },
     "naca_cut_off": {
@@ -40,6 +41,7 @@
         "trailing_edge_shape": "cut_off"
       },
       "final_tip_thickness_m": 0.001,
+      "body_endpoint_thickness_m": 0.001,
       "sampled_maximum_thickness_m": 0.006,
       "leading_radius_m": 0.0002
     },
@@ -62,14 +64,19 @@
         "trailing_edge_shape": "rounded"
       },
       "final_tip_thickness_m": 0.0,
+      "body_endpoint_thickness_m": 0.001,
       "sampled_maximum_thickness_m": 0.006,
       "leading_radius_m": 0.0002,
       "rounded_cap": {
-        "junction_location": 0.9975177304964539,
-        "cap_fraction": 0.0024822695035461306,
+        "junction_location": 1.0,
+        "cap_fraction": 0.0023724114167871994,
         "junction_thickness_m": 0.001,
         "junction_slope_m": -0.010481555856608243,
-        "trailing_metric_m": 0.2
+        "trailing_metric_m": 0.2,
+        "radius_m": 0.0005006861729989605,
+        "half_wedge_angle_rad": 0.05235987755982989,
+        "arc_half_angle_rad": 1.5184364492350666,
+        "tangent_extension_m": 0.0004744822833574399
       }
     }
   },
@@ -129,7 +136,7 @@
         ],
         [
           1.6221012743795793,
-          -0.9406947766248102
+          -0.9406947766248182
         ]
       ],
       "sample_count": 680,
@@ -155,23 +162,28 @@
       },
       "final_endpoints_mprime_theta": [
         [
-          1.6221012743795793,
-          -0.9389743873453019
+          1.6234233220400731,
+          -0.9396605502151466
         ],
         [
-          1.6221012743795793,
-          -0.9389743873453019
+          1.6234233220400731,
+          -0.9396605502151466
         ]
       ],
-      "sample_count": 799,
+      "sample_count": 720,
       "trailing_normal_input_m": 0.001,
       "rounded_cap": {
-        "junction_location": 0.9991432487354274,
-        "cap_fraction": 0.0008567512645726305,
+        "junction_location": 1.0,
+        "cap_fraction": 0.0008150216520849333,
         "junction_thickness_m": 0.001,
         "junction_slope_m": -0.030510309408711005,
-        "trailing_metric_m": 0.5821713842124947
-      }
+        "trailing_metric_m": 0.5821713842124947,
+        "radius_m": 0.0005006861729989605,
+        "half_wedge_angle_rad": 0.05235987755982989,
+        "arc_half_angle_rad": 1.5184364492350666,
+        "tangent_extension_m": 0.0004744822833574399
+      },
+      "maximum_circle_radius_error_mm": 5.895284260759581e-14
     }
   }
 }

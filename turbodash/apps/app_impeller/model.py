@@ -54,7 +54,48 @@ def default_config(path=None):
         from .thickness_controls import select_family
 
         config = select_family(config, "naca", "all")
-    return promote_config(config)
+    return promote_config(shared_section_families(config))
+
+
+def shared_section_families(config):
+    """Use the hub's angle and thickness families throughout the app design.
+
+    Section dimensions and shaping values stay independent. The hub also
+    supplies the shared turning interpolation when reading older mixed files.
+    """
+    from . import angle_handles, thickness_controls
+    from turbodash.geometry.impeller.angles import family_of as angle_family
+    from turbodash.geometry.blade_parametrization.thickness_models import (
+        family_of as thickness_family,
+    )
+
+    config = normalize_config(config)
+    hub = config["sections"][0]
+    family = angle_family(hub["camberline"])
+    interpolation = hub["camberline"].get("interpolation", "angle")
+    if any(
+        angle_family(section["camberline"]) != family
+        or (
+            family == "turning"
+            and section["camberline"].get("interpolation", "angle") != interpolation
+        )
+        for section in config["sections"]
+    ):
+        config = angle_handles.select_family(config, family, "all")
+    family = thickness_family(hub["thickness"])
+    if any(
+        thickness_family(section["thickness"]) != family
+        for section in config["sections"]
+    ):
+        config = thickness_controls.select_family(config, family, "all")
+    if family == "naca":
+        edge = hub["thickness"].get("trailing_edge_shape", "cut_off")
+        if any(
+            section["thickness"].get("trailing_edge_shape", "cut_off") != edge
+            for section in config["sections"]
+        ):
+            config = thickness_controls.select_trailing_edge_shape(config, edge)
+    return config
 
 
 _completed_geometry = OrderedDict()
@@ -80,7 +121,7 @@ def validate_config(config):
     """
     from .wall_handles import promote_config
 
-    config = promote_config(config)
+    config = promote_config(shared_section_families(config))
     key = _completed_key(config)
     with _completed_geometry_lock:
         geometry = _completed_geometry.get(key)
@@ -103,7 +144,7 @@ def cached_geometry(config, fingerprint=None):
     """
     from .wall_handles import promote_config
 
-    key = _completed_key(promote_config(config))
+    key = _completed_key(promote_config(shared_section_families(config)))
     with _completed_geometry_lock:
         geometry = _completed_geometry.get(key)
         if geometry is None:
@@ -235,7 +276,7 @@ def downloadable_yaml(accepted, revision):
     """Never label the previous valid configuration as an invalid/new draft."""
     if not accepted or accepted.get("revision") != revision:
         raise ValueError("Wait for a valid current geometry before saving YAML.")
-    return yaml.safe_dump(normalize_config(accepted["config"]), sort_keys=False)
+    return yaml.safe_dump(shared_section_families(accepted["config"]), sort_keys=False)
 
 
 def downloadable_stl(accepted, revision):

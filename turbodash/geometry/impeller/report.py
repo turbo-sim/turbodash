@@ -25,11 +25,21 @@ def _diagnostic_figures(result, disk):
     for kind in ("channel", "angles", "thickness", "stacking"):
         with rc_context(
             {
-                "font.size": 10,
+                "font.size": 12,
+                "font.family": "sans-serif",
+                "font.sans-serif": ["Segoe UI", "Arial", "DejaVu Sans"],
+                "text.color": "black",
+                "axes.labelcolor": "black",
+                "xtick.color": "black",
+                "ytick.color": "black",
+                "xtick.direction": "in",
+                "ytick.direction": "in",
+                "xtick.top": True,
+                "ytick.right": True,
                 "svg.fonttype": "none",
                 "svg.hashsalt": result.fingerprint + kind,
-                "axes.spines.top": False,
-                "axes.spines.right": False,
+                "axes.spines.top": True,
+                "axes.spines.right": True,
             }
         ):
             fig = Figure(figsize=(6.2, 3.6), layout="constrained")
@@ -65,8 +75,9 @@ def _diagnostic_figures(result, disk):
                         if kind == "angles"
                         else section.target_thickness_m * 1e3
                     )
+                    section_u = section.prime / section.mapping.prime_length
                     ax.plot(
-                        result.u,
+                        section_u,
                         values,
                         color=color,
                         lw=1.8,
@@ -74,7 +85,7 @@ def _diagnostic_figures(result, disk):
                     )
                     if kind == "thickness":
                         ax.plot(
-                            result.u,
+                            section_u,
                             section.measured_thickness_m * 1e3,
                             color=color,
                             ls="--",
@@ -184,11 +195,17 @@ def write_report(result, path, *, blade, disk):
         rows.append(
             "<tr>" + "".join(f"<td>{value:.3f}</td>" for value in values) + "</tr>"
         )
-    # Dimensions are taken from the actual disk profile, independent of labels.
-    bore_mm = 1e3 * float(np.min(disk.profile_zr[:, 1]))
-    back_mm = 1e3 * (
-        float(np.max(disk.profile_zr[:, 0])) - float(np.max(disk.hub_profile_zr[:, 0]))
-    )
+    # Use the resolved physical parameters, since an exploratory folded front
+    # or a curved rear can place its maximum z away from the rim reference.
+    bore_mm = 1e3 * disk.metadata["bore_radius_m"]
+    rim_mm = 1e3 * disk.metadata["back_thickness_m"]
+    shaped_backface = disk.metadata.get("backface_kind") == "quintic_smoothstep"
+    backface_dimensions = f"Rim thickness {rim_mm:.2f} mm"
+    if shaped_backface:
+        backface_dimensions += (
+            f"<br>Central backface depth {1e3 * disk.metadata['backface_center_depth_m']:.2f} mm"
+            f"<br>Transition radius {1e3 * disk.metadata['backface_transition_radius_m']:.2f} mm"
+        )
     nose_mm = 1e3 * disk.metadata.get("nose_length_m", 0.0)
     centre_label = (
         f"Bore radius {bore_mm:.2f} mm"
@@ -196,7 +213,11 @@ def write_report(result, path, *, blade, disk):
         else "Solid centre · no shaft bore"
     )
     note = (
-        "The disk follows the hub and blade-root extent with a flat back face. "
+        (
+            "The disk follows the hub and blade-root extent with an outer rear land and a smooth quintic transition to its central backface. "
+            if shaped_backface
+            else "The disk follows the hub and blade-root extent with a flat back face. "
+        )
         + (
             f"A {nose_mm:.2f} mm rounded nose extends the hub upstream. "
             if nose_mm > 0
@@ -284,7 +305,7 @@ def write_report(result, path, *, blade, disk):
 <input type="range" id="disk-opacity" min="0.1" max="1" step="0.05" value="1">
 <div class="actions"><button id="reset-view" type="button">Reset view</button>
 <button id="fullscreen-view" type="button" aria-label="Fullscreen viewer">Expand</button></div>
-<div class="disk-note"><strong>Impeller disk</strong><p>{centre_label}<br>Nose length {nose_mm:.2f} mm<br>Back thickness {back_mm:.2f} mm</p></div>
+<div class="disk-note"><strong>Impeller disk</strong><p>{centre_label}<br>Nose length {nose_mm:.2f} mm<br>{backface_dimensions}</p></div>
 <p class="instructions">Drag to rotate · scroll to zoom<br>Right-drag to pan<br>Click the view cube to align</p>
 </aside>
 <div class="viewport-wrap"><div id="impeller-viewer" aria-label="Three-dimensional impeller viewer"></div>
@@ -294,7 +315,7 @@ def write_report(result, path, *, blade, disk):
 <div class="section-heading"><h2>Geometry diagnostics</h2><p>The same sampled geometry used for the exports.</p></div>
 <section class="charts">{charts}</section>
 <section class="details-grid"><article class="detail-card"><h3>Section angles</h3>
-<div class="table-wrap"><table><thead><tr><th>Span v</th><th>β inlet [°]</th><th>β outlet [°]</th><th>θ LE [°]</th><th>θ TE [°]</th></tr></thead>
+<div class="table-wrap"><table><thead><tr><th>Span location</th><th>Inlet metal angle [°]</th><th>Outlet metal angle [°]</th><th>Leading-edge azimuth [°]</th><th>Trailing-edge azimuth [°]</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>
 <p>Sampled rake residual: {residual_label}. Leading-edge azimuth shift describes circumferential stacking, not a constant lean angle.</p></article>
 <article class="detail-card"><h3>Disk & source assumptions</h3><p>{note}</p>

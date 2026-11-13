@@ -87,14 +87,14 @@ def select_specification(config, specification, section="hub"):
 
 
 def select_trailing_edge_shape(config, shape, section="hub"):
-    """Change only the selected NACA section's trailing-edge finish."""
+    """Use one NACA trailing-edge finish while retaining section dimensions."""
     if shape not in ("cut_off", "rounded"):
         raise ValueError("Choose a cut-off or rounded trailing edge.")
     candidate = normalize_config(config)
-    thickness = section_control(candidate, section)["thickness"]
-    if family_of(thickness) != "naca":
+    if any(family_of(item["thickness"]) != "naca" for item in candidate["sections"]):
         raise ValueError("Select Modified NACA to choose its trailing-edge shape.")
-    thickness["trailing_edge_shape"] = shape
+    for item in candidate["sections"]:
+        item["thickness"]["trailing_edge_shape"] = shape
     return normalize_config(candidate)
 
 
@@ -110,7 +110,7 @@ def register(app):
                 config=selection(
                     payload["config"],
                     payload[key],
-                    payload.get("section", "hub"),
+                    "all" if key == "family" else payload.get("section", "hub"),
                     **(
                         {"reference_section": payload.get("reference_section", "hub")}
                         if key == "family"

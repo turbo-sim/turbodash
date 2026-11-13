@@ -119,6 +119,41 @@ def _denton_parameters(thickness, length_m):
     return parameters
 
 
+def denton_signed_thickness(xi, parameters):
+    """Evaluate finite signed Denton offsets using the maintained kernel.
+
+    Ordinary inputs follow its original arithmetic exactly. For a crossing
+    body, its affine dependence on the three thickness scales supplies the
+    signed continuation from three nonnegative reference profiles. The
+    original scalar kernel and its singularity checks remain unchanged.
+    """
+    try:
+        return denton_thickness(xi, parameters)
+    except ValueError as error:
+        if str(error) != "The Denton parameters produce negative body thickness.":
+            raise
+    leading = parameters["leading_edge_thickness_ratio"]
+    trailing = parameters["trailing_edge_thickness_ratio"]
+    maximum = parameters["maximum_thickness_ratio"]
+    bases = []
+    # These profiles are 1, 1-x+mu*W and x+(1-mu)*W before rounding.
+    # Each stays nonnegative on the normalized body interval, so evaluating
+    # them never requires bypassing the maintained kernel's domains.
+    for first, last in ((1.0, 1.0), (1.0, 0.0), (0.0, 1.0)):
+        trial = dict(parameters)
+        trial.update(
+            leading_edge_thickness_ratio=first,
+            trailing_edge_thickness_ratio=last,
+            maximum_thickness_ratio=1.0,
+        )
+        bases.append(denton_thickness(xi, trial))
+    weights = (leading + trailing - maximum, maximum - trailing, maximum - leading)
+    return tuple(
+        sum(weight * basis[index] for weight, basis in zip(weights, bases))
+        for index in (0, 1)
+    )
+
+
 def default_leading_edge_radius(thickness, leading_metric_m):
     """Seed a radius from the existing rounded Denton leading coefficient.
 
@@ -191,14 +226,11 @@ def resolved_thickness(
 def rounded_edge_data(
     thickness, length_m, leading_metric_m=None, trailing_metric_m=None
 ):
-    """Return the derived NACA cap junction and its physical dimensions.
+    """Return the original NACA circular trailing-edge construction.
 
-    The entered trailing thickness is the full body width at this junction.
-    The terminal tip remains at xi=1 and closes to zero. Cap length approaches
-    half-thickness divided by the trailing camber metric for slender ends,
-    while its algebraic definition reserves half the available afterbody for
-    the NACA constraints even for arbitrarily large entered widths.
-    This constructs a law; it does not screen or reject poor shapes.
+    The polynomial ends at normalized body station one with the specified
+    full thickness and wedge. A circular arc is appended there; a zero wedge
+    gives a semicircle. The radius is signed with the entered thickness.
     """
     p = resolved_thickness(thickness, length_m, leading_metric_m, trailing_metric_m)
     location = _number(p["maximum_thickness_location"], "maximum_thickness_location")
@@ -212,30 +244,83 @@ def rounded_edge_data(
         "trailing_metric_m",
     )
     wedge = _number(p["trailing_edge_wedge_angle_deg"], "trailing_edge_wedge_angle_deg")
-    available = 1 - location
-    if half == 0:
-        junction = 1.0
-    else:
-        scale = max(abs(metric), np.finfo(float).eps * abs(length_m))
-        fraction = available / (2 + scale * available / abs(half))
-        junction = max(float(np.nextafter(location, 1.0)), 1 - fraction)
-    delta = 1 - junction
+    angle = np.deg2rad(wedge) / 2
+    cosine = np.cos(angle)
+    # Only protect the numerical singularity of a 180-degree wedge.
+    if abs(cosine) < np.finfo(float).eps:
+        cosine = np.copysign(np.finfo(float).eps, cosine)
+    radius = half / cosine
+    extension = radius * (1 - np.sin(angle))
     return dict(
-        junction_location=junction,
-        cap_fraction=delta,
+        junction_location=1.0,
+        cap_fraction=extension / metric,
         junction_thickness_m=2 * half,
         junction_slope_m=-metric * np.tan(np.deg2rad(wedge) / 2),
         trailing_metric_m=metric,
+        radius_m=radius,
+        half_wedge_angle_rad=angle,
+        arc_half_angle_rad=np.pi / 2 - angle,
+        tangent_extension_m=extension,
     )
+
+
+def rounded_cap_samples(
+    thickness,
+    length_m,
+    leading_metric_m=None,
+    trailing_metric_m=None,
+    *,
+    progress=None,
+    count=41,
+):
+    """Sample the circular cap in physical tangent/normal coordinates.
+
+    Each row is (distance from the nominal body end along its tangent,
+    signed half-width). Progress zero is the body connection and one the
+    common terminal tip. This parametric form also retains folded arcs.
+    """
+    cap = rounded_edge_data(thickness, length_m, leading_metric_m, trailing_metric_m)
+    progress = np.linspace(0, 1, count) if progress is None else np.asarray(progress)
+    angle = cap["arc_half_angle_rad"] * (1 - progress)
+    radius = cap["radius_m"]
+    points = np.column_stack(
+        (
+            radius * (np.cos(angle) - np.sin(cap["half_wedge_angle_rad"])),
+            radius * np.sin(angle),
+        )
+    )
+    points[progress == 0] = (0, 0.5 * cap["junction_thickness_m"])
+    points[progress == 1, 1] = 0.0
+    return points
+
+
+def thickness_curve(thickness, count=401, **context):
+    """Return a body distribution and, for rounded NACA, its appended arc.
+
+    Cap abscissae use physical tangent distance divided by the endpoint
+    camber metric. Section geometry constructs the exact circle in chart
+    coordinates, rather than offsetting a changing camber normal.
+    """
+    grid = sampling_grid(thickness, count, **context)
+    curve = np.column_stack((grid, full_thickness(grid, thickness, **context)))
+    if family_of(thickness) == "naca" and trailing_edge_is_rounded(thickness):
+        cap = rounded_cap_samples(thickness, **context, count=max(41, count // 5))
+        data = rounded_edge_data(thickness, **context)
+        tail = np.column_stack(
+            (1 + cap[:, 0] / data["trailing_metric_m"], 2 * cap[:, 1])
+        )
+        curve = np.vstack((curve, tail[1:]))
+    return curve
 
 
 def thickness_distribution(
     xi, thickness, length_m, leading_metric_m=None, trailing_metric_m=None
 ):
-    """Evaluate unrounded/body and final full signed thickness in metres.
+    """Evaluate the full signed body thickness in metres.
 
     Denton returns the historical body and rounded law unchanged. NACA
-    returns its body and selected finite or rounded trailing-edge law.
+    returns its original finite-ended polynomial in both modes. A rounded
+    NACA cap is a separate circular arc, sampled by ``rounded_cap_samples``.
     Constant-distance trailing-edge cuts are constructed by the caller from
     the normal-offset profile, not here.
     """
@@ -256,7 +341,7 @@ def thickness_distribution(
             for index in (0, 1)
         )
     if family == "denton":
-        body, full = denton_thickness(xi, _denton_parameters(thickness, length))
+        body, full = denton_signed_thickness(xi, _denton_parameters(thickness, length))
         return length * body, length * full
     x = np.asarray(xi, dtype=float)
     if not np.isfinite(x).all() or np.any(x < 0):
@@ -280,12 +365,6 @@ def thickness_distribution(
         wedge = _number(
             p["trailing_edge_wedge_angle_deg"], "trailing_edge_wedge_angle_deg"
         )
-        rounded = trailing_edge_is_rounded(p)
-        cap = (
-            rounded_edge_data(p, length, leading_metric_m, trailing_metric_m)
-            if rounded
-            else None
-        )
         body = 2 * modified_naca_half_thickness(
             x,
             length,
@@ -296,22 +375,8 @@ def thickness_distribution(
             radius,
             leading_metric_m=leading_metric_m,
             trailing_metric_m=trailing_metric_m,
-            trailing_location=cap["junction_location"] if rounded else 1.0,
         )
         body = np.where(x == location, p["maximum_thickness_m"], body)
-        if rounded:
-            body = np.where(x == cap["junction_location"], trailing, body)
-            junction, delta = cap["junction_location"], cap["cap_fraction"]
-            if delta > 0:
-                cap_u = np.maximum(0, (x - junction) / delta)
-                cap_height = np.sqrt(np.maximum(0, 1 - cap_u**2)) * (
-                    trailing / 2 + delta * cap["junction_slope_m"] * cap_u
-                )
-                full = np.where(x > junction, 2 * cap_height, body)
-            else:
-                full = body.copy()
-            full = np.where(x == 1, 0.0, full)
-            return body, full
         full = np.where(x == 1, p["trailing_edge_thickness_m"], body)
     return full, full.copy()
 
@@ -319,7 +384,7 @@ def thickness_distribution(
 def full_thickness(
     xi, thickness, length_m, leading_metric_m=None, trailing_metric_m=None
 ):
-    """Evaluate full signed thickness in metres using the selected law."""
+    """Evaluate full signed body thickness in metres using the selected law."""
     return thickness_distribution(
         xi, thickness, length_m, leading_metric_m, trailing_metric_m
     )[1]
@@ -374,15 +439,6 @@ def sampling_grid(
         points = np.r_[
             base, location * base, location + (1 - location) * base, location
         ]
-        if family == "naca" and trailing_edge_is_rounded(thickness):
-            cap = rounded_edge_data(
-                thickness, length_m, leading_metric_m, trailing_metric_m
-            )
-            points = np.r_[
-                points,
-                cap["junction_location"],
-                cap["junction_location"] + cap["cap_fraction"] * base,
-            ]
         return np.unique(points)
     leading = float(thickness.get("leading_edge_fraction", 0.08))
     trailing = float(thickness.get("trailing_edge_fraction", 0.08))

@@ -114,28 +114,13 @@
   const sectionOfPath = path => path.startsWith('sections.-1.') ? 'shroud':'hub';
   const angleFamilyOf = (config,section) => sectionControl(config,section)?.camberline?.family || 'turning';
   const thicknessFamilyOf = (config,section) => sectionControl(config,section)?.thickness?.family || 'denton';
-  function familyPolicy() {
-    return window.__impellerFamilyPolicy ||= {independent:{},pendingShared:{},choices:{},generation:{},opened:{},views:{}};
-  }
-  function actualMixedFamilies(config,kind) {
-    const group=kind==='angle' ? 'camberline':'thickness',fallback=kind==='angle' ? 'turning':'denton';
-    const choices=(config.sections || []).map(section=>{
-      const parameters=section[group] || {},family=parameters.family || fallback;
-      return family+'|'+(kind==='angle' && family==='turning' ? parameters.interpolation || 'angle':'');
-    });
-    return new Set(choices).size>1;
-  }
-  function independentFamilies(config,kind) {
-    const policy=familyPolicy(),mixed=actualMixedFamilies(config,kind);
-    if(mixed && !policy.pendingShared[kind]) policy.independent[kind]=true;
-    if(!Object.hasOwn(policy.independent,kind)) policy.independent[kind]=mixed;
-    if(!mixed && policy.pendingShared[kind]) delete policy.pendingShared[kind];
-    return policy.independent[kind];
+  function familySelections() {
+    return window.__impellerFamilySelections ||= {choices:{},generation:{}};
   }
   function familySelectionNeeded(config,kind,value,section,shared) {
     if(kind==='specification') return (sectionControl(config,section)?.thickness?.specification || 'dimensional')!==value;
-    if(kind==='edge') return thicknessFamilyOf(config,section)==='naca'
-      && (sectionControl(config,section)?.thickness?.trailing_edge_shape || 'cut_off')!==value;
+    if(kind==='edge') return (config.sections || []).some(control=>
+      (control.thickness?.family || 'denton')==='naca' && (control.thickness?.trailing_edge_shape || 'cut_off')!==value);
     const group=kind==='angle' ? 'camberline':'thickness',fallback=kind==='angle' ? 'turning':'denton';
     const controls=shared ? config.sections || []:[sectionControl(config,section)];
     const interpolation=sectionControl(config,section)?.camberline?.interpolation || 'angle';
@@ -146,37 +131,15 @@
     });
   }
   function selectedFamilyValue(config,kind) {
-    const shared=!independentFamilies(config,kind),section=activeSection();
-    const key=kind+':'+(shared ? 'all':section),policy=familyPolicy(),pending=policy.choices[key];
-    if(pending && !familySelectionNeeded(config,kind,pending.value,pending.reference,shared)) delete policy.choices[key];
-    return policy.choices[key]?.value || (kind==='angle' ? angleFamilyOf(config):thicknessFamilyOf(config));
+    const key=kind+':all',state=familySelections(),pending=state.choices[key];
+    if(pending && !familySelectionNeeded(config,kind,pending.value,pending.reference,true)) delete state.choices[key];
+    return state.choices[key]?.value || (kind==='angle' ? angleFamilyOf(config,'hub'):thicknessFamilyOf(config,'hub'));
   }
-  function syncFamilyPolicy(config,kind) {
-    const policy=familyPolicy(),independent=independentFamilies(config,kind),dc=window.dash_clientside;
-    const title=independent ? (activeSection()==='shroud' ? 'Shroud':'Hub'):'Shared';
-    const label=title+' '+(kind==='angle' ? 'angle':'thickness')+' parametrization';
-    if(policy.views[kind]!==independent) {
-      dc.set_props('impeller-'+kind+'-mixed-families',{value:independent ? ['independent']:[]});
-      policy.views[kind]=independent;
-    }
-    const labelKey=kind+':label';
-    if(policy.views[labelKey]!==label) {
-      dc.set_props('impeller-'+kind+'-family-label',{children:label});policy.views[labelKey]=label;
-    }
-    if(kind==='angle') dc.set_props('impeller-angle-interpolation-label',{children:title+' turning interpolation'});
-    if(independent && !policy.opened[kind]) {
-      dc.set_props('impeller-'+kind+'-family-advanced',{open:true});policy.opened[kind]=true;
-    }
-  }
-  function resetFamilyPolicy(config) {
-    const previous=familyPolicy(),generation={};
+  function resetFamilySelections() {
+    const previous=familySelections(),generation={};
     for(const kind of ['angle','thickness']) generation[kind]=(previous.generation[kind] || 0)+1;
-    window.__impellerFamilyPolicy={independent:{},pendingShared:{},choices:{},generation,opened:{},views:{}};
+    window.__impellerFamilySelections={choices:{},generation};
     for(const key of Object.keys(window.__impellerSectionOptionSequences || {})) window.__impellerSectionOptionSequences[key]++;
-    for(const kind of ['angle','thickness']) {
-      const mixed=actualMixedFamilies(config,kind);
-      window.dash_clientside.set_props('impeller-'+kind+'-family-advanced',{open:mixed});
-    }
   }
   function displayScale(config,path,spec) {
     return path.includes('.thickness.') && path.endsWith('_m')
@@ -185,7 +148,7 @@
   const thicknessKey = config => JSON.stringify((config.sections || []).map(section=>section.thickness));
   const thicknessDescriptions = {
     denton:'Modified Denton with independent shoulder thicknesses, edge rounding and fullness. Both rounded tips close to zero thickness.',
-    naca:'Modified NACA with leading edge radius, maximum thickness and its location, trailing edge thickness and a rounded or cut-off trailing edge. Wedge angle is available in advanced controls.'
+    naca:'Modified NACA with leading edge radius, maximum thickness and its location, trailing edge thickness and a rounded or cut-off trailing edge. The original Modified NACA wedge angle is available in advanced controls.'
   };
   function syncSectionPresentation() {
     if(typeof document==='undefined') return;
@@ -196,20 +159,30 @@
   }
   function syncThicknessFamilyControls(config,specs) {
     const family=thicknessFamilyOf(config),dc=window.dash_clientside;
+    const choices=familySelections().choices;
+    // Consume completed choices for both sections, including the hidden one.
+    // A later undo must display its accepted edge finish and units, rather
+    // than replaying a choice that has already finished.
+    for(const [key,pending] of Object.entries(choices)) {
+      const kind=key.split(':')[0];
+      if(['edge','specification'].includes(kind)
+        && !familySelectionNeeded(config,kind,pending.value,pending.reference,kind==='edge')) delete choices[key];
+    }
     window.__impellerFieldSpecs=specs || window.__impellerFieldSpecs || {};
     for(const [path,spec] of Object.entries(window.__impellerFieldSpecs)) if(spec.thickness_families)
       dc.set_props('impeller-thickness-field-'+path.replaceAll('.','-'),{style:{display:spec.thickness_families.includes(thicknessFamilyOf(config,sectionOfPath(path))) ? 'block':'none'}});
     dc.set_props('impeller-thickness-description',{children:thicknessDescriptions[family]});
-    syncFamilyPolicy(config,'thickness');
     const shownFamily=selectedFamilyValue(config,'thickness');
     if(window.__impellerThicknessFamilyView!==shownFamily) dc.set_props('impeller-thickness-family',{value:shownFamily});
     window.__impellerThicknessFamilyView=shownFamily;
-    const specification=sectionControl(config)?.thickness?.specification || 'dimensional';
+    const specification=choices['specification:'+activeSection()]?.value
+      || sectionControl(config)?.thickness?.specification || 'dimensional';
     if(window.__impellerThicknessSpecificationView!==specification) dc.set_props('impeller-thickness-specification',{value:specification});
     window.__impellerThicknessSpecificationView=specification;
     dc.set_props('impeller-naca-trailing-edge-controls',{style:{display:family==='naca' ? 'block':'none'}});
-    const edgeKey='edge:'+activeSection(),edge=familyPolicy().choices[edgeKey]?.value
-      || sectionControl(config)?.thickness?.trailing_edge_shape || 'cut_off';
+    dc.set_props('impeller-naca-wedge-controls',{style:{display:family==='naca' ? 'block':'none'}});
+    const edgeKey='edge:all',edge=choices[edgeKey]?.value
+      || sectionControl(config,'hub')?.thickness?.trailing_edge_shape || 'cut_off';
     if(window.__impellerTrailingEdgeView!==edge) dc.set_props('impeller-naca-trailing-edge-shape',{value:edge});
     window.__impellerTrailingEdgeView=edge;
     if(typeof document!=='undefined') document.querySelectorAll?.('[data-parameter]').forEach(field=>{
@@ -218,11 +191,15 @@
       const label=field.querySelector('label[data-field-label]');
       if(!label) return;
       const normalized=sectionControl(config,sectionOfPath(path))?.thickness?.specification==='normalized';
-      label.textContent=label.dataset.fieldLabel+' ['+(normalized ? 'ratio':label.dataset.fieldUnit)+']';
-      if(path.endsWith('.trailing_edge_thickness_m') && thicknessFamilyOf(config,sectionOfPath(path))==='naca')
-        label.dataset.tooltip=(sectionControl(config,sectionOfPath(path))?.thickness?.trailing_edge_shape==='rounded')
-          ? 'Full normal thickness where the rounded trailing cap joins the body. The final rounded tip closes to zero thickness.'
-          : 'Full normal body thickness at the nominal trailing station. The finished cut-face width also depends on the local metal angle.';
+      const isTrailing=path.endsWith('.trailing_edge_thickness_m');
+      const isNaca=thicknessFamilyOf(config,sectionOfPath(path))==='naca';
+      const fieldLabel=isTrailing ? (isNaca ? 'Trailing edge thickness':'Trailing edge shoulder thickness'):label.dataset.fieldLabel;
+      label.textContent=fieldLabel+' ['+(normalized ? 'ratio':label.dataset.fieldUnit)+']';
+      if(isTrailing) label.dataset.tooltip=isNaca
+        ? ((sectionControl(config,sectionOfPath(path))?.thickness?.trailing_edge_shape==='rounded')
+          ? 'Full normal thickness at the body/circular-cap connection. The cap closes to zero width at its tip. A zero wedge angle gives a semicircle in the conformal plane.'
+          : 'Full normal body thickness at the nominal trailing station. The finished cut-face width also depends on the local metal angle.')
+        : 'Full thickness at the trailing-edge shoulder, where the rounded trailing edge joins the Denton body. The closed trailing tip itself has zero thickness.';
     });
     syncSectionPresentation();
   }
@@ -244,7 +221,6 @@
     window.__impellerFieldSpecs=specs || window.__impellerFieldSpecs || {};
     for(const [path,spec] of Object.entries(window.__impellerFieldSpecs)) if(spec.angle_family)
       dc.set_props('impeller-angle-field-'+path.replaceAll('.','-'),{style:{display:spec.angle_family===angleFamilyOf(config,sectionOfPath(path)) ? 'block':'none'}});
-    syncFamilyPolicy(config,'angle');
     const shownFamily=selectedFamilyValue(config,'angle');
     if(window.__impellerMetalAngleFamilyView!==shownFamily) dc.set_props('impeller-metal-angle-family',{value:shownFamily});
     dc.set_props('impeller-angle-interpolation',{disabled:family!=='turning'});
@@ -294,6 +270,7 @@
     (window.__impellerControlViews ||= {})[path]={min,max,disabled:blocked};
     dc.set_props(number,{value,disabled:blocked});
     dc.set_props(slider,{value,min,max,disabled:blocked});
+    window.__impellerRefreshNumberLabels?.();
   }
   const fieldKey = id => id.type+'|'+id.path;
   function fieldTriggers(dc,fallback) {
@@ -372,6 +349,7 @@
         dc.set_props(sliderIds[si],sliderProps);
       }
     }
+    window.__impellerRefreshNumberLabels?.();
   }
   function syncFamilyControls(config, reset=false) {
     const family=familyOf(config), dc=window.dash_clientside;
@@ -419,6 +397,7 @@
         }
       }
       wallFieldPreview=null;
+      window.__impellerRefreshNumberLabels?.();
       return;
     }
     wallFieldPreview ||= {nodes:new Map()};
@@ -444,6 +423,7 @@
       handle.setAttribute('aria-valuemin',limits.min);handle.setAttribute('aria-valuemax',limits.max);
       if(track) {remember(track,{width:track.style.width});track.style.width=percent+'%';}
     }
+    window.__impellerRefreshNumberLabels?.();
   };
 
   window.__impellerRestoreDraftFields = function() {
@@ -477,14 +457,14 @@
     return section;
   };
 
-  async function selectSectionOption(kind,value,forceShared=false) {
-    const dc=window.dash_clientside,section=activeSection(),policy=familyPolicy();
+  async function selectSectionOption(kind,value) {
+    const dc=window.dash_clientside,section=activeSection(),policy=familySelections();
     const allowed=kind==='angle' ? ['turning','quartic_bezier']:
       kind==='thickness' ? ['naca','denton']:kind==='edge' ? ['cut_off','rounded']:['dimensional','normalized'];
     if(!allowed.includes(value)) return dc.no_update;
     let source=window.__impellerDraftState?.config || window.__impellerAccepted?.config;
     if(!source) return dc.no_update;
-    const shared=['angle','thickness'].includes(kind) && (forceShared || !independentFamilies(source,kind));
+    const shared=['angle','thickness','edge'].includes(kind);
     const scope=shared ? 'all':section,key=kind+':'+scope;
     const existing=policy.choices[key];
     // Presentation sync can repeat the pending value when the active section
@@ -496,9 +476,10 @@
     if(kind==='angle') window.__impellerMetalAngleFamilyView=value;
     if(kind==='thickness') window.__impellerThicknessFamilyView=value;
     if(kind==='edge') window.__impellerTrailingEdgeView=value;
+    if(kind==='specification') window.__impellerThicknessSpecificationView=value;
     if(!familySelectionNeeded(source,kind,value,section,shared)) {delete policy.choices[key];return dc.no_update;}
     policy.choices[key]={value,reference:section,generation};
-    const currentRequest=()=>sequences[key]===sequence && (familyPolicy().generation[kind] || 0)===generation;
+    const currentRequest=()=>sequences[key]===sequence && (familySelections().generation[kind] || 0)===generation;
     const endpoint=kind==='angle' ? '/_impeller_angles/family':kind==='thickness'
       ? '/_impeller_thickness/family':kind==='edge' ? '/_impeller_thickness/trailing_edge':'/_impeller_thickness/specification';
     try {
@@ -527,38 +508,6 @@
     const config=window.__impellerDraftState?.config || source;
     if(config) {syncAngleFamilyControls(config,window.__impellerFieldSpecs);syncThicknessFamilyControls(config,window.__impellerFieldSpecs);}
     return dc.no_update;
-  }
-
-  async function selectMixedFamilies(kind,value) {
-    const dc=window.dash_clientside,source=window.__impellerDraftState?.config || window.__impellerAccepted?.config;
-    if(!source) return dc.no_update;
-    const policy=familyPolicy(),enabled=(value || []).includes('independent');
-    const previous=independentFamilies(source,kind);
-    if(enabled===previous && !(policy.pendingShared[kind] && enabled)) return dc.no_update;
-    const generation=(policy.generation[kind] || 0)+1;policy.generation[kind]=generation;
-    for(const key of Object.keys(policy.choices)) if(key.startsWith(kind+':')) delete policy.choices[key];
-    policy.independent[kind]=enabled;
-    if(enabled) {
-      delete policy.pendingShared[kind];
-      syncFamilyPolicy(source,kind);
-      if(kind==='angle') syncAngleFamilyControls(source,window.__impellerFieldSpecs);else syncThicknessFamilyControls(source,window.__impellerFieldSpecs);
-      return {independent:true};
-    }
-    const family=kind==='angle' ? angleFamilyOf(source):thicknessFamilyOf(source);
-    policy.pendingShared[kind]={family,reference:activeSection()};
-    syncFamilyPolicy(source,kind);
-    if(!familySelectionNeeded(source,kind,family,activeSection(),true)) {
-      delete policy.pendingShared[kind];return {independent:false};
-    }
-    const result=await selectSectionOption(kind,family,true);
-    if((familyPolicy().generation[kind] || 0)!==generation) return dc.no_update;
-    if(result===dc.no_update) {
-      delete policy.pendingShared[kind];
-      const current=window.__impellerDraftState?.config || source;
-      policy.independent[kind]=actualMixedFamilies(current,kind);
-      syncFamilyPolicy(current,kind);
-    }
-    return result;
   }
 
   function previewStatus(message) {
@@ -597,12 +546,6 @@
       },
       selectTrailingEdgeShape: async function(shape) {
         return selectSectionOption('edge',shape);
-      },
-      selectAngleMixedFamilies: async function(value) {
-        return selectMixedFamilies('angle',value);
-      },
-      selectThicknessMixedFamilies: async function(value) {
-        return selectMixedFamilies('thickness',value);
       },
       selectSplitters: function(value) {
         const dc=window.dash_clientside,enabled=(value || []).includes('enabled');
@@ -677,14 +620,14 @@
             }
           }
           if(angleFamilyOf(next)==='turning' && (triggered==='impeller-angle-interpolation' || fixed.has('impeller-angle-interpolation'))) {
-            const targets=independentFamilies(next,'angle') ? [sectionControl(next)]:next.sections;
+            const targets=next.sections;
             for(const section of targets) section.camberline.interpolation=interpolation;
           }
         } else if(triggered==='impeller-reset') {
           next=clone(baseline);bulk=true;forceWall=true;
           window.__impellerSplitterSequence=(window.__impellerSplitterSequence || 0)+1;
           window.__impellerSplitterChoice=null;
-          resetFamilyPolicy(next);
+          resetFamilySelections();
           notice='Example restored, including the original wall control points.';
         } else if(triggered==='impeller-config-replacement') {
           if(!replacement) return unchanged;
@@ -726,7 +669,7 @@
             next=clone(replacement.config);notice=replacement.notice;bulk=!replacement.native_wall_commit;
             window.__impellerSplitterSequence=(window.__impellerSplitterSequence || 0)+1;
             window.__impellerSplitterChoice=null;
-            if(replacement.reset_family_policy) resetFamilyPolicy(next);
+            if(replacement.reset_family_selections) resetFamilySelections();
             forceWall=!!replacement.force_wall_refresh;
           }
         } else return unchanged;

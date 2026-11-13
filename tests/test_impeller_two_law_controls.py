@@ -62,9 +62,9 @@ def test_naca_has_four_basic_numbers_and_an_advanced_wedge():
     advanced = next(
         node
         for node in top
-        if getattr(node, "id", None) == "impeller-thickness-family-advanced"
+        if getattr(node, "id", None) == "impeller-naca-wedge-controls"
     )
-    assert advanced.open is False
+    assert any(getattr(node, "open", None) is False for node in walk(advanced))
     assert any(
         getattr(node, "id", None)
         == {
@@ -75,7 +75,7 @@ def test_naca_has_four_basic_numbers_and_an_advanced_wedge():
     )
 
 
-def test_trailing_finish_endpoint_is_section_local_and_does_not_rebuild(monkeypatch):
+def test_trailing_finish_endpoint_is_shared_and_does_not_rebuild(monkeypatch):
     config = model.default_config()
     config["numerics"].update(
         streamwise_points=41, spanwise_points=3, integration_points=301
@@ -96,7 +96,12 @@ def test_trailing_finish_endpoint_is_section_local_and_does_not_rebuild(monkeypa
     )
     assert response.status_code == 200, response.json
     changed = response.json["config"]
-    assert changed["sections"][0] == config["sections"][0]
+    assert changed["sections"][0]["thickness"]["trailing_edge_shape"] == "rounded"
+    for old, new in zip(config["sections"], changed["sections"]):
+        assert (
+            new["thickness"]["maximum_thickness_m"]
+            == old["thickness"]["maximum_thickness_m"]
+        )
     assert changed["sections"][-1]["thickness"]["trailing_edge_shape"] == "rounded"
     assert changed["sections"][-1]["camberline"] == config["sections"][-1]["camberline"]
     assert config == original

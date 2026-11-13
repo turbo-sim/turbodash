@@ -12,6 +12,8 @@ from turbodash.geometry.blade_parametrization.thickness_models import (
     FAMILIES,
     full_thickness,
     rounded_edge_data,
+    rounded_cap_samples,
+    thickness_curve,
     sampling_grid,
     thickness_distribution,
     trailing_edge_is_rounded,
@@ -62,17 +64,17 @@ def test_rounded_naca_preserves_radius_peak_and_exact_junction_width(parameters)
     length, leading, trailing = 0.2, 0.24, 0.3
     cap = rounded_edge_data(parameters, length, leading, trailing)
     j = cap["junction_location"]
-    assert parameters["maximum_thickness_location"] < j < 1
-    assert cap["cap_fraction"] == 1 - j
+    assert j == 1
+    assert cap["cap_fraction"] > 0
     body, full = thickness_distribution(
-        [0, parameters["maximum_thickness_location"], j, 1],
+        [0, parameters["maximum_thickness_location"], j],
         parameters,
         length,
         leading,
         trailing,
     )
-    assert_array_equal(full, [0, 0.006, 0.001, 0])
-    assert body[-1] != 0
+    assert_array_equal(full, [0, 0.006, 0.001])
+    assert_array_equal(body, full)
     x = 1e-16
     h = full_thickness(x, parameters, length, leading, trailing) / 2
     assert h**2 / (2 * leading * x) == pytest.approx(
@@ -96,14 +98,23 @@ def test_cap_and_body_share_the_prescribed_junction_tangent(parameters):
     ) + b + 2 * c * j + 3 * d * j**2 + 4 * e * j**3 == pytest.approx(
         slope, abs=2e-16
     )
-    step = delta * 1e-6
+    step = 1e-7
     f = lambda x: 0.5 * full_thickness(x, parameters, 0.2, 0.24, 0.3)
     assert (f(j) - f(j - step)) / step == pytest.approx(slope, rel=2e-4, abs=2e-7)
-    assert (f(j + step) - f(j)) / step == pytest.approx(slope, rel=2e-4, abs=2e-7)
-    epsilon = delta * 1e-7
-    measured_radius = f(1 - epsilon) ** 2 / (2 * 0.3 * epsilon)
-    expected_radius = (0.0005 + delta * slope) ** 2 / (0.3 * delta)
-    assert measured_radius == pytest.approx(expected_radius, rel=2e-6)
+    cap_points = rounded_cap_samples(
+        parameters, 0.2, 0.24, 0.3, progress=np.array([0, 1e-6, 1])
+    )
+    ds, dh = np.diff(cap_points[:2], axis=0)[0]
+    assert dh / ds == pytest.approx(slope / 0.3, rel=2e-5)
+    alpha = np.deg2rad(parameters["trailing_edge_wedge_angle_deg"] / 2)
+    radius = 0.0005 / np.cos(alpha)
+    points = rounded_cap_samples(parameters, 0.2, 0.24, 0.3, count=101)
+    assert_allclose(
+        (points[:, 0] + radius * np.sin(alpha)) ** 2 + points[:, 1] ** 2,
+        radius**2,
+        rtol=2e-15,
+        atol=1e-22,
+    )
 
 
 def test_rounded_grid_resolves_the_actual_metric_specific_cap(parameters):
@@ -111,9 +122,12 @@ def test_rounded_grid_resolves_the_actual_metric_specific_cap(parameters):
     cap = rounded_edge_data(parameters, **context)
     grid = sampling_grid(parameters, 21, **context)
     assert cap["junction_location"] in grid
-    assert np.count_nonzero(grid > cap["junction_location"]) >= 19
     assert_array_equal(grid[[0, -1]], [0, 1])
     assert np.all(np.diff(grid) > 0)
+    curve = thickness_curve(parameters, 101, **context)
+    assert np.count_nonzero(curve[:, 0] > 1) >= 39
+    assert curve[-1, 0] == pytest.approx(1 + cap["cap_fraction"])
+    assert curve[-1, 1] == 0
 
 
 def test_normalized_rounding_scales_on_its_own_meridional_length(parameters):
@@ -151,23 +165,48 @@ def test_signed_oversized_and_folded_caps_remain_evaluable(parameters, trailing,
     )
     values = full_thickness(x, p, 0.2, 0.24, 0.3)
     assert np.isfinite(values).all()
-    assert values[-1] == 0
+    assert values[-1] == trailing
     assert full_thickness(cap["junction_location"], p, 0.2, 0.24, 0.3) == trailing
+    arc = rounded_cap_samples(p, 0.2, 0.24, 0.3)
+    assert np.isfinite(arc).all()
+    assert arc[-1, 1] == 0
 
 
-def test_sections_and_splitters_keep_the_rounded_tip_at_the_original_trailing_station(
+@pytest.mark.parametrize("wedge", [0, 8])
+def test_sections_and_splitters_append_original_circular_arc_in_conformal_chart(
     config,
+    wedge,
 ):
+    for control in config["sections"]:
+        control["thickness"]["trailing_edge_wedge_angle_deg"] = wedge
     config["construction"].update(splitters=True, splitter_length_fraction=0.55)
     geometry = build_impeller(config)
     for family in (geometry, geometry.splitter):
         for span in (0, 0.37, 1):
             section = family.section(span)
             assert_array_equal(section.plus[-1], section.minus[-1])
-            assert_array_equal(
-                section.plus_chart[-1],
-                [section.mapping.prime_length, section.theta[-1]],
+            body_end = np.flatnonzero(section.sample_u == 1)[0]
+            origin = np.array([section.mapping.prime_length, section.theta[body_end]])
+            angle = section.beta[body_end]
+            tangent = np.array([np.cos(angle), np.sin(angle)])
+            end_radius = section.mapping.from_prime(section.mapping.prime_length)[1]
+            alpha = np.deg2rad(wedge / 2)
+            radius = 0.0005 / (end_radius * np.cos(alpha))
+            center = origin - radius * np.sin(alpha) * tangent
+            for side in (section.plus_chart, section.minus_chart):
+                assert_allclose(
+                    np.linalg.norm(side[body_end:] - center, axis=1),
+                    radius,
+                    rtol=2e-12,
+                    atol=2e-16,
+                )
+            assert_allclose(
+                section.plus_chart[-1], center + radius * tangent, atol=2e-16
             )
+            assert section.plus_chart[-1, 0] > section.mapping.prime_length
+            assert section.sample_u[-1] == 2
+            assert section.u[-1] == section.prime[-1] / section.mapping.prime_length
+            assert section.u[-1] != section.sample_u[-1]
             assert section.target_thickness_m[-1] == 0
             assert section.diagnostics["trailing_edge"] == "rounded_cap"
             cap = rounded_edge_data(
@@ -175,6 +214,17 @@ def test_sections_and_splitters_keep_the_rounded_tip_at_the_original_trailing_st
                 **thickness_context(section.mapping, section.parameters)
             )
             assert section.diagnostics["rounded_trailing_edge"] == cap
+
+
+def test_zero_width_rounding_keeps_numerically_closed_sharp_tip(config):
+    from turbodash.geometry.impeller.output import blade_surface
+
+    for control in config["sections"]:
+        control["thickness"]["trailing_edge_thickness_m"] = 0.0
+    geometry = build_impeller(config)
+    assert geometry.u[-1] == 1
+    assert_array_equal(geometry.plus[:, -1], geometry.minus[:, -1])
+    assert blade_surface(geometry).quality()["closed"]
 
 
 def test_independent_hub_shroud_edge_shapes_blend_evaluated_distributions(config):

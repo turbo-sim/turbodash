@@ -78,16 +78,31 @@ def test_shared_validator_calls_scale_with_input_controls_not_output_spans(
     import turbodash.geometry.impeller.config as policy
 
     original = policy._validate_value
+    original_number = policy._number
     calls = []
+    signed_amplitudes = []
+    amplitude_paths = {
+        "thickness.maximum_thickness_ratio",
+        "thickness.leading_edge_thickness_ratio",
+        "thickness.trailing_edge_thickness_ratio",
+    }
 
     def count(path, value):
         calls.append(path)
         return original(path, value)
 
+    def count_number(value, path):
+        if path in amplitude_paths:
+            signed_amplitudes.append(path)
+        return original_number(value, path)
+
     monkeypatch.setattr(policy, "_validate_value", count)
+    monkeypatch.setattr(policy, "_number", count_number)
     build_impeller(config)
     count_for_five_spans = len(calls)
+    amplitudes_for_five_spans = list(signed_amplitudes)
     calls.clear()
+    signed_amplitudes.clear()
     config["numerics"]["spanwise_points"] = 33
     geometry = build_impeller(config)
     assert len(geometry.v) == 33
@@ -96,6 +111,11 @@ def test_shared_validator_calls_scale_with_input_controls_not_output_spans(
         len(section[group])
         for section in config["sections"]
         for group in ("camberline", "thickness")
+    ) - 3 * len(config["sections"])
+    assert not set(calls) & amplitude_paths
+    assert signed_amplitudes == amplitudes_for_five_spans
+    assert sorted(signed_amplitudes) == sorted(
+        list(amplitude_paths) * len(config["sections"])
     )
 
 

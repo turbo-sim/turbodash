@@ -291,7 +291,7 @@ def register(app):
                 config=select_family(
                     payload["config"],
                     payload["family"],
-                    payload.get("section", "hub"),
+                    "all",
                     reference_section=payload.get("reference_section", "hub"),
                 )
             )

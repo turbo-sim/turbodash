@@ -28,6 +28,10 @@ def packets():
     config = angle_handles.select_family(config, "quartic_bezier", "hub")
     config = thickness_controls.select_family(config, "naca", "hub")
     config = thickness_controls.select_family(config, "denton", "shroud")
+    config["sections"][0]["camberline"]["inlet_metal_angle_deg"] = -31.0
+    config["sections"][-1]["camberline"]["inlet_metal_angle_deg"] = -61.0
+    config["sections"][0]["thickness"]["maximum_thickness_m"] = 0.006
+    config["sections"][-1]["thickness"]["maximum_thickness_m"] = 0.0048
     geometry = model.validate_config(config)
     figures = plots.build_figures(geometry, display_points=101, include_stacking=False)
     return geometry, {
@@ -37,12 +41,21 @@ def packets():
     }
 
 
-def test_independent_parametrizations_remain_attached_to_their_section(packets):
+def test_shared_parametrizations_keep_independent_section_numbers(packets):
     geometry, data = packets
     assert data["angles"]["sections"]["hub"]["family"] == "quartic_bezier"
-    assert data["angles"]["sections"]["shroud"]["family"] == "turning"
+    assert data["angles"]["sections"]["shroud"]["family"] == "quartic_bezier"
     assert data["thickness"]["sections"]["hub"]["family"] == "naca"
-    assert data["thickness"]["sections"]["shroud"]["family"] == "denton"
+    assert data["thickness"]["sections"]["shroud"]["family"] == "naca"
+    assert [
+        section["camberline"]["inlet_metal_angle_deg"]
+        for section in geometry.config["sections"]
+    ] == [-31.0, -61.0]
+    assert [
+        section["thickness"]["maximum_thickness_m"]
+        for section in geometry.config["sections"]
+    ] == [0.006, 0.0048]
+    assert not np.array_equal(geometry.sections[0].beta, geometry.sections[-1].beta)
     assert len(data["thickness"]["sections"]["hub"]["handles"]) == 3
     assert data["thickness"]["sections"]["hub"]["handles"][-1][
         "alternate_path"

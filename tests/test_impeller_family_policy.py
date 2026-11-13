@@ -1,4 +1,4 @@
-"""Shared family policy preserves independent values and legacy mixed designs."""
+"""The app shares families while preserving independent numerical values."""
 
 from copy import deepcopy
 from pathlib import Path
@@ -119,19 +119,61 @@ def test_shared_thickness_selection_preserves_each_normalized_control_and_its_va
     assert not geometry._section_interpolator.mixed["thickness"]
 
 
-def test_loading_mixed_families_has_no_implicit_shared_rewrite(config):
+def test_app_loading_mixed_families_uses_hub_laws_and_preserves_numbers(config):
+    from turbodash.apps.app_impeller import model
+
     config["sections"][0]["camberline"]["family"] = "quartic_bezier"
     config["sections"][-1]["thickness"]["family"] = "naca"
     saved = deepcopy(config)
-    normalized = normalize_config(config)
+    normalized = model.shared_section_families(config)
     assert config == saved
-    assert normalized["sections"][0]["camberline"]["family"] == "quartic_bezier"
-    assert (
-        normalized["sections"][-1]["camberline"].get("family", "turning") == "turning"
+    assert all(
+        s["camberline"]["family"] == "quartic_bezier" for s in normalized["sections"]
     )
-    assert normalized["sections"][0]["thickness"].get("family", "denton") == "denton"
-    assert normalized["sections"][-1]["thickness"]["family"] == "naca"
-    assert set(normalized) == set(normalize_config(saved))
+    assert all(s["thickness"]["family"] == "denton" for s in normalized["sections"])
+    for old, new in zip(saved["sections"], normalized["sections"]):
+        for name in ("inlet_metal_angle_deg", "outlet_metal_angle_deg"):
+            assert new["camberline"][name] == old["camberline"][name]
+        for name in ("maximum_thickness_m", "maximum_thickness_location"):
+            assert new["thickness"][name] == old["thickness"][name]
+
+
+def test_app_loading_shares_turning_interpolation_without_linking_values(config):
+    from turbodash.apps.app_impeller import model
+
+    config["sections"][0]["camberline"]["interpolation"] = "slope"
+    config["sections"][-1]["camberline"]["interpolation"] = "angle"
+    source = deepcopy(config)
+    normalized = model.shared_section_families(config)
+    assert all(
+        s["camberline"]["interpolation"] == "slope" for s in normalized["sections"]
+    )
+    assert config == source
+    for old, new in zip(source["sections"], normalized["sections"]):
+        assert (
+            new["camberline"]["inlet_metal_angle_deg"]
+            == old["camberline"]["inlet_metal_angle_deg"]
+        )
+        assert new["thickness"] == old["thickness"]
+
+
+def test_app_loading_shares_hub_naca_finish_and_keeps_trailing_dimensions(config):
+    from turbodash.apps.app_impeller import model
+
+    for section in config["sections"]:
+        section["thickness"]["family"] = "naca"
+    config["sections"][0]["thickness"]["trailing_edge_shape"] = "rounded"
+    config["sections"][-1]["thickness"]["trailing_edge_shape"] = "cut_off"
+    source = deepcopy(config)
+    normalized = model.shared_section_families(config)
+    assert all(
+        s["thickness"]["trailing_edge_shape"] == "rounded"
+        for s in normalized["sections"]
+    )
+    assert config == source
+    assert [
+        s["thickness"]["trailing_edge_thickness_m"] for s in normalized["sections"]
+    ] == [s["thickness"]["trailing_edge_thickness_m"] for s in source["sections"]]
 
 
 def test_middle_thickness_control_metric_indexing_preserves_named_endpoints(

@@ -84,33 +84,11 @@ $$
 w=\frac{v-v_i}{v_{i+1}-v_i}.
 $$
 
-For matching angle families and active interpolation choices, the numerical parameters are interpolated as $p(v)=(1-w)p_i+wp_{i+1}$ before evaluating the selected law. Modified NACA thickness parameters are interpolated this way when their edge treatments match; Modified Denton uses the same parameter-first policy. Thickness ratios are first converted to physical dimensions using each explicit control's own meridional length. This is why switching between millimetres and ratios preserves the whole current blade, including intermediate spans.
+The app uses a single angle family, a single thickness family and a shared NACA trailing-edge finish across all span controls. Numerical values remain independent. The numerical parameters are interpolated as $p(v)=(1-w)p_i+wp_{i+1}$ before evaluating the selected law. Thickness ratios are first converted to physical dimensions using each explicit control's own meridional length. This is why switching between millimetres and ratios preserves the whole current blade, including intermediate spans.
 
-For different angle families or active turning-interpolation choices, the evaluated angle distributions are blended. With inlet-angle interpolation directly against span,
+The optional tangent/radius inlet rule interpolates $\tan\beta_L$ against the actual leading-edge radius instead of interpolating the inlet angle directly against span. The [angle note](angle_distributions.md) explains both inlet interpolation choices and the two available law families.
 
-$$
-\beta(\xi,v)=(1-w)\beta_i(\xi)+w\beta_{i+1}(\xi).
-$$
-
-The optional tangent/radius inlet rule instead interpolates $\tan\beta_L$ against the actual leading-edge radius. When that rule changes the inlet of a mixed-family distribution, the code applies
-
-$$
-\begin{aligned}
-\delta\beta(v)&=\beta_L(v)-[(1-w)\beta_{L,i}+w\beta_{L,i+1}],\\
-\beta(\xi,v)&=(1-w)\beta_i(\xi)+w\beta_{i+1}(\xi)
-+\delta\beta(v)(1-\xi).
-\end{aligned}
-$$
-
-This meets the interpolated inlet angle while retaining the blended outlet angle. The [angle note](angle_distributions.md) explains both inlet interpolation choices and the two available law families.
-
-Different thickness families or different NACA edge finishes blend the evaluated full thickness distributions:
-
-$$
-T(\xi,v)=(1-w)T_i(\xi)+wT_{i+1}(\xi).
-$$
-
-This avoids changing law abruptly at an interior span. The section is subsequently constructed on its own supporting stream surface. Interpolating already evaluated Cartesian blade sections would be a different construction.
+Each intermediate section is constructed on its own supporting stream surface using these interpolated inputs. Interpolating already evaluated Cartesian blade sections would be a different construction. Older mixed-family files opened in the app adopt the hub's family and NACA finish throughout.
 
 ## 4. Integrate metal angle into camber and apply rake
 
@@ -131,7 +109,7 @@ The integration uses the actual selected angle law, including its span interpola
 
 In free-rake mode, the prescribed section stacking azimuths position the camber directly. The resulting spanwise leading/trailing-edge shifts follow from those inputs and the angle integrals.
 
-In prescribed trailing-edge mode, let $E(v)=P(1,v)$ be the meridional trailing edge and define its spanwise conformal distance
+In prescribed trailing-edge mode, let $E(v)$ be the meridional position of the actual trailing tip and define its spanwise conformal distance. For Denton and cut-off NACA, this is the nominal body endpoint $P(1,v)$. For rounded NACA, it is the appended circular cap tip mapped back from the conformal plane.
 
 $$
 q_E(v)=\int_0^v\frac{\|E_{\eta}(\eta)\|}{r_E(\eta)}\,d\eta.
@@ -147,10 +125,10 @@ The implementation rotates each complete camber section by a constant:
 
 $$
 \theta(\xi,v)=\theta_f(\xi,v)
-+\theta_T^*(v)-\theta_f(1,v).
++\theta_T^*(v)-\theta_{T,f}(v).
 $$
 
-This changes circumferential placement without changing the prescribed metal-angle law, since the added value has no streamwise derivative. Zero rake aligns trailing-edge azimuths; leading-edge lean remains an outcome. If an explicit reference azimuth is omitted, the hub's unshifted trailing azimuth defines it.
+Here $\theta_{T,f}$ is the unshifted azimuth of the actual trailing tip. For rounded NACA it includes the circular extension, rather than stopping at the body connection. This changes circumferential placement without changing the prescribed metal-angle law, since the added value has no streamwise derivative. Zero rake aligns actual trailing-tip azimuths; leading-edge lean remains an outcome. If an explicit reference azimuth is omitted, the hub's unshifted actual trailing-tip azimuth defines it.
 
 ## 5. Offset the camber by physical thickness
 
@@ -191,7 +169,7 @@ The physical thickness construction is an explicit local-metric offset. It gives
 
 ## 6. Construct the selected trailing edge
 
-Modified Denton and rounded Modified NACA close to a common camber point at the final tip. For rounded NACA, the thickness law includes a derived upstream body/cap junction with tangent continuity. Its thickness input describes the full normal width at that junction; the downstream tip thickness is zero. The [thickness note](thickness_parametrizations.md) derives the cap and states the reference metric used for its advanced wedge constraint.
+Modified Denton closes to the final camber point. Rounded Modified NACA retains the original finite-thickness body through $\xi=1$ and then appends an explicit circular arc in the $m'$-$\theta$ plane. Its thickness input describes the full normal width at that body/cap connection; the two cap halves meet at a common downstream tip. The default zero wedge makes this cap a semicircle. The [thickness note](thickness_parametrizations.md) derives the circle and explains the original NACA wedge-angle input.
 
 For cut-off NACA, the two offset source sides do not generally end at the same $q$. The code intersects each side, or its endpoint tangent continuation, with
 
@@ -230,7 +208,9 @@ $$
 
 where $R_z$ is a rigid rotation about the axial direction. Each blade shares the same geometry and differs only by this angular phase. Blade count changes this repetition, not the supporting channel or section laws.
 
-The sampled sides are triangulated for the viewer and geometric surface exports. Hub and shroud-end caps close each blade; a finite cut-off trailing edge has its own face. This surface representation is separate from the computational flow-passage mesh.
+The sampled sides are triangulated for the viewer and geometric surface exports. Hub and shroud-end caps close each blade; a finite cut-off trailing edge has its own face. Rounded NACA sections append circle samples after the body interval. Their common mesh sampling parameter uses zero to one for the body and one to two for cap progress; it is not a physical conformal coordinate on the cap. `section.prime` and `section.u` retain the actual centreline conformal coordinates, while `section.sample_u` records the mesh sampling parameter. Exports store these separately. This surface representation is separate from the computational flow-passage mesh.
+
+The section CSV distinguishes `sample_u` (the shared surface grid) from `u` (the actual section conformal coordinate normalized by its nominal conformal length). The NPZ archive stores the same quantities as `u` and `section_u`, together with `section_prime`, both side charts, and target and measured thickness arrays. For generic Python designs containing both cut-off and rounded sections, CSV source-side coordinates are blank where no cut is applied. The NPZ `side_source_u_available` mask identifies those sections, whose `side_source_u` entries are `NaN`; rounded coordinates remain fully represented by their side charts. The app itself uses a shared family and trailing-edge finish.
 
 ## 8. Add the optional splitter family
 

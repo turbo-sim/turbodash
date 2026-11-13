@@ -397,6 +397,10 @@ def _passage_data(result, *, angular_samples=17):
     zr_grid = np.empty((nv, nu, 2))
     theta_grid = np.empty((nv, nu))
     bounds, angular_gaps = [], []
+    sample = np.asarray(result.u, dtype=float)
+    # The surface grid can append a separate rounded-cap progress interval.
+    # Passage walls cover their own physical bounds exactly once.
+    passage_fraction = (sample - sample[0]) / (sample[-1] - sample[0])
     full_channel = True
     for iv, v in enumerate(result.v):
         section, mapper = result.sections[iv], result.mapping.section(float(v))
@@ -415,7 +419,7 @@ def _passage_data(result, *, angular_samples=17):
                 )
                 angular_gaps.extend(pitch / 2 - np.abs(deviation))
         bounds.append((float(q_min), float(q_max)))
-        q = q_min + np.asarray(result.u) * (q_max - q_min)
+        q = q_min + passage_fraction * (q_max - q_min)
         zr_grid[iv] = mapper.from_prime(q)
         theta_grid[iv] = _guide_angle(q, prime, theta, section.beta)
         lower[iv] = _xyz(zr_grid[iv], theta_grid[iv] - pitch / 2)
@@ -511,6 +515,7 @@ def _write_stl(mesh, path, *, length_units="m"):
 def _write_sections(result, path):
     fields = [
         "v",
+        "sample_u",
         "u",
         "meridional_u",
         "prime",
@@ -539,6 +544,7 @@ def _write_sections(result, path):
                 row = [
                     v,
                     u,
+                    section.prime[iu] / section.mapping.prime_length,
                     section.meridional_u[iu],
                     section.prime[iu],
                     section.radius[iu],
@@ -547,7 +553,8 @@ def _write_sections(result, path):
                     section.measured_thickness_m[iu],
                 ]
                 if source_parameters:
-                    row.extend(section.side_source_u[:, iu])
+                    source_u = getattr(section, "side_source_u", None)
+                    row.extend(source_u[:, iu] if source_u is not None else ("", ""))
                 for side in ("camber", "plus", "minus"):
                     row.extend(getattr(result, side)[iv, iu])
                 writer.writerow(row)
@@ -618,6 +625,21 @@ def export_geometry(result, output_dir, *, write_html=True, disk_options=None):
         _write_sections(splitter_geometry, output_dir / files["splitter_sections"])
     arrays = {
         "u": result.u,
+        "section_u": np.stack(
+            [
+                section.prime / section.mapping.prime_length
+                for section in result.sections
+            ]
+        ),
+        "section_prime": np.stack([section.prime for section in result.sections]),
+        "plus_chart": np.stack([section.plus_chart for section in result.sections]),
+        "minus_chart": np.stack([section.minus_chart for section in result.sections]),
+        "target_thickness_m": np.stack(
+            [section.target_thickness_m for section in result.sections]
+        ),
+        "measured_thickness_m": np.stack(
+            [section.measured_thickness_m for section in result.sections]
+        ),
         "v": result.v,
         "plus": result.plus,
         "minus": result.minus,
@@ -628,23 +650,37 @@ def export_geometry(result, output_dir, *, write_html=True, disk_options=None):
         "disk_faces": disk.mesh.faces,
         "disk_profile_zr": disk.profile_zr,
     }
-    if result.sections[0].side_source_u is not None:
+    source_available = np.array(
+        [
+            getattr(section, "side_source_u", None) is not None
+            for section in result.sections
+        ],
+        dtype=bool,
+    )
+    if source_available.any():
         arrays.update(
             side_source_u=np.stack(
-                [section.side_source_u for section in result.sections]
+                [
+                    (
+                        section.side_source_u
+                        if available
+                        else np.full((2, len(result.u)), np.nan)
+                    )
+                    for section, available in zip(result.sections, source_available)
+                ]
             ),
-            plus_chart=np.stack([section.plus_chart for section in result.sections]),
-            minus_chart=np.stack([section.minus_chart for section in result.sections]),
-            target_thickness_m=np.stack(
-                [section.target_thickness_m for section in result.sections]
-            ),
-            source_normal_measured_thickness_m=np.stack(
-                [section.measured_thickness_m for section in result.sections]
-            ),
+            side_source_u_available=source_available,
+            source_normal_measured_thickness_m=arrays["measured_thickness_m"],
         )
     if splitter is not None:
         arrays.update(
             splitter_u=splitter_geometry.u,
+            splitter_section_u=np.stack(
+                [s.prime / s.mapping.prime_length for s in splitter_geometry.sections]
+            ),
+            splitter_section_prime=np.stack(
+                [s.prime for s in splitter_geometry.sections]
+            ),
             splitter_v=splitter_geometry.v,
             splitter_plus=splitter_geometry.plus,
             splitter_minus=splitter_geometry.minus,
@@ -674,6 +710,10 @@ def export_geometry(result, output_dir, *, write_html=True, disk_options=None):
     manifest = {
         "schema": "turbodash.impeller.geometry-export.v1",
         "fingerprint": result.fingerprint,
+        "sampling_coordinates": {
+            "surface_grid": "NPZ u and CSV sample_u identify the common surface samples; rounded NACA uses body 0..1 followed by circular-cap progress 1..2",
+            "conformal_coordinate": "NPZ section_u and CSV u equal section_prime divided by the nominal section conformal length; section_prime and side charts are the actual conformal coordinates",
+        },
         "units": {
             "length": "m",
             "area": "m^2",
@@ -702,12 +742,13 @@ def export_geometry(result, output_dir, *, write_html=True, disk_options=None):
             splitter_length_fraction=config["construction"]["splitter_length_fraction"],
             reference_passage_includes_splitters=False,
         )
-    if result.sections[0].side_source_u is not None:
+    if source_available.any():
         manifest["thickness_sampling"] = {
-            "law_coordinate": "u is the nominal normalized conformal camber station",
-            "surface_coordinate": "plus_source_u/minus_source_u separately trim or tangent-extend each normal-offset side",
-            "measurement": "measured_thickness_m uses matched source normal-offset pairs before cutting",
-            "trailing_edge": "square cut at each section's final m-prime",
+            "law_coordinate": "CSV u and NPZ section_u are the physical normalized conformal camber station; NPZ u and CSV sample_u are the common surface grid",
+            "surface_coordinate": "plus_source_u/minus_source_u separately trim or tangent-extend each cut-off normal-offset side; CSV fields are blank and NPZ side_source_u is NaN where side_source_u_available is false",
+            "source_parameters_available_by_span": source_available.tolist(),
+            "measurement": "measured_thickness_m uses matched source normal-offset pairs before cutting, or actual paired rounded-side points",
+            "trailing_edge": "square cut at each cut-off section's final m-prime; rounded sections retain their closed tip",
         }
     (output_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
@@ -760,15 +801,16 @@ def plot_geometry(result):
             linewidth=1,
             label=name,
         )
-        beta_ax.plot(result.u, np.degrees(section.beta), color=color, label=name)
+        section_u = section.prime / section.mapping.prime_length
+        beta_ax.plot(section_u, np.degrees(section.beta), color=color, label=name)
         thickness_ax.plot(
-            result.u,
+            section_u,
             section.target_thickness_m * 1e3,
             color=color,
             label=f"{name}, target",
         )
         thickness_ax.plot(
-            result.u,
+            section_u,
             section.measured_thickness_m * 1e3,
             color=color,
             linestyle="--",

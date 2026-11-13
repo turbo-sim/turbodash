@@ -22,8 +22,8 @@ def modified_naca_coefficients(
     h(x)=A*sqrt(x)+B*x+C*x**2+D*x**3+E*x**4. The constraints
     are the original Turbodash five-coefficient system, expressed in physical
     half-thickness so a curved-surface caller may supply its local metric.
-    The trailing constraint is normally at one; a rounded-edge caller places
-    it at the derived upstream cap junction with ``trailing_location``.
+    The trailing constraint is at the body endpoint, normally one. An
+    optional ``trailing_location`` supports other polynomial domains.
     """
     z, one = xp.asarray(0.0), xp.asarray(1.0)
     root = xp.sqrt(location)

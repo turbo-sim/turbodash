@@ -151,7 +151,14 @@ def test_family_endpoint_seeds_five_independent_points_without_build(
         json=dict(config=config, family="quartic_bezier", section="shroud"),
     )
     assert response.status_code == 200
-    assert response.json["config"]["sections"][0] == config["sections"][0]
+    assert all(
+        item["camberline"]["family"] == "quartic_bezier"
+        for item in response.json["config"]["sections"]
+    )
+    assert (
+        response.json["config"]["sections"][0]["thickness"]
+        == config["sections"][0]["thickness"]
+    )
     section = response.json["config"]["sections"][-1]
     points = control_points(section["camberline"])
     assert points.shape == (5, 2)

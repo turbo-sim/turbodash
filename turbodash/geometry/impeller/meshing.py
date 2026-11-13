@@ -268,8 +268,8 @@ def _profile(section, radius, pitch):
             bc_type=([(1, tangent0 * distance[-1])], [(1, tangent1 * distance[-1])]),
         )
         # CAD arclength parameters differ between the independently shaped
-        # sections. Retain the original blade-law coordinate for transferring
-        # material points, including tiny rounded-edge shoulders.
+        # sections. Retain the common body/cap sampling coordinate for
+        # transferring corresponding material points between the sections.
         spline.impeller_material = (distance / distance[-1], np.asarray(material)[keep])
         return spline
 
@@ -278,7 +278,11 @@ def _profile(section, radius, pitch):
             plus,
             normals[0] if rounded[0] else None,
             -normals[1] if rounded[1] else None,
-            section.u,
+            (
+                section.u
+                if getattr(section, "sample_u", None) is None
+                else section.sample_u
+            ),
         )
     ]
     if not closed[1]:
@@ -288,7 +292,11 @@ def _profile(section, radius, pitch):
             minus[::-1],
             -normals[1] if rounded[1] else None,
             normals[0] if rounded[0] else None,
-            section.u[::-1],
+            (
+                section.u
+                if getattr(section, "sample_u", None) is None
+                else section.sample_u
+            )[::-1],
         )
     )
     if not closed[0]:

@@ -203,7 +203,7 @@
     "target_splitter_fraction": 0.65,
     "trailing_azimuth_difference_rad": 0.39269908169872414,
     "target_half_pitch_rad": 0.39269908169872414,
-    "maximum_source_normal_thickness_relative_error": 5.495842153835362e-05,
+    "maximum_source_normal_thickness_relative_error": 0.0012989906116087635,
     "main_blade_count": 8,
     "splitter_count": 8,
     "visible_surface_polygons_are_subsets_of_evaluated_vertices": true

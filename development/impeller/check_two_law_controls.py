@@ -158,7 +158,7 @@ def main(url="http://127.0.0.1:8056/"):
                 config()["sections"][-1]["thickness"].get(
                     "trailing_edge_shape", "cut_off"
                 )
-                == "cut_off"
+                == "rounded"
             )
             handles = value(
                 "window.__impellerGeometryPlots.plots.thickness.data.handles"
@@ -168,7 +168,7 @@ def main(url="http://127.0.0.1:8056/"):
                 for item in handles
                 if item["section"] == "hub" and item["kind"] == "trailing"
             )
-            assert 0 < trailing["sourcePosition"][0] < 1
+            assert trailing["sourcePosition"][0] == 1
             before = config()["sections"][0]["thickness"]["trailing_edge_thickness_m"]
             drag("thickness", trailing["index"], 0, -12)
             assert (
@@ -179,11 +179,14 @@ def main(url="http://127.0.0.1:8056/"):
                 path=str(OUTPUT / "rounded_thickness.png")
             )
             check(
-                "NACA edge choices are independent at hub/shroud; the cap-junction handle previews in Python and commits once on release"
+                "NACA trailing finish is shared; the body-end thickness handle previews in Python and commits once on release"
             )
 
             choose_section("thickness", "shroud")
-            change("impeller-naca-trailing-edge-shape", "rounded")
+            assert (
+                config()["sections"][-1]["thickness"]["trailing_edge_shape"]
+                == "rounded"
+            )
             choose_section("thickness", "hub")
             change("impeller-thickness-specification", "normalized")
             assert config()["sections"][0]["thickness"]["specification"] == "normalized"
@@ -216,7 +219,7 @@ def main(url="http://127.0.0.1:8056/"):
             assert (
                 saved["sections"][-1]["thickness"]["trailing_edge_shape"] == "rounded"
             )
-            check("YAML saves both trailing-edge choices and splitter settings")
+            check("YAML saves the shared trailing-edge finish and splitter settings")
 
             page.locator("#impeller-inspector-tab-angles").click()
             choose_section("angle", "hub")

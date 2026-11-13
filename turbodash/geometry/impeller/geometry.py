@@ -11,7 +11,6 @@ from functools import lru_cache
 import json
 
 import numpy as np
-from ..blade_parametrization.geometry import denton_thickness
 from ..blade_parametrization.thickness_models import (
     family_of as thickness_family_of,
     resolved_thickness,
@@ -19,6 +18,8 @@ from ..blade_parametrization.thickness_models import (
     sampling_grid as thickness_sampling_grid,
     trailing_edge_is_rounded,
     rounded_edge_data,
+    rounded_cap_samples,
+    denton_signed_thickness,
 )
 from ..blade_parametrization.edges import square_trailing_edge
 from .config import config_fingerprint, normalize_config, _section_thickness
@@ -271,6 +272,7 @@ class ImpellerSection:
     minus: np.ndarray
     diagnostics: dict
     side_source_u: np.ndarray | None = None
+    sample_u: np.ndarray | None = None
 
     def from_prime(self, prime):
         return self.mapping.from_prime(prime)
@@ -278,6 +280,13 @@ class ImpellerSection:
 
 @dataclass
 class ImpellerGeometry:
+    """A blade family and its common mesh sampling parameter.
+
+    ``u`` samples the body on [0, 1]. When circular NACA caps are present,
+    a separate [1, 2] tail samples arc progress. Actual conformal coordinates
+    are retained in each section's ``prime`` and ``u`` arrays.
+    """
+
     config: dict
     fingerprint: str
     channel: MeridionalChannel
@@ -405,6 +414,52 @@ def _cutoff_section_charts(
     )
 
 
+def has_circular_cap(thickness):
+    """Return whether this section needs a separately sampled circular arc."""
+    if "_blend" in thickness:
+        return any(
+            has_circular_cap(item["parameters"])
+            for item in thickness["_blend"]
+            if item["weight"] != 0
+        )
+    field = (
+        "trailing_edge_thickness_ratio"
+        if thickness.get("specification") == "normalized"
+        and "trailing_edge_thickness_ratio" in thickness
+        else "trailing_edge_thickness_m"
+    )
+    return (
+        thickness_family_of(thickness) == "naca"
+        and trailing_edge_is_rounded(thickness)
+        and thickness.get(field, 1.0) != 0
+    )
+
+
+def section_sampling_grid(body_grid, controls, cap_count=41):
+    """Add one common arc-progress tail without changing the body stations."""
+    grid = np.asarray(body_grid, dtype=float)
+    if np.max(grid) <= 1 and any(has_circular_cap(c["thickness"]) for c in controls):
+        # Arc length is linear in progress. Uniform angles avoid squashing
+        # the final surface-cap triangles near the common round tip.
+        progress = np.linspace(0, 1, cap_count)
+        grid = np.r_[grid, 1 + progress[1:]]
+    return grid
+
+
+def _cap_offsets(thickness, context, progress):
+    if "_blend" in thickness:
+        return sum(
+            item["weight"] * _cap_offsets(item["parameters"], context, progress)
+            for item in thickness["_blend"]
+        )
+    if has_circular_cap(thickness):
+        return rounded_cap_samples(thickness, **context, progress=progress)
+    # Generic mixed-law API: the non-circular contribution ends at its body
+    # shoulder. Only its finite normal width remains in the blended arc tail.
+    half = 0.5 * float(full_thickness(1.0, thickness, **context))
+    return np.column_stack((np.zeros_like(progress), np.full_like(progress, half)))
+
+
 def _build_section(
     mapping,
     control,
@@ -415,6 +470,16 @@ def _build_section(
     camber_evaluator=None,
 ):
     section_map = mapping.section(control["v"])
+    sample_u = section_sampling_grid(u, [control])
+    circular = has_circular_cap(control["thickness"])
+    tail = sample_u > 1
+    # Non-cap sections in a generic mixed-law design use the same mesh row
+    # count, while their physical law still spans its original [0, 1].
+    u = (
+        sample_u[sample_u <= 1]
+        if circular
+        else sample_u / 2 if np.any(tail) else sample_u
+    )
     family = thickness_family_of(control["thickness"])
     thickness = (
         _section_thickness(control, section_map.length_m)
@@ -431,7 +496,7 @@ def _build_section(
     zr = section_map.point(meridional_u)
     radius = zr[:, 1]
     target = (
-        section_map.length_m * denton_thickness(u, thickness)[1]
+        section_map.length_m * denton_signed_thickness(u, thickness)[1]
         if family == "denton"
         else full_thickness(u, control["thickness"], **context)
     )
@@ -450,7 +515,42 @@ def _build_section(
     measured = np.linalg.norm(source_plus - source_minus, axis=-1)
     source_parameters, cut_treatments = None, None
     rounded = trailing_edge_is_rounded(control["thickness"])
-    if not rounded:
+    if circular:
+        # Evaluate the body exactly as the cut-off law, then append the
+        # original explicit circle in the fixed terminal tangent frame.
+        end_beta, end_theta, _ = (camber_evaluator or section_camber)(
+            section_map, control, np.array([1.0]), integration_points, rake=rake
+        )
+        angle, azimuth = float(end_beta[0]), float(end_theta[0])
+        end_radius = float(section_map.from_prime(section_map.prime_length)[1])
+        cap = _cap_offsets(control["thickness"], context, sample_u[tail] - 1)
+        tangent = np.array([np.cos(angle), np.sin(angle)])
+        normal = np.array([-np.sin(angle), np.cos(angle)])
+        endpoint = np.array([section_map.prime_length, azimuth])
+        centreline = endpoint + cap[:, :1] / end_radius * tangent
+        cap_offset = cap[:, 1:] / end_radius * normal
+        cap_plus, cap_minus = centreline + cap_offset, centreline - cap_offset
+        plus_chart = np.vstack((plus_chart, cap_plus))
+        minus_chart = np.vstack((minus_chart, cap_minus))
+        if rounded:
+            # Exact shared seam, including nonzero wedges and signed widths.
+            plus_chart[-1] = minus_chart[-1] = centreline[-1]
+        side_chart = np.stack((plus_chart, minus_chart))
+        side_u = section_map.u_from_prime(side_chart[..., 0])
+        plus, minus = _xyz(section_map.point(side_u), side_chart[..., 1])
+        prime = np.r_[prime, centreline[:, 0]]
+        theta = np.r_[theta, centreline[:, 1]]
+        beta = np.r_[beta, np.full(len(cap), angle)]
+        u = prime / section_map.prime_length
+        meridional_u = section_map.u_from_prime(prime)
+        zr = section_map.point(meridional_u)
+        radius = zr[:, 1]
+        target = np.r_[target, 2 * cap[:, 1]]
+        measured = np.linalg.norm(plus - minus, axis=-1)
+        comparison = np.abs(target)
+        active = comparison > np.max(comparison) * 1e-8
+        relative_error = np.abs(measured[active] / comparison[active] - 1)
+    elif not rounded:
         side_chart, source_parameters, cut_treatments = _cutoff_section_charts(
             section_map,
             control,
@@ -468,7 +568,7 @@ def _build_section(
         relative_error = np.abs(measured[active] / absolute_target[active] - 1)
     else:
         side_u, plus, minus = source_side_u, source_plus, source_minus
-        comparison = target if family == "denton" else np.abs(target)
+        comparison = np.abs(target)
         active = comparison > np.max(comparison) * 1e-8
         relative_error = np.abs(measured[active] / comparison[active] - 1)
     diagnostics = {
@@ -483,14 +583,12 @@ def _build_section(
             float(np.max(relative_error)) if relative_error.size else 0.0
         ),
         "maximum_absolute_thickness_error_m": float(
-            np.max(
-                np.abs(measured - (target if family == "denton" else np.abs(target)))
-            )
+            np.max(np.abs(measured - np.abs(target)))
         ),
         "minimum_side_meridional_u": float(side_u.min()),
         "maximum_side_meridional_u": float(side_u.max()),
     }
-    if family != "denton" and not rounded:
+    if family != "denton" and not rounded and not circular:
         diagnostics.update(
             thickness_family=family,
             thickness_measurement="matched source normal-offset pairs before trailing-edge cut",
@@ -534,6 +632,7 @@ def _build_section(
         minus,
         diagnostics,
         source_parameters,
+        sample_u,
     )
 
 
@@ -584,31 +683,9 @@ def build_impeller(config, *, use_cache=True):
         extras.extend(1 - t["trailing_edge_fraction"] * edge)
     u = np.unique(np.r_[base, extras])
     u = u[np.r_[True, np.diff(u) > 1e-13]]
-    if any(
-        thickness_family_of(control["thickness"]) != "denton"
-        and trailing_edge_is_rounded(control["thickness"])
-        for control in controls
-    ):
-        # Cap grids from different spans can contain nanometre-separated
-        # stations. Merge those numerical duplicates before tessellation so
-        # the standard float32 STL representation retains distinct vertices.
-        # The law and user parameters are unchanged; exact peaks and ends win
-        # over an adjacent ordinary integration station.
-        protected = {0.0, 1.0} | {
-            control["thickness"]["maximum_thickness_location"] for control in controls
-        }
-        merged = [u[0]]
-        for value in u[1:]:
-            if value - merged[-1] > 1e-7:
-                merged.append(value)
-            elif value in protected and merged[-1] not in protected:
-                merged[-1] = value
-            elif value in protected and merged[-1] in protected:
-                merged.append(value)
-        u = np.asarray(merged)
-    # Deduplication can retain a shoulder immediately before 1 instead of the
-    # exact endpoint. Preserve both rounded seams even for extreme controls.
+    # Preserve the exact body endpoint after ordinary station deduplication.
     u[0], u[-1] = 0.0, 1.0
+    u = section_sampling_grid(u, controls)
     sections = [
         _build_section(
             mapping,

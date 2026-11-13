@@ -18,7 +18,7 @@ from turbodash.geometry.blade_parametrization.thickness_models import (
     full_thickness,
     leading_edge_radius,
     rounded_edge_data,
-    sampling_grid,
+    thickness_curve,
 )
 from turbodash.geometry.impeller import build_impeller, load_config
 from turbodash.geometry.impeller.geometry import thickness_context
@@ -119,24 +119,30 @@ def comparison():
     )
     report = {}
     for key, parameters in SPECS.items():
-        u = np.unique(
-            np.r_[
-                np.linspace(0, 1, 5001),
-                sampling_grid(
-                    parameters,
-                    501,
-                    length_m=LENGTH,
-                    leading_metric_m=METRIC,
-                    trailing_metric_m=METRIC,
-                ),
-            ]
+        curve = thickness_curve(
+            parameters,
+            5001,
+            length_m=LENGTH,
+            leading_metric_m=METRIC,
+            trailing_metric_m=METRIC,
         )
-        values = full_thickness(u, parameters, LENGTH, METRIC, METRIC)
+        u, values = curve.T
         for axis in axes:
-            axis.plot(u, 1000 * values, lw=2.0, color=COLORS[key], label=LABELS[key])
+            axis.plot(
+                u,
+                1000 * values,
+                lw=1.8 if key == "naca_cut_off" else 2.3,
+                ls="--" if key == "naca_cut_off" else "-",
+                zorder=4 if key == "naca_cut_off" else 3,
+                color=COLORS[key],
+                label=LABELS[key],
+            )
         data = dict(
             inputs=parameters,
             final_tip_thickness_m=float(values[-1]),
+            body_endpoint_thickness_m=float(
+                full_thickness(1.0, parameters, LENGTH, METRIC, METRIC)
+            ),
             sampled_maximum_thickness_m=float(values.max()),
             leading_radius_m=float(
                 leading_edge_radius(parameters, LENGTH, METRIC, METRIC)
@@ -156,7 +162,7 @@ def comparison():
                 zorder=4,
             )
             axes[1].annotate(
-                "Cap connection: 1 mm",
+                "Body/circle connection: 1 mm",
                 (j, 1000 * thickness),
                 xytext=(0.08, 0.2),
                 textcoords="axes fraction",
@@ -182,7 +188,7 @@ def comparison():
     )
     axes[0].legend(loc="lower center", frameon=False)
     axes[1].set(
-        title="Trailing-edge thickness detail", xlim=(0.975, 1.001), ylim=(-0.04, 1.65)
+        title="Trailing-edge thickness detail", xlim=(0.975, 1.003), ylim=(-0.04, 1.65)
     )
     figure.tight_layout(pad=1.8)
     save(figure, "thickness_families")
@@ -206,8 +212,9 @@ def actual_trailing_edges():
             section["thickness"].update(parameters)
         geometry = build_impeller(config)
         section = geometry.sections[0]
-        center = np.array([section.mapping.prime_length, section.theta[-1]])
-        scale = 1000 * section.radius[-1]
+        body_end = np.flatnonzero(section.sample_u == 1.0)[0]
+        center = np.array([section.mapping.prime_length, section.theta[body_end]])
+        scale = 1000 * section.mapping.from_prime(section.mapping.prime_length)[1]
         sides = [
             (np.asarray(section.plus_chart) - center) * scale,
             (np.asarray(section.minus_chart) - center) * scale,
@@ -247,7 +254,24 @@ def actual_trailing_edges():
             trailing_normal_input_m=TRAILING,
         )
         if key == "naca_rounded":
-            report[key]["rounded_cap"] = rounded_edge_data(parameters, **context)
+            cap = rounded_edge_data(parameters, **context)
+            report[key]["rounded_cap"] = cap
+            tangent = np.array(
+                [np.cos(section.beta[body_end]), np.sin(section.beta[body_end])]
+            )
+            circle_center = (
+                -1000 * cap["radius_m"] * np.sin(cap["half_wedge_angle_rad"]) * tangent
+            )
+            cap_points = np.vstack([side[body_end:] for side in sides])
+            circle_error = np.max(
+                np.abs(
+                    np.linalg.norm(cap_points - circle_center, axis=1)
+                    - 1000 * abs(cap["radius_m"])
+                )
+            )
+            assert circle_error < 1e-10
+            report[key]["maximum_circle_radius_error_mm"] = float(circle_error)
+            axis.scatter(*circle_center, s=18, marker="+", color=COLORS[key], zorder=5)
     visible = np.concatenate(visible_curves)
     low, high = visible[:, 1].min(), visible[:, 1].max()
     margin = 0.15 * (high - low)

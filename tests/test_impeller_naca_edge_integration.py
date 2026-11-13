@@ -79,7 +79,7 @@ def test_rounded_trailing_handle_edits_connection_thickness_in_python(config):
     junction = rounded_edge_data(parameters, **context)["junction_location"]
     assert_allclose(handle["position"], [junction, 1.0], atol=1e-12)
     assert full_thickness(junction, parameters, **context) == pytest.approx(0.001)
-    assert full_thickness(1.0, parameters, **context) == 0
+    assert full_thickness(1.0, parameters, **context) == 0.001
     changed = thickness_handles.edit(config, "hub", handle["index"], [junction, 1.5])
     assert changed["sections"][0]["thickness"]["trailing_edge_thickness_m"] == 0.0015
     assert changed["sections"][-1] == config["sections"][-1]
@@ -90,7 +90,7 @@ def test_rounded_trailing_handle_edits_connection_thickness_in_python(config):
         if item["kind"] == "trailing"
     )
     curve = np.asarray(preview["curves"]["hub"])
-    assert point["position"][0] < junction
+    assert point["position"][0] == junction == 1
     assert_allclose(point["position"][1], 1.5, atol=1e-12)
     assert np.min(np.abs(curve[:, 0] - point["position"][0])) < 1e-12
     assert curve[-1, 1] == 0
@@ -142,7 +142,8 @@ def test_mixed_section_edges_remain_closed_and_truthful_in_viewer(config, other)
     assert surface.quality()["degenerate_triangles"] == 0
     display = viewer._display_geometry(geometry)
     payload = viewer.payload(geometry, disk=geometry._app_disk)
-    ring = 2 * len(display.u) - (1 if other == "cut_off" else 2)
+    # App ingress uses one shared family and trailing-edge treatment.
+    ring = 2 * len(display.u) - 2
     assert payload["blade"]["sample_grid"]["ring_size"] == ring
 
 

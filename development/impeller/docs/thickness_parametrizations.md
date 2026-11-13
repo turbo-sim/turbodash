@@ -7,7 +7,7 @@ The impeller and vane thickness model provides two selectable laws: **Modified N
 | Modified NACA | **4 basic:** leading-edge radius, maximum thickness, maximum location, trailing-edge thickness; **1 advanced:** wedge angle | Cut-off or rounded |
 | Modified Denton | **11:** three thickness scales, maximum location, body exponent, two fullness values, two rounding fractions, and two rounding exponents | Independently rounded leading and trailing shoulders; zero thickness at each tip |
 
-The app uses a shared thickness family by default, with independent numerical values at hub and shroud. NACA therefore needs eight basic numerical values for those two sections, with two optional wedge values; Denton needs 22. The family and NACA trailing-edge shape are discrete choices, outside these numerical counts. Advanced parametrization permits different families. Adjacent controls with matching law and edge treatment interpolate physical parameters; different laws or NACA edge treatments blend their evaluated thickness distributions across span. The selected metal-angle law, hub/shroud walls, main blade count and rake remain independent of thickness selection.
+The app uses one shared thickness family and one shared NACA trailing-edge finish, with independent numerical values at hub and shroud. NACA therefore needs eight basic numerical values for those two sections, with two optional wedge values; Denton needs 22. The family and trailing-edge finish are discrete choices, outside these numerical counts. Adjacent controls interpolate physical parameters before evaluating their shared law. Opening an older mixed-family design applies the hub's family and finish throughout. The selected metal-angle law, hub/shroud walls, main blade count and rake remain independent of thickness selection.
 
 The [channel-wall note](hub_shroud_parametrization.md) defines the supporting hub and shroud curves. The [angle-distribution note](angle_distributions.md) defines the camber direction, and [blade construction](blade_construction.md) explains how the channel, angle and thickness become a three-dimensional blade.
 
@@ -61,7 +61,7 @@ $$
 h_b(\xi)=A\sqrt{\xi}+B\xi+C\xi^2+D\xi^3+E\xi^4.
 $$
 
-Let $j$ be the station where the body ends. For a cut-off profile $j=1$; for a rounded profile the derived cap begins at $j<1$. The coefficient $A$ follows from the prescribed leading radius,
+The body ends at $\xi=1$ for both trailing-edge finishes. The coefficient $A$ follows from the prescribed leading radius,
 
 $$
 A=\sqrt{2R_0a_0}.
@@ -72,11 +72,11 @@ The four remaining conditions prescribe a stationary maximum, the body-end thick
 $$
 \begin{aligned}
 h_b(\mu)&=T_M/2,& h_b'(\mu)&=0,\\
-h_b(j)&=T_T/2,& h_b'(j)&=S,\qquad S=-a_1\tan(\omega/2).
+h_b(1)&=T_T/2,& h_b'(1)&=S,\qquad S=-a_1\tan(\omega/2).
 \end{aligned}
 $$
 
-Together these form one five-by-five linear system for $A,B,C,D,E$. With $j=1$ and $a_0=a_1=L$, this is the original chordwise modified NACA construction. The impeller supplies its actual endpoint camber metrics. The leading radius uses the metric at the leading tip. The wedge parameter sets the reference slope using the metric at the nominal trailing tip; for rounded mode that slope is imposed at the upstream connection $j$. If the metric varies between $j$ and the final tip, the physical wedge at the connection consequently differs from the entered reference wedge. A zero wedge gives a stationary body thickness at the connection in either mode.
+Together these form one five-by-five linear system for $A,B,C,D,E$. With $a_0=a_1=L$, this is the original chordwise modified NACA construction. The impeller supplies its actual endpoint camber metrics. The wedge angle is an original TurboDash NACA input, rather than a new rounding parameter: it prescribes the included angle of the two body-side slopes in the local developed reference profile. Each side has half the included angle. A zero wedge gives a stationary body half-thickness at the connection in either finish.
 
 The prescribed maximum is a stationary design value. Extreme parameters can produce other extrema, signed thickness or folded profiles; the evaluators retain those shapes without feasibility screening.
 
@@ -117,37 +117,37 @@ For locally straight camber and nearly constant radius, $w_{\mathrm{cut}}\simeq 
 
 ### Rounded trailing edge
 
-For a rounded NACA edge, $T_T$ is the full normal thickness **at the body-to-cap connection**. The final rounded tip closes to zero thickness. No extra rounding-length input is required.
+For a rounded NACA edge, $T_T$ is the full normal thickness **at the body-to-cap connection**, at $\xi=1$. A circular arc is appended beyond that connection, as in TurboDash's original NACA blade construction. The body polynomial is unchanged by selecting the rounded finish. No independently chosen cap length or roundness exponent is required.
 
-Let $H=T_T/2$ and $b=1-\mu$. The cap fraction and connection station are derived as
-
-$$
-\delta=\frac{b}{2+|a_1|b/|H|},\qquad j=1-\delta.
-$$
-
-For $H=0$, use $\delta=0$ and $j=1$. In the ordinary thin-edge limit, $\delta\simeq |H|/|a_1|$. The construction retains a body interval downstream of the specified maximum, including for very large signed thickness inputs.
-
-For $j\le\xi\le1$, define $s=(\xi-j)/\delta$. The cap half-thickness is
+Let $H=T_T/2$, $\alpha=\omega/2$, $r_1$ be the radius at the connection, and $\mathbf q_1=(M,\theta_c(1))$ its conformal camber point. Define the tangent and normal directions in the $m'$-$\theta$ plane:
 
 $$
-h_c(s)=\sqrt{1-s^2}\,[H+\delta S s],\qquad T(\xi)=2h_c(s).
+\mathbf e=(\cos\beta_1,\sin\beta_1),\qquad
+\mathbf n=(-\sin\beta_1,\cos\beta_1).
 $$
 
-The complete law is the NACA body before $j$ and this cap after $j$. It satisfies
+The signed circular radius in that dimensionless plane and the circle centre are
 
 $$
-h_c(0)=H=h_b(j),\qquad
-\left.\frac{dh_c}{d\xi}\right|_j=S=h_b'(j),\qquad
-h_c(1)=0.
+\rho=\frac{H}{r_1\cos\alpha},\qquad
+\mathbf c=\mathbf q_1-\rho\sin\alpha\,\mathbf e.
 $$
 
-The body and cap therefore meet with matching value and first derivative, giving a $C^1$ thickness law at the connection. The final tip remains at the original trailing conformal station. For a nondegenerate rounded end, its local developed tip radius follows from the square-root expansion:
+The two halves of the cap are evaluated explicitly, rather than produced by offsetting the changing downstream camber normal:
 
 $$
-R_1=\frac{(H+\delta S)^2}{a_1\delta}.
+\mathbf p_\pm(\varphi)
+=\mathbf c+\rho(\cos\varphi\,\mathbf e\pm\sin\varphi\,\mathbf n),
+\qquad 0\le\varphi\le\frac{\pi}{2}-\alpha.
 $$
 
-Thus roundness is derived from the connection thickness, wedge and endpoint metric rather than supplied as another input. The cap is not generally a semicircle. The same construction is evaluated on splitter sections using their own shorter length and inherited local camber.
+At the connection, $\varphi=\pi/2-\alpha$ and $\mathbf p_\pm=\mathbf q_1\pm(H/r_1)\mathbf n$. At the common tip, $\varphi=0$ and $\mathbf p_+=\mathbf p_-=\mathbf c+\rho\mathbf e$. Every cap point is exactly $|\rho|$ from $\mathbf c$ in the conformal plane.
+
+With the default $\omega=0$, $\rho=H/r_1$, the centre is $\mathbf q_1$, and the complete cap is a **semicircle**. Its local physical radius is $|T_T|/2$. Nonzero wedge angles retain a circular arc, with local radius $|T_T/[2\cos(\omega/2)]|$ and the angular sweep prescribed above. This is the original wedge-dependent circular construction, rather than the former custom square-root cap. Mapping the conformal plane onto a curved three-dimensional stream surface does not preserve a spatial circle.
+
+Exact circularity does not impose an exact geometric tangent match to the body on an arbitrary curved camber line. The body offsets use a varying radius and normal direction, whereas the cap uses the fixed terminal frame above. The original wedge constraint sets the half-thickness derivative in the endpoint reference metric; it does not compensate for those varying offset terms. For the default 3.1855 mm trailing connection thickness and zero wedge, the body-to-cap tangent mismatch is approximately $0.254^\circ$ on each side. Enforcing exact tangent continuity would require revised body endpoint constraints or a transition blend, changing either the original body or the exact circular cap.
+
+The appended cap can extend beyond the nominal trailing station. The mapping evaluates those points on the channel or its endpoint extension, without rejecting the shape. Splitter sections use the same construction at their own body endpoint with their inherited local camber and radius.
 
 ![Trailing edges generated by build_impeller on the curved hub](../parametrization_figures/thickness_trailing_edges.svg)
 
@@ -192,7 +192,7 @@ $$
 T_b(\xi)=T_L+\xi(T_R-T_L)+A\frac{1-w}{1-a(z)w}.
 $$
 
-Setting fullness values to zero recovers the underlying Denton body. It retains $T_b(0)=T_L$, $T_b(\mu)=T_M$ and $T_b(1)=T_R$. Unequal shoulder scales can shift the actual maximum away from $\mu$.
+Setting fullness values to zero recovers the underlying Denton body. It retains $T_b(0)=T_L$, $T_b(\mu)=T_M$ and $T_b(1)=T_R$. Unequal shoulder scales can shift the actual maximum away from $\mu$. The body exponent $n$ controls the breadth and flatness of this distribution. Increasing it makes the central region fuller and flatter; decreasing it concentrates the thickness near the reference maximum. It is a Denton parameter and appears with the other Denton inputs in the sidebar.
 
 For each edge, let $d_L=\xi$, $d_R=1-\xi$, and use rounding fraction $F_e$ and exponent $P_e$:
 
@@ -203,6 +203,8 @@ T(\xi)=T_b(\xi)G_LG_R.
 $$
 
 The zero-fraction limit is $G_e=1$. With the maintained positive rounding fractions, both exact tips close to zero thickness. Thus $T_L,T_R$ are shoulder scales rather than final edge widths. Rounding and fullness can also change the final maximum and its position.
+
+The impeller accepts finite signed or zero thickness scales and retains negative regions of $T_b$ and $T$. Signed thickness exchanges the two offset sides; it is not clipped or rejected as an infeasible shape. Mathematical-domain handling for exponents, rounding fractions and rational poles remains in place. The generic turbine parameter model retains its separate validation policy.
 
 The leading radius is dependent on shoulder scale, rounding fraction, exponent and local metric:
 
@@ -237,6 +239,8 @@ $$
 
 Denton shoulder dimensions use the same conversion. Maximum location, fullness, exponents, rounding fractions and wedge retain their definitions. Switching units preserves the current blade. Subsequent channel edits retain physical values in millimetre mode or ratios in normalized mode. Splitters use their own meridional length when resolving ratios.
 
-Hub and shroud selectors choose independent numerical inputs. Left-dragging the peak changes maximum thickness; right-dragging or Alt-left-dragging changes its location. NACA exposes a leading-radius handle and a trailing-thickness handle. For a rounded NACA edge the latter sits at the derived cap connection and moves as its thickness changes. Its alternate gesture edits the advanced wedge. Denton exposes its shoulder, rounding and fullness handles. Every handle highlights its corresponding descriptive sidebar field. Python previews only the edited distribution and input values during dragging; the remaining geometry rebuilds after release.
+Hub and shroud selectors choose independent numerical inputs. Left-dragging the peak changes maximum thickness; right-dragging or Alt-left-dragging changes its location. NACA exposes a leading-radius handle and a trailing-thickness handle. For a rounded NACA edge the latter stays at the body endpoint $\xi=1$ and changes the full thickness at the circular-cap connection. Its alternate gesture edits the advanced wedge. Denton exposes its shoulder, rounding and fullness handles. Its shoulder and peak handles lie on the evaluated rounded curve; their inverses change the underlying thickness scale so the curve follows the pointer. A shoulder scale is consequently not the handle's literal ordinate. Every handle highlights its corresponding descriptive sidebar field. Python previews only the edited distribution and input values during dragging; the remaining geometry rebuilds after release.
 
-The shared [thickness_models.py](../../../turbodash/geometry/blade_parametrization/thickness_models.py) evaluates full signed thickness in metres through `full_thickness`. Its sampling helper includes the rounded-cap junction and cap-focused stations. The [figure generator](../generate_thickness_figures.py) calls those kernels and `build_impeller` directly; generated figures use a 200 mm reference length, 6 mm maximum thickness, maximum location 0.3, and 1 mm trailing connection/body thickness. The NACA reference leading radius is 0.2 mm; Denton's radius follows from its shoulder and rounding parameters.
+The shared [thickness_models.py](../../../turbodash/geometry/blade_parametrization/thickness_models.py) evaluates full signed body thickness in metres through `full_thickness`; the rounded NACA cap is a separate explicit circular construction. The thickness preview appends its cap width against tangent distance divided by $a_1$, after body station one. This is a developed thickness-law view; the actual blade section uses the explicit conformal-circle coordinates above.
+
+The [figure generator](../generate_thickness_figures.py) calls those kernels and `build_impeller` directly; generated figures use a 200 mm reference length, 6 mm maximum thickness, maximum location 0.3, and 1 mm trailing connection/body thickness. The NACA reference leading radius is 0.2 mm; Denton's radius follows from its shoulder and rounding parameters. The two NACA finishes have exactly the same body thickness distribution. Their difference is the finite cut or appended circular cap.

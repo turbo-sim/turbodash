@@ -25,7 +25,8 @@ def test_mesh_options_leave_automatic_sizes_to_backend_and_preserve_invalid_inte
     assert "inflation_thickness_mm" not in options
     assert "inlet_chords" not in options
     assert options["span_layers"] == 25
-    assert options["span_stretch"] == 1.5
+    assert "span_stretch" not in options
+    assert options["spanwise_distribution"] == "endwall"
     assert options["inflation_enabled"] is True
     assert options["recombine"] is True
     assert options["pinch_side"] == "shroud"

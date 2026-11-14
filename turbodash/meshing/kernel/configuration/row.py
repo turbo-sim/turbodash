@@ -15,6 +15,9 @@ def validate_mesh_configuration(mesh):
 
     msh.pyvista_options(mesh.get("pyvista", {}))
     geo.span_stations(mesh["numerics"])
+    if mesh["numerics"].get("endwall_inflation") is not None:
+        from turbodash.meshing.spanwise import settings
+        mesh["numerics"]["endwall_inflation"] = settings(mesh["numerics"]["endwall_inflation"])
     # The section numerical/plot validation applies, but swept rows have seven BCs.
     msh2.validate_mesh_settings(mesh | {"cgns": {"enabled": False}, "report": {"enabled": False}})
     cgns = mesh["cgns"]

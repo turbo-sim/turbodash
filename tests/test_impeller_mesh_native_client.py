@@ -129,3 +129,17 @@ assert.equal(invoke(firstPacket,nextHandle,next)[0],noUpdate,'late old job does 
 client.renderMeshPlots(next,empty);client.renderMeshPlots(first,empty);
 assert.strictEqual(window.__impellerMeshPlots.scenes.profile.curves,nextPacket.profile.curves,'late old-store render cannot replace regenerated cells');
 """)
+
+
+def test_physical_grid_completion_updates_once_and_late_outlines_cannot_replace_it():
+    run_client(r"""
+const initial=plots(packet,empty,empty);
+const completed={...packet,meridional:{...packet.meridional,data_revision:'100',meta:{span_layers:48}}};
+const final=plots(completed,initial[0],initial[1]);
+assert.equal(final[0],noUpdate,'unchanged reference topology is retained');
+assert.equal(final[1].meta.span_layers,48,'new physical grid replaces initial outlines');
+const again=plots(completed,initial[0],final[1]);
+assert.equal(again[1],noUpdate,'progress polls do not resend physical cells');
+const late=plots(packet,initial[0],final[1]);
+assert.equal(late[1],noUpdate,'late outlines must not replace the finished spanwise grid');
+""")

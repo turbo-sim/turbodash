@@ -395,6 +395,7 @@ def create_app(initial_config=None):
 <li><a href="/_impeller/docs/blade_construction.md">Construction of the 3D blades (Markdown)</a></li>
 <li><a href="/_impeller/docs/disk_backface_parametrization.md">Disk backface parametrization (Markdown)</a></li>
 <li><a href="/_impeller/docs/meshing.md">Passage mesh controls (Markdown)</a></li>
+<li><a href="/_impeller/docs/endwall_inflation.md">Physical endwall inflation (Markdown)</a></li>
 <li><a href="/_impeller/README.md">Workflow and controls (Markdown)</a></li></ul>
 <p>Select a design menu, hub or shroud section, and its parametrization. Type descriptive inputs or drag linked handles in the Three.js plots. Peak thickness uses left-drag; maximum location uses right-drag or Alt-left-drag. Thickness can be specified in millimetres or ratios to meridional blade length. Python previews the edited curve during dragging; the rest of the geometry rebuilds after release. The blade view offers coordinate charts, Cartesian projections and a displayed-blade count.</p></body></html>""",
             mimetype="text/html",
@@ -412,6 +413,7 @@ def create_app(initial_config=None):
             "blade_construction.md",
             "disk_backface_parametrization.md",
             "meshing.md",
+            "endwall_inflation.md",
         }:
             abort(404)
         path = model.DEFAULT_CASE.parents[1] / "docs" / filename

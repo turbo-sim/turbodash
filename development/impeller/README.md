@@ -31,7 +31,7 @@ One splitter sits halfway between each pair of main blades. Its length fraction 
 
 ## Mesh the passage
 
-The Meshing tab uses the [shared mesh-control resolver](../../turbodash/meshing/controls.py): target core element size, first inflation-layer height and maximum growth. Automatic defaults use the actual midspan chord and blade pitch. Blade spacing, curvature resolution and inflation extent are derived together; spanwise layers and stretching remain separate inputs. The saved result reports achieved boundary resolution and inflation settings.
+The Meshing tab uses the [shared mesh-control resolver](../../turbodash/meshing/controls.py): target core element size, first blade-inflation height and maximum growth. Automatic defaults use the actual midspan chord and blade pitch. Blade spacing, curvature resolution and inflation extent are derived together. Separate physical hub/shroud first heights, maximum spanwise growth and a minimum cell-layer count control the volume sweep. Linked endwall settings are the default; advanced controls specify layer count or stack length instead of automatic core matching. The saved result reports the actual layer count, measured endwall spacing and achieved growth.
 
 The blade-to-blade and meridional mesh views use the same Three.js engineering renderer as the geometry plots. They display actual saved cell edges and projected mesh stations, with no Plotly figures. Changing view coordinates or camera does not regenerate the mesh. Three-dimensional inspection retains the existing VTK renderer. See [passage mesh controls](docs/meshing.md) for units, default equations and transition behavior.
 

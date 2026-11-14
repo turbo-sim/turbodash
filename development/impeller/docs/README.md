@@ -9,7 +9,8 @@ The impeller geometry is defined in four stages: the hub and shroud form the mer
 | [Blade thickness parametrizations](thickness_parametrizations.md) | Modified NACA and Modified Denton; physical and normalized dimensions; cut-off and rounded NACA trailing edges |
 | [Construction of the 3D blades](blade_construction.md) | Meridional and conformal coordinates; camber integration, thickness offsets, spanwise interpolation, rake, periodic copies and splitter blades |
 | [Disk backface parametrization](disk_backface_parametrization.md) | Rim thickness, central backface depth and transition radius; derived smooth profile and plot handles |
-| [Passage mesh controls](meshing.md) | Shared core-size/first-height/growth controls, derived inflation extent, reference-chart units and native 2D mesh views |
+| [Passage mesh controls](meshing.md) | Blade and physical endwall inflation, automatic layer counts and core matching, units, diagnostics and native 2D mesh views |
+| [Physical endwall inflation](endwall_inflation.md) | Hub/shroud first-height equations, geometric stacks, core matching, local span coordinates and measured physical spacing |
 
 Read the notes in this order for the complete construction. Each note defines its own coordinates, inputs and equations and can also be read independently. The [workflow README](../README.md) gives launch, editing and export commands.
 

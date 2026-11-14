@@ -8,6 +8,7 @@
 .impeller-mesh-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; }
 .impeller-mesh-settings > .impeller-mesh-fields { grid-template-columns: minmax(0, 320px); }
 .impeller-mesh-field { min-width: 0; }
+#impeller-mesh-shroud-settings { margin-top: 14px; }
 .impeller-mesh-setting-group { border-top: 1px solid #dce6eb; margin-top: 18px; padding-top: 12px; }
 .impeller-mesh-setting-group h3 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
 .impeller-mesh-setting-group > div:has(input[type="checkbox"]) { margin-bottom: 12px; font-size: 13px; }

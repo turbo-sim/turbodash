@@ -117,6 +117,7 @@ def _load_artifact(directory, volume_signature, summary_signature):
                 raise ValueError(f"Saved {metric} contains invalid cell values.")
             grid.cell_data[metric] = values
     layer_ids, stations, layer_error = None, np.array([]), None
+    summary = {}
     try:
         summary = json.loads((directory / "mesh_summary.json").read_text(encoding="utf-8"))
         layer_ids, stations = _span_layers(summary, blocks, len(xyz))
@@ -124,7 +125,7 @@ def _load_artifact(directory, volume_signature, summary_signature):
         # Legacy quality/slice inspections need no span metadata.
         layer_error = f"Span layers unavailable: {exc}"
     return {"grid": grid, "layer_ids": layer_ids, "stations": stations,
-            "layer_error": layer_error}
+            "layer_error": layer_error, "span_stations_basis": summary.get("span_stations_basis", "Physical span fractions")}
 
 
 def _artifact(directory):
@@ -145,6 +146,7 @@ def inspection_info(directory):
     return {"total_count": grid.n_cells,
             "layer_count": max(0, len(artifact["stations"]) - 1),
             "span_stations": artifact["stations"].tolist(),
+            "span_stations_basis": artifact["span_stations_basis"],
             "layer_error": artifact["layer_error"],
             "metric_ranges": {name: [float(grid.cell_data[name].min()),
                                      float(grid.cell_data[name].max())]
@@ -254,6 +256,9 @@ def _inspect_cached(directory, volume_signature, summary_signature, mode, axis,
         note = (f"Layer {selected_layer} of {layer_count}; hub-to-shroud/tip span "
                 f"{100 * span_range[0]:.3g}% to {100 * span_range[1]:.3g}%. "
                 "Original 3D volume-cell quality; one complete cell layer.")
+        if artifact["span_stations_basis"].startswith("Logical"):
+            note = (f"Layer {selected_layer} of {layer_count}. Physical span coordinates vary along the channel. "
+                    "Original 3D volume-cell quality; one complete cell layer.")
     selected_count = len(chosen)
     detail_order = np.lexsort((ids[chosen], values[chosen] if metric == "orthogonality"
                               else -values[chosen]))

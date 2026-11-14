@@ -28,6 +28,9 @@ SMALL_MESH = {
     "inflation_growth": 1.2,
     "span_layers": 2,
     "profile_points": 201,
+    "endwall_hub_first_height_mm": .12,
+    "endwall_shroud_first_height_mm": .18,
+    "endwall_linked": [],
 }
 
 
@@ -84,6 +87,7 @@ def main():
         set_values(page, {"impeller-mesh-" + key: value for key, value in SMALL_MESH.items()})
         page.locator("#impeller-mesh-generate").wait_for(state="visible")
         page.wait_for_function("!document.getElementById('impeller-mesh-generate').disabled")
+        page.wait_for_function("document.getElementById('impeller-mesh-shroud-settings').style.display!=='none'")
 
     def native_ready(page):
         page.wait_for_function("""()=>{
@@ -212,6 +216,20 @@ def main():
             page.wait_for_function("window.__impellerMeshStatus?.state!=='running'", timeout=240000)
             status = mesh_jobs.job_status(identity)
             output["worker_state"] = status.get("state")
+            assert status.get("state") == "complete", status
+            endwall = status["manifest"]["summary"]["endwall_inflation"]
+            output["endwall_inflation"] = endwall
+            assert endwall["total_layers"] > SMALL_MESH["span_layers"]
+            for side, target in (("hub", .12), ("shroud", .18)):
+                assert abs(endwall["first_normal_height_mm"][side]["median"] / target - 1) < .01
+            page.wait_for_function("n=>window.__impellerMeshPlots.scenes.meridional.meta.span_layers===n", arg=endwall["total_layers"])
+            snapshot(page, "physical_endwall_mesh")
+            set_values(page, {"impeller-mesh-endwall_hub_mode": "layers"})
+            page.wait_for_function("document.getElementById('impeller-mesh-field-endwall_hub_layers').style.display!=='none'")
+            assert page.locator("#impeller-mesh-field-endwall_hub_thickness_mm").evaluate("e=>e.style.display") == "none"
+            set_values(page, {"impeller-mesh-endwall_hub_mode": "auto"})
+            native_ready(page)
+            check("physical endwall heights, automatic extra layers, saved meridional grid and extent-control visibility")
             handle = {**identity, "geometry_fingerprint": page.evaluate("window.__impellerAccepted.fingerprint")}
             failed = {**status, "state": "failed", "reference_available": True,
                 "message": "Browser regression: volume stage unavailable",

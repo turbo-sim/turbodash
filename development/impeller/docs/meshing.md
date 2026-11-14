@@ -12,7 +12,7 @@ $$
 
 where $R_{\mathrm{ref}}$ is the midspan radius at half the conformal blade length. Reference-chart coordinates and mesh inputs use millimetres. A normal height in this chart is not a prescribed physical wall-normal height everywhere on the three-dimensional blade: the stream-surface mapping changes local lengths.
 
-The same reference connectivity is deformed through the spanwise sections. Spanwise layer count and stretching are separate controls; changing them does not refine the reference mesh along the blade.
+The same reference connectivity is deformed through the spanwise sections. Physical hub/shroud inflation and a minimum spanwise cell-layer count control the sweep independently of the reference mesh along the blade.
 
 ## Primary controls and defaults
 
@@ -68,12 +68,20 @@ These rules improve the transition but do not guarantee equal cell areas, a fixe
 
 The advanced controls expose blade/core spacing ratio, passage allowance, outer-normal aspect target, curvature sampling, smoothing and recombination. Automatic algorithm selection can compare measured reference-mesh quality; a specific Gmsh algorithm can also be selected. The app no longer presents independent legacy blade/core sizes or a fixed inflation-stack thickness as the normal workflow.
 
+## Physical hub and shroud inflation
+
+The app and impeller Python API use physical first-layer heights at the hub and shroud, maximum growth ratios and a minimum total spanwise cell-layer count. Endwall settings are linked by default. Advanced modes prescribe layer count or stack length instead of automatic matching to the core.
+
+The span coordinates vary along the channel, retaining conforming connectivity and the original endwalls. The backend can add layers and reduce numerical growth to satisfy the requested spacing. Reports include achieved vertex-normal and face-normal heights, actual layer counts, stack extents and edge-size ratios.
+
+The standalone [physical endwall inflation note](endwall_inflation.md) derives the normal-height solve, geometric stacks, core-envelope equations, periodic treatment and measured diagnostics, and documents the Python API.
+
 ## Native mesh views
 
 Both 2D views use the app's shared Three.js engineering renderer, including boxed axes, black sans-serif labels, pan, zoom and Fit. Edges are batched into GPU line segments. Triangles and quadrilaterals show their actual saved perimeter edges; no artificial quadrilateral diagonals are drawn.
 
 - **Blade-to-blade mesh:** the saved reference nodes and cells at midspan. The horizontal coordinate can be conformal or physical meridional distance, with either dimensional or normalized limits. The vertical coordinate is angular position. Blade metal is filled grey.
-- **Meridional channel mesh:** the actual periodic-boundary streamwise stations projected through the saved spanwise station law. It shows the spanwise grid, flow-domain extensions and interfaces, and the actual hub/disk metal. It is a projection of the mesh station structure, not every three-dimensional volume-cell edge.
+- **Meridional channel mesh:** the actual periodic-boundary nodes of the saved physical spanwise grid, projected into axial position/radius. Before volume mapping finishes, only the endwall outlines are shown. The view includes flow-domain extensions and interfaces and the actual hub/disk metal. It is a projection of the mesh station structure, not every three-dimensional volume-cell edge.
 
 Changing coordinates, camera, or inspection options reads the saved mesh and does not run Gmsh. Results are cached for the current artifacts. A geometry or mesh-input edit clears stale results. A usable reference mesh remains inspectable if the later volume stage fails. The existing three-dimensional VTK inspection view is retained.
 

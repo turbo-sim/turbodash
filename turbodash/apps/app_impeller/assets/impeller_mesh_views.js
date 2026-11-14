@@ -65,13 +65,14 @@
         const stillCurrent=(scene,kind)=>coherent&&!scene?.empty&&scene?.view_revision===revision
           && scene.fingerprint===latest.fingerprint&&scene._mesh_option_signature===signature
           && (kind!=='profile'||scene.coordinate===coordinate)
-          && scene._mesh_key===JSON.stringify([handle.id??null,handle.fingerprint,revision,scene.coordinate]);
+          && scene._mesh_key===JSON.stringify([handle.id??null,handle.fingerprint,revision,scene.coordinate,scene.data_revision??null]);
         const scenes=['profile','meridional'].map((kind,index)=>{
           const previous=index===0?profile:meridional,scene=valid?packet[kind]:null;
+          if(valid&&stillCurrent(previous,kind)&&Number(previous.data_revision||0)>Number(scene?.data_revision||0))return skip;
           // A delayed earlier job may arrive after the new job is displayed.
           // Retain a view already proven current rather than clearing it.
           if(!valid&&stillCurrent(previous,kind))return skip;
-          const key=scene&&!scene.empty?JSON.stringify([packet.job_id??null,packet.job_fingerprint,revision,scene.coordinate]):null;
+          const key=scene&&!scene.empty?JSON.stringify([packet.job_id??null,packet.job_fingerprint,revision,scene.coordinate,scene.data_revision??null]):null;
           if(native.keys[kind]!==key){native.keys[kind]=key;native.versions[kind]++;}
           if(key===null)return previous?.empty?skip:{...emptyScene(),_mesh_generation:native.versions[kind]};
           // Reference artifacts are immutable for a job. Progress polls only
@@ -83,6 +84,7 @@
           if(scenes.every(value=>value===skip))return [...scenes,skip,skip];
           return [...scenes,message === "" ? skip : "",summary === "" ? skip : ""];
         }
+        if(stillCurrent(meridional,'meridional')&&Number(meridional.data_revision||0)>Number(packet.meridional?.data_revision||0))return [...scenes,skip,skip];
         return [...scenes,packet.message===message?skip:packet.message||"",packet.summary===summary?skip:packet.summary||""];
       },
       renderMeshPlots: function(profile,meridional) {

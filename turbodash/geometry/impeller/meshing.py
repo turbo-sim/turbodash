@@ -25,6 +25,18 @@ from .mesh_domain import DownstreamDomain
 from ..blade_parametrization import turbomoc_adapter as shared
 
 
+def _endwall_options(options):
+    from turbodash.meshing.spanwise import settings
+    walls = dict(minimum_layers=options["span_layers"])
+    for side in ("hub", "shroud"):
+        source = "hub" if options["endwall_linked"] else side
+        for name in ("first_height_mm", "growth", "mode", "layers", "thickness_mm"):
+            key = ("first_height_" + side + "_mm" if name == "first_height_mm" else
+                   "growth_" + side if name == "growth" else side + "_" + name)
+            walls[key] = options[f"endwall_{source}_{name}"]
+    return settings(walls)
+
+
 def resolve_options(config, options=None):
     """Resolve compact reference-chart controls without building a blade mesh.
 
@@ -44,6 +56,18 @@ def resolve_options(config, options=None):
         "domain_size_mm": None,
         "span_layers": 25,
         "span_stretch": 1.5,
+        "spanwise_distribution": "endwall",
+        "endwall_linked": True,
+        "endwall_hub_first_height_mm": None,
+        "endwall_shroud_first_height_mm": None,
+        "endwall_hub_growth": 1.2,
+        "endwall_shroud_growth": 1.2,
+        "endwall_hub_mode": "auto",
+        "endwall_shroud_mode": "auto",
+        "endwall_hub_layers": 10,
+        "endwall_shroud_layers": 10,
+        "endwall_hub_thickness_mm": None,
+        "endwall_shroud_thickness_mm": None,
         "inlet_chords": 0.15,
         "interspace_length_mm": 1000 * d["outlet_radius"] * 0.1,
         "diffuser_length_mm": 1000 * d["outlet_radius"] * 0.2,
@@ -71,6 +95,11 @@ def resolve_options(config, options=None):
             + ", ".join(sorted(set(options) - defaults.keys()))
         )
     result = defaults | (options or {})
+    if result["spanwise_distribution"] not in ("legacy", "endwall"):
+        raise ValueError("spanwise_distribution must be legacy or endwall.")
+    if type(result["endwall_linked"]) is not bool:
+        raise ValueError("endwall_linked must be true or false.")
+    _endwall_options(result)
     if result["target_size_mm"] is None:
         if result["domain_size_mm"] is not None:
             result["target_size_mm"] = result["domain_size_mm"]
@@ -85,7 +114,7 @@ def resolve_options(config, options=None):
             result["target_size_mm"] = min(chord / 8, pitch / 4)
     integer_controls = (
         ("profile_points", 101, 3001),
-        ("span_layers", 2, 200),
+        ("span_layers", 2, 2000),
         ("curvature_elements", 0, 1000),
         ("recombination_algorithm", 0, 3),
         ("smoothing_steps", 0, 100),
@@ -103,6 +132,8 @@ def resolve_options(config, options=None):
         result[name] = int(value)
     for name in (
         defaults.keys()
+        - {key for key in defaults if key.startswith("endwall_")}
+        - {"spanwise_distribution"}
         - {item[0] for item in integer_controls}
         - {
             "inflation_enabled",
@@ -675,6 +706,8 @@ def _configuration_for_design(design):
 
     options = design.options
     configuration = _mesh_configuration(options)
+    if options["spanwise_distribution"] == "endwall":
+        configuration["mesh"]["numerics"]["endwall_inflation"] = _endwall_options(options)
     resolved = resolve_controls(
         design.blade,
         design.curves,
@@ -979,5 +1012,7 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
         "Use turbodash.geometry.impeller.meshing.load_section to reload the independent-span design.\n",
         encoding="utf-8",
     )
+    if "endwall_inflation" in volume:
+        manifest["paths"].update(spanwise_grid="spanwise_grid.npz", endwall_report="endwall_report.json")
     _write(directory / "manifest.json", manifest)
     return manifest

@@ -52,12 +52,12 @@ SETTINGS = (
     ),
     (
         "span_layers",
-        "Spanwise layers",
+        "Minimum total spanwise cell layers",
         25,
         2,
-        200,
-        "Number of volume-cell layers between hub and shroud. The same 2D topology is deformed at "
-        "every span station.",
+        2000,
+        "Minimum cell-layer count. Additional layers are derived to preserve physical first heights "
+        "and maximum growth. Bounding stations equal cell layers plus one.",
     ),
     (
         "span_stretch",
@@ -169,12 +169,27 @@ SETTINGS = (
         "The kernel uses Blossom (1).",
     ),
 )
+SETTINGS = tuple(spec for spec in SETTINGS if spec[0] != "span_stretch") + tuple(
+    (f"endwall_{side}_{name}", label, default, low, high, description)
+    for side, title in (("hub", "Hub"), ("shroud", "Shroud"))
+    for name, label, default, low, high, description in (
+        ("first_height_mm", f"{title} first-layer height [mm]", None, 1e-8, None,
+         "Full physical first-layer thickness projected on the endwall normal. Blank uses one two-hundredth of the narrowest sampled column length."),
+        ("growth", f"{title} maximum growth ratio", 1.2, 1.001, None,
+         "Maximum adjacent layer-size change. Automatic matching may use smaller growth, including at the join to the core."),
+        ("layers", f"{title} inflation cell layers", 10, 2, 2000,
+         "Explicit number of growing endwall layers; total spanwise count includes these and the core."),
+        ("thickness_mm", f"{title} inflation stack thickness [mm]", None, 1e-8, None,
+         "Total extent along the local physical mesh column. The first layer uses a normal height; the full stack follows that column."),
+    )
+)
 OPTION_KEYS = tuple(item[0] for item in SETTINGS) + (
     "inflation_enabled",
     "recombine",
     "algorithm",
     "pinch_side",
     "core_quality_optimization",
+    "endwall_linked", "endwall_hub_mode", "endwall_shroud_mode",
 )
 
 
@@ -189,6 +204,10 @@ def options_from_values(values):
         result[key] = "enabled" in (result.get(key) or [])
     if result.get("algorithm") == "auto":
         result.pop("algorithm")
+    result["spanwise_distribution"] = "endwall"
+    result["endwall_linked"] = "enabled" in (result.get("endwall_linked", ["enabled"]) or [])
+    for side in ("hub", "shroud"):
+        result.setdefault(f"endwall_{side}_mode", "auto")
     return result
 
 
@@ -200,7 +219,7 @@ def _field(spec):
         "curvature_elements",
         "smoothing_steps",
         "recombination_algorithm",
-    }
+    } or key.endswith("_layers")
     return html.Div(
         [
             html.Label(
@@ -217,7 +236,7 @@ def _field(spec):
                 placeholder="Automatic" if value is None else None,
             ),
         ],
-        className="impeller-mesh-field",
+        id=f"impeller-mesh-field-{key}", className="impeller-mesh-field",
     )
 
 
@@ -302,8 +321,25 @@ def build_layout(config=None):
                     ),
                     html.Section(
                         [
-                            html.H3("Spanwise volume mesh"),
-                            html.Div(_fields(("span_layers", "span_stretch")), className="impeller-mesh-fields"),
+                            html.H3("Endwall inflation and spanwise mesh"),
+                            dcc.Checklist(id="impeller-mesh-endwall_linked",
+                                options=[{"label": "Use the same settings at hub and shroud", "value": "enabled"}],
+                                value=["enabled"]),
+                            html.Div(_fields(("span_layers", "endwall_hub_first_height_mm", "endwall_hub_growth")), className="impeller-mesh-fields"),
+                            html.Div(_fields(("endwall_shroud_first_height_mm", "endwall_shroud_growth")),
+                                     id="impeller-mesh-shroud-settings", className="impeller-mesh-fields", style={"display": "none"}),
+                            html.Details([
+                                html.Summary("Endwall inflation extent"),
+                                *[html.Div([
+                                    _select(f"endwall_{side}_mode", title + " inflation extent",
+                                            [{"label": "Automatic core matching", "value": "auto"},
+                                             {"label": "Specify layer count", "value": "layers"},
+                                             {"label": "Specify stack thickness", "value": "thickness"}], "auto",
+                                            "Choose one definition. The other quantities are derived and reported after meshing."),
+                                    *_fields((f"endwall_{side}_layers", f"endwall_{side}_thickness_mm")),
+                                ], id=f"impeller-mesh-{side}-extent", className="impeller-mesh-fields")
+                                  for side, title in (("hub", "Hub"), ("shroud", "Shroud"))]],
+                                className="impeller-mesh-advanced"),
                         ],
                         className="impeller-mesh-setting-group",
                     ),
@@ -546,6 +582,17 @@ def summary_text(status):
     summary = (status or {}).get("summary") or manifest.get("summary", {})
     reference = manifest.get("reference_summary", {})
     counts = []
+    endwall = summary.get("endwall_inflation", {})
+    if endwall:
+        counts.append(f"Spanwise cell layers: {endwall['total_layers']:,}")
+        for side in ("hub", "shroud"):
+            height = endwall.get("first_cell_normal_height_mm", endwall["first_normal_height_mm"])[side]
+            counts.append(f"{side.title()} first normal height: {height['min']:.4g}–{height['max']:.4g} mm")
+            region = endwall.get("regions", {}).get(side)
+            if region:
+                layers, stack = region["layers"], region["stack_path_thickness_mm"]
+                counts.append(f"{side.title()} inflation: {layers['min']:.0f}–{layers['max']:.0f} layers, {stack['min']:.4g}–{stack['max']:.4g} mm along columns")
+        counts.append(f"Maximum measured spanwise edge ratio: {endwall['maximum_mesh_edge_height_ratio']:.4g}")
     for key, label in (
         ("section_nodes", "2D nodes"),
         ("section_cells", "2D cells"),
@@ -614,6 +661,18 @@ def register_inspection_callbacks(app, resolve_directory):
     """Register shared VTK controls plus read-only saved-artifact inspection."""
     register_vtk_assets(app)
     vtk.register_vtk_callbacks(app, panes=("mesh",))
+    @app.callback(
+        Output("impeller-mesh-shroud-settings", "style"),
+        Output("impeller-mesh-shroud-extent", "style"),
+        *[Output(f"impeller-mesh-field-endwall_{side}_{field}", "style")
+          for side in ("hub", "shroud") for field in ("layers", "thickness_mm")],
+        Input("impeller-mesh-endwall_linked", "value"),
+        Input("impeller-mesh-endwall_hub_mode", "value"),
+        Input("impeller-mesh-endwall_shroud_mode", "value"))
+    def endwall_visibility(linked, hub, shroud):
+        display = {"display": "none"} if "enabled" in (linked or []) else {}
+        return (display, display, *[{} if mode == desired else {"display": "none"}
+                for mode in (hub, shroud) for desired in ("layers", "thickness")])
     app.clientside_callback(
         ClientsideFunction(namespace="impellerMeshViews", function_name="renderMeshPlots"),
         Output("impeller-mesh-render-status", "data"),

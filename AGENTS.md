@@ -34,6 +34,7 @@ Keep the authoritative standalone geometry notes in `development/impeller/docs/`
 - Use Three.js for the geometry editing views, with Python authoritative for shape evaluation and handle-to-parameter calculations.
 - Use the shared `turbodash.meshing.controls.resolve_controls` policy for the impeller reference mesh. Its primary inputs are target core size, first inflation height and maximum growth; derive blade spacing and inflation extent together, with separate spanwise controls.
 - Use the shared Three.js engineering renderer for both impeller 2D mesh views. Render saved cell perimeter edges in batches and use pure kernel geometry data; do not restore Plotly figures or per-cell browser objects. Viewing controls must not regenerate the mesh, and progress polls must not resend unchanged topology.
+- Endwall inflation uses physical first-layer heights at hub and shroud, linked by default, maximum growth ratios and a minimum total cell-layer count. Resolve local span coordinates in Python, retain conforming topology and report achieved physical spacing. Do not label a global span-fraction stretch as a prescribed physical wall-normal height. Show the saved physical grid when mapping completes; stale outline packets must not replace it.
 
 ## Plot appearance and gestures
 

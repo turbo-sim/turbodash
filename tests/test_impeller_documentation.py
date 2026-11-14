@@ -29,6 +29,7 @@ def client():
         "blade_construction.md",
         "disk_backface_parametrization.md",
         "meshing.md",
+        "endwall_inflation.md",
     ],
 )
 def test_document_route_serves_the_canonical_note(client, filename):
@@ -48,6 +49,7 @@ def test_documentation_index_lists_all_geometry_notes(client):
         "blade_construction.md",
         "disk_backface_parametrization.md",
         "meshing.md",
+        "endwall_inflation.md",
     ):
         assert f'href="/_impeller/docs/{filename}"' in response.text
     assert "impeller_geometry_theory.md" not in response.text

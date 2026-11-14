@@ -124,11 +124,23 @@ def profile_scene(section, design, coordinate="m_prime_normalized"):
     )
 
 
-def meridional_scene(section, design, numerics):
+def meridional_scene(section, design, numerics, xyz_sections=None):
     """Project the actual periodic mesh stations through the saved span law."""
     from turbodash.meshing.kernel.geometry.blade_row import meridional_grid
 
-    data = meridional_grid(design, numerics, section)
+    if xyz_sections is not None:
+        ids = np.unique(section["boundaries"]["periodic_left"])
+        ids = ids[np.argsort(-section["xy"][ids, 1])]
+        p = xyz_sections[:, ids]
+        rz = np.stack((np.linalg.norm(p[..., :2], axis=-1), p[..., 2]), axis=-1)
+        data = dict(rz=rz, span_layers=len(p)-1, streamwise_stations=len(ids),
+                    basis="Saved physical spanwise mesh stations", coordinate_basis="annular_meridional")
+    else:
+        data = meridional_grid(design, numerics, section)
+        if numerics.get("endwall_inflation") is not None:
+            data["rz"] = np.asarray(data["rz"])[[0, -1]]
+            data["span_layers"] = None
+            data["basis"] = "Endwall outlines; physical layer mapping pending"
     rz = np.asarray(data["rz"])
     rows = rz[..., ::-1]
     streamwise = np.stack((rows[:, :-1], rows[:, 1:]), axis=-2).reshape(-1, 2)
@@ -192,7 +204,12 @@ def _saved_data(directory, signature):
     section, design = load_section(directory)
     configuration = json.loads((Path(directory) / "mesh_configuration.json").read_text(encoding="utf-8"))
     try:
-        meridional = meridional_scene(section, design, configuration["mesh"]["numerics"])
+        path = Path(directory) / "spanwise_grid.npz"
+        xyz = None
+        if path.is_file():
+            with np.load(path, allow_pickle=False) as saved:
+                xyz = saved["xyz"]
+        meridional = meridional_scene(section, design, configuration["mesh"]["numerics"], xyz)
     except Exception as error:
         # A failed volume/channel projection must not hide the usable 2D mesh.
         meridional = {**empty_scene(), "error": f"Meridional projection unavailable: {error}"}
@@ -204,8 +221,12 @@ def saved_scenes(directory, coordinate="m_prime_normalized"):
     directory = Path(directory).resolve()
     files = ("reference_mesh.npz", "reference_definition.json", "mesh_configuration.json")
     signature = tuple((directory / name).stat().st_mtime_ns for name in files)
+    span_grid = directory / "spanwise_grid.npz"
+    signature += (span_grid.stat().st_mtime_ns if span_grid.exists() else None,)
     section, design, meridional, profiles = _saved_data(str(directory), signature)
     coordinate = coordinate if coordinate in COORDINATES else "m_prime_normalized"
     if coordinate not in profiles:
         profiles[coordinate] = profile_scene(section, design, coordinate)
-    return deepcopy(profiles[coordinate]), deepcopy(meridional)
+    channel = deepcopy(meridional)
+    channel["data_revision"] = str(signature[-1] or 0)
+    return deepcopy(profiles[coordinate]), channel

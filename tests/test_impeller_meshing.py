@@ -41,6 +41,7 @@ def test_options_resolve_without_importing_or_evaluating_mesh(config, monkeypatc
     )
     options = resolve_options(config)
     assert options["span_layers"] == 25
+    assert options["spanwise_distribution"] == "endwall"
     assert options["target_size_mm"] > 0
     assert options["first_height_mm"] == pytest.approx(options["target_size_mm"] / 125)
     assert options["blade_size_mm"] is None
@@ -134,8 +135,9 @@ def test_real_reference_and_volume_preserve_boundaries(config, tmp_path):
     assert quality["max_periodic_error_mm"] < 1e-8
     assert (
         sum(manifest["summary"]["cells"].values())
-        == 25 * manifest["reference_summary"]["section_cells"]
+        == manifest["summary"]["endwall_inflation"]["total_layers"] * manifest["reference_summary"]["section_cells"]
     )
+    assert manifest["summary"]["endwall_inflation"]["total_layers"] >= 25
     assert manifest["summary"]["cells"]["hexahedra"] > 0
     assert manifest["reference_summary"]["inflation_profile"]["enabled"]
     assert set(section["boundaries"]) == {

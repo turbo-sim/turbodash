@@ -40,6 +40,7 @@ _INSTALL_MESSAGE = (
     "Install them with: python -m pip install 'turbodash-core[mesh]'"
 )
 _OPTION_DEFAULTS = {
+    "endwall_inflation": None,
     "profile_points": 601,
     "inlet_chords": 0.5,
     "outlet_chords": 1.0,
@@ -137,6 +138,9 @@ def _options(options, chord_mm):
     if unknown:
         raise ValueError(f"Unknown mesh options: {', '.join(sorted(unknown))}.")
     resolved = defaults | (options or {})
+    if resolved["endwall_inflation"] is not None:
+        from turbodash.meshing.spanwise import settings
+        resolved["endwall_inflation"] = settings(resolved["endwall_inflation"])
     for name in ("profile_points", "span_layers"):
         resolved[name] = _integer(resolved[name], name, 20 if name == "profile_points" else 1,
                                   1000 if name == "profile_points" else 300)
@@ -288,6 +292,7 @@ def _mesh_configuration(options):
                              "growth_ratio": options["inflation_growth"],
                              "thickness": options["inflation_thickness_mm"]},
         "span_layers": options["span_layers"], "span_stretch": options["span_stretch"],
+        **({"endwall_inflation": options["endwall_inflation"]} if options.get("endwall_inflation") is not None else {}),
     }, "cgns": {"enabled": True, "filename": "passage.cgns", "length_scale": .001,
                  "boundary_types": {"blade": "BCWallViscous", "hub": "BCWallViscous",
                     "shroud": "BCWallViscous", "inlet": "BCInflow", "outlet": "BCOutflow",
@@ -349,6 +354,8 @@ def generate_mesh(results, output_directory, stage_index=0, row="stator", *, opt
                     "report": "mesh_report.json", "summary": "mesh_summary.json",
                     "reference_mesh": "reference_mesh.msh", "metadata": "geometry_metadata.json",
                     "source": "source_row.json", "configuration": "mesh_configuration.json", "readme": "README.txt"}}
+    if "endwall_inflation" in volume:
+        manifest["paths"].update(spanwise_grid="spanwise_grid.npz", endwall_report="endwall_report.json")
     _write_json(directory / "manifest.json", manifest)
     return manifest
 

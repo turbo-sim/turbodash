@@ -45,7 +45,8 @@ assert (root / "app" / "assets" / "orientation_cube.js").is_file()
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_native_reference_sweep_and_cgns_roundtrip(tmp_path):
+@pytest.mark.parametrize("endwalls", [False, True])
+def test_native_reference_sweep_and_cgns_roundtrip(tmp_path, endwalls):
     pytest.importorskip("gmsh")
     pytest.importorskip("pyvista")
     from turbodash.meshing.kernel.configuration.project import (
@@ -77,6 +78,10 @@ def test_native_reference_sweep_and_cgns_roundtrip(tmp_path):
     config["mesh"]["numerics"]["inflation_layers"].update(
         first_height=0.03, growth_ratio=1.4, thickness=0.15
     )
+    if endwalls:
+        config["mesh"]["numerics"]["endwall_inflation"] = dict(
+            first_height_hub_mm=.05, first_height_shroud_mm=.08,
+            minimum_layers=4, growth_hub=1.2, growth_shroud=1.2)
     x = np.linspace(0, 0.01, 80)
     nozzle = {
         "converged": True,
@@ -94,7 +99,16 @@ def test_native_reference_sweep_and_cgns_roundtrip(tmp_path):
     assert reference["section_cells"] > 0
     assert section["profile"]["enabled"]
     assert volume["cells"]["hexahedra"] > 0
-    assert sum(volume["cells"].values()) == 3 * reference["section_cells"]
+    actual_layers = len(volume["span_stations"]) - 1
+    assert sum(volume["cells"].values()) == actual_layers * reference["section_cells"]
+    if endwalls:
+        assert actual_layers >= 4
+        report = volume["endwall_inflation"]
+        assert report["first_normal_height_mm"]["hub"]["median"] == pytest.approx(.05, rel=.01)
+        assert report["first_normal_height_mm"]["shroud"]["median"] == pytest.approx(.08, rel=.01)
+        assert report["edge_growth_limit_achieved"]
+    else:
+        assert actual_layers == 3
     assert volume["quality"]["min_determinant_jacobian"] > 0
     assert volume["quality"]["max_periodic_error_mm"] < 1e-8
     assert exported["validation"]["boundary_partition_complete"]

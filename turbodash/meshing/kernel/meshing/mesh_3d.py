@@ -1327,6 +1327,13 @@ def volume_mesh(section, design, config, output_dir, *, progress=None):
     directory.mkdir(parents=True, exist_ok=True)
     numerics = config["mesh"]["numerics"]
     eta = meridional.span_stations(numerics)
+    endwall_settings = numerics.get("endwall_inflation")
+    if endwall_settings is not None:
+        # This sampling represents geometry, independently of the requested
+        # mesh-layer count. Physical redistribution below is local per column.
+        eta = np.linspace(0., 1., 65)
+        sections = getattr(getattr(design, "geometry", None), "config", {}).get("sections", [])
+        eta = np.unique(np.r_[eta, [s.get("v", 0.) for s in sections]])
     start = perf_counter()
     deformation = None
     mapped = []
@@ -1363,6 +1370,18 @@ def volume_mesh(section, design, config, output_dir, *, progress=None):
             )
         mapped.append(design.meridional_channel.map_points(q, float(value)))
     xyz_sections = np.asarray(mapped)
+    endwall_report = None
+    local_span = None
+    if endwall_settings is not None:
+        from turbodash.meshing.spanwise import redistribute
+        emit(progress, "Resolve physical hub/shroud layers and core transitions", 0.58)
+        xyz_sections, local_span, endwall_report = redistribute(
+            xyz_sections, eta, section["cells"], endwall_settings,
+            slave=section.get("slave"), master=section.get("master"),
+            periodic_transform=design.meridional_channel.periodic_transform())
+        eta = np.linspace(0., 1., len(xyz_sections))
+        np.savez_compressed(directory / "spanwise_grid.npz", xyz=xyz_sections, local_span=local_span)
+        (directory / "endwall_report.json").write_text(json.dumps(endwall_report, indent=2), encoding="utf-8")
     if gmsh.isInitialized():
         raise RuntimeError("A Gmsh session is already active.")
     gmsh.initialize(["turbomoc_volume", "-v", "4"], readConfigFiles=False)
@@ -1400,6 +1419,9 @@ def volume_mesh(section, design, config, output_dir, *, progress=None):
             "coordinate_basis": "row_local_cartesian",
             "assembly": config.get("assembly"),
         }
+        if endwall_report is not None:
+            result["endwall_inflation"] = endwall_report
+            result["span_stations_basis"] = "Logical layer fractions; physical span is a local node field in spanwise_grid.npz"
         if not design.meridional_channel.is_linear:
             result["reference_radius_mm"] = design.meridional_channel.reference_radius
             result["periodic_rotation_left_to_right"] = design.meridional_channel.rotation().tolist()

@@ -81,6 +81,92 @@ def trailing_tip_data(section_map, control):
     return np.asarray(tip), float(scale * np.sin(angle))
 
 
+def _channel_end_tip_points(mapping, spans, controls=None, *, terminal_inputs=None):
+    """Evaluate eligible cap tips with the map's analytic endpoint extension.
+
+    The ordinary channel-end footprint needs no section arclength or inverse
+    interpolation tables: after that endpoint, the map follows its tangent.
+    Other footprints and reversed caps retain the general section inverse.
+    """
+    from .mapping import StreamSurfaceMap
+
+    spans = np.asarray(spans, dtype=float)
+    if type(mapping) is not StreamSurfaceMap or not np.all(
+        mapping.edges.trailing(spans) == 1.0
+    ):
+        return None
+
+    def dimensional(parameters):
+        if "_blend" in parameters:
+            return all(
+                dimensional(item["parameters"])
+                for item in parameters["_blend"]
+                if item["weight"] != 0
+            )
+        return parameters.get("specification", "dimensional") != "normalized"
+
+    if terminal_inputs is None and not all(
+        dimensional(control["thickness"]) for control in controls
+    ):
+        return None
+    body = np.asarray(mapping.point(1, spans))
+    if np.any(body[:, 1] <= 0):
+        return None
+    # _SectionInterpolator resolves ratios at their own control sections
+    # before interpolation. Only physical dimensions are used in this path.
+    if terminal_inputs is None:
+        extension = np.asarray(
+            [_cap_extension(control["thickness"], 1.0) for control in controls]
+        )
+        angle = np.asarray(
+            [
+                metal_angle(np.array([1.0]), control["camberline"])[0]
+                for control in controls
+            ]
+        )
+    else:
+        thickness, wedge, outlet = terminal_inputs
+        # Same circle radius and sweep as rounded_edge_data, evaluated in
+        # arrays after the section interpolator resolves physical dimensions.
+        half_wedge = np.deg2rad(wedge) / 2
+        cosine = np.cos(half_wedge)
+        cosine = np.where(
+            np.abs(cosine) < np.finfo(float).eps,
+            np.copysign(np.finfo(float).eps, cosine),
+            cosine,
+        )
+        extension = 0.5 * thickness / cosine * (1 - np.sin(half_wedge))
+        angle = np.deg2rad(outlet)
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        delta = extension / body[:, 1] * np.cos(angle)
+    if np.any(~np.isfinite(delta)) or np.any(delta < 0):
+        return None
+    channel_end = np.ones_like(spans)
+    endpoint = np.asarray(mapping.channel.point(channel_end, spans))
+    derivative = np.asarray(mapping.channel.derivatives(channel_end, spans)[0])
+    speed = np.linalg.norm(derivative, axis=-1)
+    if np.any(~np.isfinite(speed)) or np.any(speed <= 0):
+        return None
+    tangent = derivative / speed[:, None]
+    radial_slope = tangent[:, 1]
+    radius = endpoint[:, 1]
+    distance = np.empty_like(delta)
+    axial = radial_slope == 0
+    distance[axial] = radius[axial] * delta[axial]
+    with np.errstate(over="ignore", invalid="ignore"):
+        distance[~axial] = (
+            radius[~axial]
+            * np.expm1(radial_slope[~axial] * delta[~axial])
+            / radial_slope[~axial]
+        )
+    points = endpoint + distance[:, None] * tangent
+    points[extension == 0] = body[extension == 0]
+    if np.any(~np.isfinite(points)) or np.any(points[:, 1] <= 0):
+        # Let the established map retain its numerical-domain handling.
+        return None
+    return points
+
+
 class RakeControl:
     """One prepared trailing-edge target, independent of display sampling.
 
@@ -109,8 +195,6 @@ class RakeControl:
         self.feasibility_span_points = 0
         self.tangent = float(np.tan(np.deg2rad(self.settings["angle_deg"])))
         grid = np.linspace(0, 1, self.integration_points)
-        edge = mapping.point(1, grid)
-        speed = np.linalg.norm(mapping.derivatives(1, grid)[1], axis=-1)
         circular = any(
             _has_circular_cap(item["thickness"]) for item in config["sections"]
         )
@@ -125,15 +209,29 @@ class RakeControl:
                     np.linspace(0, 1, 129), [item["v"] for item in config["sections"]]
                 ]
             )
-            points = []
-            for span in samples:
-                section = mapping._sections.get(float(span))
-                if section is None:
-                    section = StreamSurfaceSection(mapping, float(span))
-                points.append(trailing_tip_data(section, self._control(span))[0])
+            terminal = getattr(self._control, "terminal_cap_inputs", None)
+            inputs = terminal(samples) if terminal is not None else None
+            points = (
+                _channel_end_tip_points(mapping, samples, terminal_inputs=inputs)
+                if inputs is not None
+                else None
+            )
+            if points is None:
+                controls = [self._control(span) for span in samples]
+                points = _channel_end_tip_points(mapping, samples, controls)
+            if points is None:
+                points = []
+                for span, control in zip(samples, controls):
+                    section = mapping._sections.get(float(span))
+                    if section is None:
+                        section = StreamSurfaceSection(mapping, float(span))
+                    points.append(trailing_tip_data(section, control)[0])
             curve = CubicSpline(samples, points, axis=0)
             edge = curve(grid)
             speed = np.linalg.norm(curve(grid, 1), axis=-1)
+        else:
+            edge = mapping.point(1, grid)
+            speed = np.linalg.norm(mapping.derivatives(1, grid)[1], axis=-1)
         if np.any(~np.isfinite(speed)) or np.any(speed <= 0):
             raise ValueError("Rake requires a regular meridional trailing edge.")
         cumulative = cumulative_simpson(speed / edge[:, 1], x=grid, initial=0.0)
@@ -207,7 +305,11 @@ def section_camber(section_map, control, u, integration_points, *, rake=None):
             else ["turning_location", "turning_concentration", "interpolation"]
         ),
     }
-    tip_shift = trailing_tip_data(section_map, control)[1]
+    tip_shift = (
+        trailing_tip_data(section_map, control)[1]
+        if _has_circular_cap(control["thickness"])
+        else 0.0
+    )
     nominal_end = float(theta[-1])
     if rake is not None and rake.mode == "trailing_edge":
         if np.asarray(u).ravel()[-1] != 1.0:

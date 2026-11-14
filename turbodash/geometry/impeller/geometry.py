@@ -188,6 +188,26 @@ class _SectionInterpolator:
                 np.deg2rad(self.groups["camberline"]["inlet_metal_angle_deg"])
             )
 
+    def terminal_cap_inputs(self, spans):
+        """Interpolate only the three physical inputs needed by rounded rake."""
+        thickness = self.groups["thickness"]
+        camber = self.groups["camberline"]
+        if (
+            any(self.mixed.values())
+            or thickness.get("family") != "naca"
+            or thickness.get("trailing_edge_shape", "cut_off") != "rounded"
+            or thickness.get("specification", "dimensional") != "dimensional"
+        ):
+            return None
+        fields = (
+            thickness.get("trailing_edge_thickness_m"),
+            thickness.get("trailing_edge_wedge_angle_deg"),
+            camber.get("outlet_metal_angle_deg"),
+        )
+        if any(value is None or isinstance(value, str) for value in fields):
+            return None
+        return tuple(np.interp(spans, self.spans, value) for value in fields)
+
     def __call__(self, v):
         result = {"v": float(v)}
         for group, values in self.groups.items():
@@ -507,21 +527,27 @@ def _build_section(
         (-np.sin(beta), np.cos(beta))
     )
     plus_chart, minus_chart = camber_chart + offset, camber_chart - offset
-    side_chart = np.stack((plus_chart, minus_chart))
-    source_side_u = section_map.u_from_prime(side_chart[..., 0])
-    source_plus, source_minus = _xyz(
-        section_map.point(source_side_u), side_chart[..., 1]
-    )
-    measured = np.linalg.norm(source_plus - source_minus, axis=-1)
+    if not circular:
+        # Cut-off diagnostics measure the original normal pairs before cutting.
+        # Circular sections map their completed body and cap together below.
+        side_chart = np.stack((plus_chart, minus_chart))
+        source_side_u = section_map.u_from_prime(side_chart[..., 0])
+        source_plus, source_minus = _xyz(
+            section_map.point(source_side_u), side_chart[..., 1]
+        )
+        measured = np.linalg.norm(source_plus - source_minus, axis=-1)
     source_parameters, cut_treatments = None, None
     rounded = trailing_edge_is_rounded(control["thickness"])
     if circular:
         # Evaluate the body exactly as the cut-off law, then append the
         # original explicit circle in the fixed terminal tangent frame.
-        end_beta, end_theta, _ = (camber_evaluator or section_camber)(
-            section_map, control, np.array([1.0]), integration_points, rake=rake
-        )
-        angle, azimuth = float(end_beta[0]), float(end_theta[0])
+        if u[-1] == 1.0:
+            angle, azimuth = float(beta[-1]), float(theta[-1])
+        else:
+            end_beta, end_theta, _ = (camber_evaluator or section_camber)(
+                section_map, control, np.array([1.0]), integration_points, rake=rake
+            )
+            angle, azimuth = float(end_beta[0]), float(end_theta[0])
         end_radius = float(section_map.from_prime(section_map.prime_length)[1])
         cap = _cap_offsets(control["thickness"], context, sample_u[tail] - 1)
         tangent = np.array([np.cos(angle), np.sin(angle)])

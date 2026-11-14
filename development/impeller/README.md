@@ -50,6 +50,8 @@ Scalar-law domains are validated once per input control section, without constru
 
 The [API benchmark and immutable reference workflow](benchmark/README.md) compares the archived original code with uncached and cached evaluations. Reference arrays cover nine retained-mode designs, including signed rake and modified walls. It measures the Python geometry API separately from disk exports and the web app.
 
+The [14 November performance audit](performance_20261114/README.md) compares the current parametrization with the preceding version, with and without splitters. It includes API profiles, actual 2D/3D app update timings, the focused regression fixes, and reproducible raw measurements.
+
 For use from MastersThesis, install the local Turbodash checkout into the selected thesis environment with `python -m pip install -e ../turbodash` from the MastersThesis root, then use the same imports and an explicit configuration path. No thesis source code was changed for this implementation.
 
 ## Implemented controls

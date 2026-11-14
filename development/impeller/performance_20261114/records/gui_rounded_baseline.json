@@ -1,0 +1,1326 @@
+{
+  "repository": "C:\\Users\\roagr\\git_projects\\turbodash_perf_a6ae504",
+  "commit": "a6ae504642338332936e3a81a003c39afc59a21d",
+  "config_sha256": "b07792073e1f23bb46c9c94f90ab900df1a473100d6c09c0446f1014cbe2a93e",
+  "source_sha256": {
+    "turbodash\\apps\\app_impeller\\__init__.py": "a485102f159274065375817b150f2136cda5a73bc06e7312890d3c6ffc7fe056",
+    "turbodash\\apps\\app_impeller\\__main__.py": "3189ac4b5e8ecc945757af76d334ce1e1390d26636a541b6cdad3df93850150c",
+    "turbodash\\apps\\app_impeller\\angle_handles.py": "568f54d19eb2fbc42c100a5ef2d28fc28d4a37411d045709c9d74f1e319a61bd",
+    "turbodash\\apps\\app_impeller\\app.py": "3456c96a8d749b71c9efa21eed2f9ae0746d678cc48e52b63d2add654672f109",
+    "turbodash\\apps\\app_impeller\\assets\\impeller_app.css": "f9bfbe8200774853e8bc13bb1720d051274e6a916430dd48b8011bee0b019fbc",
+    "turbodash\\apps\\app_impeller\\assets\\impeller_geometry_plots.css": "17c34f8378ebb5fc09925fe3541cf1381301d2a5fc74a54e3d46164cc5d15ff3",
+    "turbodash\\apps\\app_impeller\\assets\\impeller_geometry_plots.js": "1e6e94564fda207fd909404ad6bfdd42022b1d5e4cec081baf1580ffe66be258",
+    "turbodash\\apps\\app_impeller\\assets\\impeller_inspector.js": "3c6af18c2fde49260876f38c53099c7d2eadb487ef43388bf6817ce60e0afc05",
+    "turbodash\\apps\\app_impeller\\assets\\impeller_meridional_plot.js": "85777fa456e79b2e35b4965a68de35233a009dc489a5797a548d2ef5664eb72f",
+    "turbodash\\apps\\app_impeller\\assets\\impeller_mesh_views.js": "45599a4994929656c98ab7e1953f98232c25f05b0450b0d05f61d9647539f16a",
+    "turbodash\\apps\\app_impeller\\assets\\impeller_meshing.css": "9f8e26ca9fd2f6abc68ade3188fa774c19a139970e80b4b27804e4a47769554f",
+    "turbodash\\apps\\app_impeller\\assets\\impeller_meshing_state.js": "6f1af10e24ca909b3fdd554c4d7cd215a8ccf0ab80864897debf41a289a8e268",
+    "turbodash\\apps\\app_impeller\\assets\\impeller_state.js": "7aaa1f6ba9b86a9eefdb68553fe6395e51a636192a985719af23feddeb763064",
+    "turbodash\\apps\\app_impeller\\assets\\impeller_tooltips.js": "58d603c836c7ea460394df46abd8ec860d95d6e9001e66c8fb992b3febf7a7c2",
+    "turbodash\\apps\\app_impeller\\assets\\metal_angle_handles.js": "738ab419044dad470666d50c420032da589da8268875d75589afd28434cd8a41",
+    "turbodash\\apps\\app_impeller\\controls.py": "a31207b15ad11291fe729051d633bf24994d20a1b89c8942eb5084e9ba67a550",
+    "turbodash\\apps\\app_impeller\\layout.py": "21ba321a92285a16a3e4c5d1fee0363338241425ee83756723128d25a8384116",
+    "turbodash\\apps\\app_impeller\\meshing.py": "eacc0ba6cfe002736c2de841af123247c2abf2f148d98aebac945032f6f9ae99",
+    "turbodash\\apps\\app_impeller\\meshing_view.py": "7c24c086175de0aaf56d232aaad3e00aefe8b1630b9562df22bc54aaa5c8794d",
+    "turbodash\\apps\\app_impeller\\model.py": "c06881b8c2fbcf1114526bb79d523141759a1c5411c50fc29cb08d892881b93c",
+    "turbodash\\apps\\app_impeller\\plots.py": "a0e4ed5ecbabe67d7a4e939311b6ba059ac1d1eae7cab8b948fe93de0ce18ec1",
+    "turbodash\\apps\\app_impeller\\profile_view.py": "b942fcb501e37847a9a95d46fc9877b5743a05bce96c345c080e02b0022737b7",
+    "turbodash\\apps\\app_impeller\\thickness_controls.py": "31ce282c2be087663e4df8a67d9700ed59bb3e50e69920a7539d6b7662d17013",
+    "turbodash\\apps\\app_impeller\\thickness_handles.py": "1f01012af0de9a598d8787d68fe560ab86cd7b3b2ff69808c0d1e8bcbae8f37f",
+    "turbodash\\apps\\app_impeller\\viewer.py": "e62d5f7c5628a4bb98698f8cb5d73d11935a36dea7f9a0300ad207503ef978a6",
+    "turbodash\\apps\\app_impeller\\wall_handles.py": "6f421b535daf3954de9e6c9a278849405cdb07452e82d8f158a4e8d05bc08765",
+    "turbodash\\apps\\app_impeller\\walls.py": "c8bf7d417efc2a98eb9359f28241d1c62aa8fffd2f47e9c486d5c68b2d921d30",
+    "turbodash\\geometry\\blade_parametrization\\__init__.py": "72133272615c41b2a1f0cb6ffedeb098a190b747a20b96355a5c459061503b50",
+    "turbodash\\geometry\\blade_parametrization\\analysis.py": "60985ac8460134087fd38e10d7dd96eaa69c3f18aff27022b322f324936beab0",
+    "turbodash\\geometry\\blade_parametrization\\edges.py": "88d0853d0b5e2a441ae6d3fa42c03f3b407edc0208bb8c1cf2b7e88f505e4b46",
+    "turbodash\\geometry\\blade_parametrization\\geometry.py": "7b4a8ba963d898a436b979ac2214737a290b213ba69d4220d6e4e2a569e7683e",
+    "turbodash\\geometry\\blade_parametrization\\meshing.py": "160045bd2e0048518e12a1d53518ca6d497e6ae42d527554946e4791c4680a72",
+    "turbodash\\geometry\\blade_parametrization\\naca.py": "81a649e84bb688205120ebcccdd1e0095874817b4822cc65d4e65dca726e6937",
+    "turbodash\\geometry\\blade_parametrization\\parameters.py": "bb31ed54415f54f81b7883283d73c9043dfff7fbe1eb2d7aeb5c62286b4529b1",
+    "turbodash\\geometry\\blade_parametrization\\passage.py": "ca585ac73bf817588c7f83fdd22ec6d7c5cc085610263c051b8c003c7c11637f",
+    "turbodash\\geometry\\blade_parametrization\\plots.py": "f1b067b53b00dcb7119532d927024b01c01d2bf17eefbd4e24c06543709bfd79",
+    "turbodash\\geometry\\blade_parametrization\\thickness.py": "38f20ae9731f3ed6c07f042e917ade5073b2ec50532882bee145698e9adb3f72",
+    "turbodash\\geometry\\blade_parametrization\\thickness_models.py": "9e4e0d98523547750bcf8c52558d02b86ef2da1250d51beef5dd9d5ec4f7be1d",
+    "turbodash\\geometry\\blade_parametrization\\turbomoc_adapter.py": "6e13e25bd5c4b5695e47d0c7f48628ca807ab7c6cef8acd1762ed2d6adca6c01",
+    "turbodash\\geometry\\blade_parametrization\\turning.py": "36f666dbd9deb26e5414047b89bac4e0b9e1175d913db5b5efb38e4a89796a1a",
+    "turbodash\\geometry\\impeller\\__init__.py": "64df4ccc39be9ac10441fb5a6385aa6dea9b3278b8ae030dea5aad964ab64820",
+    "turbodash\\geometry\\impeller\\angles.py": "6978984396e9bf9396bd7be0d4c9771ada438189778c63cb02acbd07ba5b90b0",
+    "turbodash\\geometry\\impeller\\backface.py": "3f150b16438c6d99dca1d226e5db5653fecb45952a736ac533b0bf7d19c5314a",
+    "turbodash\\geometry\\impeller\\config.py": "059d012e19aa87c3c6b4371452faa3896641f224880212258712a3e66f207b90",
+    "turbodash\\geometry\\impeller\\disk.py": "ea0fd66e577c0839e58f56317b51ed5ec51d4c0193baca600cf7da339c0bf44f",
+    "turbodash\\geometry\\impeller\\geometry.py": "2a84054436dd147e5481b6af1e5710d4a5efd8254f6849e62336d4bc77f9f7e6",
+    "turbodash\\geometry\\impeller\\mapping.py": "60eb461cf6e3dfa2db44e57572b818c45c57d3da272c557f60c0db457703bbba",
+    "turbodash\\geometry\\impeller\\meanline.py": "7cfd5eaad556755921977a655793ee8726836ffbfc1fe9f1213f812501a24615",
+    "turbodash\\geometry\\impeller\\meridional\\__init__.py": "5da1cb10ccb8cca532a33398ba28a826f37238b104564df209dc128f4ef75e1f",
+    "turbodash\\geometry\\impeller\\meridional\\blades.py": "79ec2c2910264fb885a809ee4cbc45ca5ed4391a0b157e37bc09b3effe9298fa",
+    "turbodash\\geometry\\impeller\\meridional\\channel.py": "052c9fa93953fcca989765ff61adc0b8c64361ff08f14be78673152fde00453b",
+    "turbodash\\geometry\\impeller\\meridional\\curves.py": "caaf454c5888d01142fc0abf3d27fca97235a418ae4de7ff2a672db7e0864599",
+    "turbodash\\geometry\\impeller\\meridional\\editing.py": "cc34996996fd0763e4d40a9b52a08923608094a09f72a305ba7559ffd4793ea9",
+    "turbodash\\geometry\\impeller\\meridional\\parameters.py": "cacd37d83739aa9601c4190031623c22567eff4a97747ccd08935b8d6264ed53",
+    "turbodash\\geometry\\impeller\\mesh_domain.py": "dfc63913fcb46b5a72acf9bccd4d854a1aa5a20df61be5259205ef3a11fe5296",
+    "turbodash\\geometry\\impeller\\meshing.py": "8edb4b61087f25fde7048a0b509535af53c06fb0d6a5b22868aaa9020dfbea5e",
+    "turbodash\\geometry\\impeller\\nose.py": "226b0eaec27f56cfed1dc6cae7ddd1eb744df259d496ad98f78c359148c1cb90",
+    "turbodash\\geometry\\impeller\\output.py": "395d69d34f01700155d7044f790865dbb8e4298353af53a09f9f4cc003d4075b",
+    "turbodash\\geometry\\impeller\\printing.py": "3ad8df43dad5b7fe5973fbf0d3373feda5da626421db55307471a2b3f22b52ef",
+    "turbodash\\geometry\\impeller\\rake.py": "6de92ac3a24a5a34dcf1e834c819786bbc9c4f5eba1d747dd0ad2eb85447519f",
+    "turbodash\\geometry\\impeller\\report.py": "5436467d5e8ebb50fd9c16da4cefe4a3f05b25d2585a5131feabf6423054ca8d",
+    "turbodash\\geometry\\impeller\\splitters.py": "c860c2f341d4b03b443561bb85a28d7ef194fd7d2f2e9ff5f19bbfe088599f97",
+    "turbodash\\visualization\\assets\\impeller_viewer.css": "be95047e0b1bcd0c7fdb443ceaf493bca8402c9229d6f3f2ec27e8fa24daf502",
+    "turbodash\\visualization\\assets\\impeller_viewer.js": "62293fe58dffa141a27e54ec04c6ebf833bebbe567490828ca50710eb4c73758"
+  },
+  "environment": {
+    "python": "3.13.2 (tags/v3.13.2:4f8bb39, Feb  4 2025, 15:23:48) [MSC v.1942 64 bit (AMD64)]",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "logical_cpus": 28,
+    "graphics": "headless Edge / SwiftShader",
+    "viewport": [
+      1600,
+      1500
+    ],
+    "browser": "157.0.4341.46"
+  },
+  "method": {
+    "cpu_profile": null,
+    "start": "Native input blur capture immediately before the committed typed edit callback; filling/typing excluded.",
+    "end": "All four matching accepted 2D plots rendered plus two animation frames; then that 2D presentation proxy and a matching 3D renderer draw plus two animation frames. These are presentation proxies, not physical scan-out measurements.",
+    "requests": "Loopback HTTP; production app callback split between geometry/figures evaluation and independent viewer payload; no throttling.",
+    "server_stages": "Inclusive request wall times; nested stages must not be summed. Python imports and first app construction are reported separately.",
+    "decode": "Response headers to JSON promise completion includes transfer, scheduling and parsing; it is not isolated parser time.",
+    "cache": "One discarded warmup per edit kind, then unique values, so completed geometry result cache cannot skip measured builds. Meridional preparation stays warm for angle/thickness edits; channel edits invalidate it.",
+    "repeat_policy": "Measurements intended to run sequentially, without concurrent benchmark batches."
+  },
+  "cases": [
+    {
+      "name": "angle",
+      "splitters": false,
+      "edge": "rounded",
+      "path": "sections.0.camberline.inlet_metal_angle_deg",
+      "samples": [
+        {
+          "path": "sections.0.camberline.inlet_metal_angle_deg",
+          "start": 4418,
+          "requests": [
+            {
+              "start": 4488.899999991059,
+              "headers": 4949.199999988079,
+              "server_ms": 457.40259999001864,
+              "stages": {
+                "build_impeller": 40.27560001122765,
+                "build_disk": 28.132799998275004,
+                "validate_config": 74.89099999656901,
+                "build_figures": 175.95850001089275,
+                "metric_cards": 0.1421999913873151,
+                "meridional_overlay": 18.574199988506734,
+                "evaluate": 269.6993999998085
+              },
+              "bytes": 6347016,
+              "output": "impeller-evaluation.data",
+              "jsonStart": 4949.29999999702,
+              "jsonEnd": 4972.29999999702
+            },
+            {
+              "start": 5047.79999999702,
+              "headers": 5334.699999988079,
+              "server_ms": 2.3916999925859272,
+              "stages": {},
+              "bytes": 251,
+              "output": "..impeller-mesh-job.data...impeller-mesh-status.data...impeller-mesh-poll.disabled...impeller-mesh-current.data..",
+              "jsonStart": 5334.699999988079,
+              "jsonEnd": 5349.699999988079
+            },
+            {
+              "start": 5344.899999991059,
+              "headers": 5482.5,
+              "server_ms": 87.94669999042526,
+              "stages": {
+                "validate_config": 4.898799990769476,
+                "viewer_payload": 61.77100000786595,
+                "preview": 66.82710000313818
+              },
+              "bytes": 1051934,
+              "output": "impeller-preview-evaluation.data",
+              "jsonStart": 5482.5,
+              "jsonEnd": 5498
+            },
+            {
+              "start": 5361.399999991059,
+              "headers": 5396,
+              "server_ms": 0.4926000110572204,
+              "stages": {},
+              "bytes": 281,
+              "output": "impeller-mesh-plot-result.data",
+              "jsonStart": 5396,
+              "jsonEnd": 5396.5
+            },
+            {
+              "start": 5364,
+              "headers": 5396,
+              "server_ms": 0.5073000065749511,
+              "stages": {},
+              "bytes": 313,
+              "output": "impeller-mesh-inspection-result.data",
+              "jsonStart": 5396,
+              "jsonEnd": 5403
+            },
+            {
+              "start": 5368.29999999702,
+              "headers": 5396.0999999940395,
+              "server_ms": 0.28279999969527125,
+              "stages": {},
+              "bytes": 53,
+              "output": "mesh_layer.max",
+              "jsonStart": 5396.199999988079,
+              "jsonEnd": 5409.5999999940395
+            },
+            {
+              "start": 5370.5999999940395,
+              "headers": 5396.199999988079,
+              "server_ms": 0.30519999563694,
+              "stages": {},
+              "bytes": 226,
+              "output": "..mesh_axis.disabled...mesh_fraction.disabled...mesh_layer.disabled...mesh_worst_count.disabled...mesh_threshold.disabled...mesh_metric.disabled..",
+              "jsonStart": 5396.199999988079,
+              "jsonEnd": 5413.399999991059
+            },
+            {
+              "start": 5461,
+              "headers": 5491.29999999702,
+              "server_ms": 0.4535000043688342,
+              "stages": {},
+              "bytes": 28,
+              "output": "..mesh-vtk-rows.options...mesh-vtk-rows.value...mesh-vtk-copy-controls.children..",
+              "jsonStart": 5491.29999999702,
+              "jsonEnd": 5504.79999999702
+            },
+            {
+              "start": 5464.79999999702,
+              "headers": 5497.79999999702,
+              "server_ms": 0.35230000503361225,
+              "stages": {},
+              "bytes": 61,
+              "output": "mesh-vtk-legend.children",
+              "jsonStart": 5497.899999991059,
+              "jsonEnd": 5550.0999999940395
+            }
+          ],
+          "plots": {
+            "angles": 5295.0999999940395,
+            "thickness": 5302,
+            "profiles": 5308.79999999702,
+            "meridional": 5330.29999999702
+          },
+          "editStart": 4433.0999999940395,
+          "editReturn": 4458.399999991059,
+          "revision": 2,
+          "accept": 5007.0999999940395,
+          "fingerprint": "a227223a9bd9cf919b93e93e3c33ffb533f1ca290b92fab30fd221d4d0077986",
+          "packetUpdate": 5050.29999999702,
+          "graphComplete": 5680.199999988079,
+          "viewerUpdateStart": 5603.399999991059,
+          "viewerUpdateEnd": 5624,
+          "viewerDraw": 5684.5,
+          "complete": 5876.5,
+          "value": -32.58357397044923,
+          "longtasks": [
+            {
+              "start": 5068.5,
+              "duration": 263
+            }
+          ]
+        },
+        {
+          "path": "sections.0.camberline.inlet_metal_angle_deg",
+          "start": 5984.899999991059,
+          "requests": [
+            {
+              "start": 6071.79999999702,
+              "headers": 6637.5,
+              "server_ms": 562.3087000130909,
+              "stages": {
+                "build_impeller": 44.89570000441745,
+                "build_disk": 23.675700009334832,
+                "validate_config": 76.06069999746978,
+                "build_figures": 174.44989999057725,
+                "metric_cards": 0.12789999891538173,
+                "meridional_overlay": 25.872400001389906,
+                "evaluate": 276.6482999868458
+              },
+              "bytes": 6346689,
+              "output": "impeller-evaluation.data",
+              "jsonStart": 6637.5,
+              "jsonEnd": 6664.0999999940395
+            },
+            {
+              "start": 6708.79999999702,
+              "headers": 6778.5999999940395,
+              "server_ms": 2.740700001595542,
+              "stages": {},
+              "bytes": 251,
+              "output": "..impeller-mesh-job.data...impeller-mesh-status.data...impeller-mesh-poll.disabled...impeller-mesh-current.data..",
+              "jsonStart": 6778.5999999940395,
+              "jsonEnd": 6782.29999999702
+            },
+            {
+              "start": 6790.5999999940395,
+              "headers": 6820.899999991059,
+              "server_ms": 0.5917999951634556,
+              "stages": {},
+              "bytes": 281,
+              "output": "impeller-mesh-plot-result.data",
+              "jsonStart": 6821,
+              "jsonEnd": 6834.5
+            },
+            {
+              "start": 6793.699999988079,
+              "headers": 6827.399999991059,
+              "server_ms": 0.502600014442578,
+              "stages": {},
+              "bytes": 313,
+              "output": "impeller-mesh-inspection-result.data",
+              "jsonStart": 6827.399999991059,
+              "jsonEnd": 6869.399999991059
+            },
+            {
+              "start": 6798,
+              "headers": 6827.5,
+              "server_ms": 0.2938000106951222,
+              "stages": {},
+              "bytes": 53,
+              "output": "mesh_layer.max",
+              "jsonStart": 6827.5,
+              "jsonEnd": 6883.79999999702
+            },
+            {
+              "start": 6800.29999999702,
+              "headers": 6827.5999999940395,
+              "server_ms": 0.26529999740887433,
+              "stages": {},
+              "bytes": 226,
+              "output": "..mesh_axis.disabled...mesh_fraction.disabled...mesh_layer.disabled...mesh_worst_count.disabled...mesh_threshold.disabled...mesh_metric.disabled..",
+              "jsonStart": 6827.5999999940395,
+              "jsonEnd": 6888.399999991059
+            },
+            {
+              "start": 6829.5,
+              "headers": 6958.899999991059,
+              "server_ms": 103.93840000324417,
+              "stages": {
+                "validate_config": 5.696899999747984,
+                "viewer_payload": 63.711399998283014,
+                "preview": 69.56970000464935
+              },
+              "bytes": 1051895,
+              "output": "impeller-preview-evaluation.data",
+              "jsonStart": 6958.899999991059,
+              "jsonEnd": 6968.199999988079
+            },
+            {
+              "start": 6924.699999988079,
+              "headers": 6959,
+              "server_ms": 0.497499990160577,
+              "stages": {},
+              "bytes": 28,
+              "output": "..mesh-vtk-rows.options...mesh-vtk-rows.value...mesh-vtk-copy-controls.children..",
+              "jsonStart": 6959,
+              "jsonEnd": 6978
+            },
+            {
+              "start": 6927.79999999702,
+              "headers": 6961.0999999940395,
+              "server_ms": 0.3243999963160604,
+              "stages": {},
+              "bytes": 61,
+              "output": "mesh-vtk-legend.children",
+              "jsonStart": 6961.199999988079,
+              "jsonEnd": 6989.0999999940395
+            }
+          ],
+          "plots": {
+            "profiles": 6734.899999991059,
+            "angles": 6741.899999991059,
+            "thickness": 6749.699999988079,
+            "meridional": 6771.699999988079
+          },
+          "editStart": 6015.199999988079,
+          "editReturn": 6039.399999991059,
+          "revision": 3,
+          "accept": 6693.5999999940395,
+          "fingerprint": "e983862c37290ee0f548bd344a6c029eb96bd2717bd371c0454522aa5ead9eca",
+          "packetUpdate": 6710.899999991059,
+          "graphComplete": 7149.79999999702,
+          "viewerUpdateStart": 7059.29999999702,
+          "viewerUpdateEnd": 7082.5,
+          "viewerDraw": 7153.399999991059,
+          "complete": 7360.199999988079,
+          "value": -32.552573970449224,
+          "longtasks": []
+        },
+        {
+          "path": "sections.0.camberline.inlet_metal_angle_deg",
+          "start": 7468.29999999702,
+          "requests": [
+            {
+              "start": 7560.399999991059,
+              "headers": 8181.699999988079,
+              "server_ms": 618.180300007225,
+              "stages": {
+                "build_impeller": 47.97830000461545,
+                "build_disk": 23.37890000490006,
+                "validate_config": 78.91159999417141,
+                "build_figures": 160.2800999971805,
+                "metric_cards": 0.1196000084746629,
+                "meridional_overlay": 16.08940000005532,
+                "evaluate": 255.51350000023376
+              },
+              "bytes": 6347045,
+              "output": "impeller-evaluation.data",
+              "jsonStart": 8181.699999988079,
+              "jsonEnd": 8206.79999999702
+            },
+            {
+              "start": 8284.89999999106,
+              "headers": 8659.89999999106,
+              "server_ms": 2.7258000045549124,
+              "stages": {},
+              "bytes": 251,
+              "output": "..impeller-mesh-job.data...impeller-mesh-status.data...impeller-mesh-poll.disabled...impeller-mesh-current.data..",
+              "jsonStart": 8660,
+              "jsonEnd": 8679.59999999404
+            },
+            {
+              "start": 8673.79999999702,
+              "headers": 8867.79999999702,
+              "server_ms": 98.12460000102874,
+              "stages": {
+                "validate_config": 10.115299999597482,
+                "viewer_payload": 61.920899999677204,
+                "preview": 72.18649999413174
+              },
+              "bytes": 1051712,
+              "output": "impeller-preview-evaluation.data",
+              "jsonStart": 8867.79999999702,
+              "jsonEnd": 8886.79999999702
+            },
+            {
+              "start": 8693.79999999702,
+              "headers": 8731.79999999702,
+              "server_ms": 0.5438999942271039,
+              "stages": {},
+              "bytes": 281,
+              "output": "impeller-mesh-plot-result.data",
+              "jsonStart": 8731.79999999702,
+              "jsonEnd": 8732.5
+            },
+            {
+              "start": 8698.199999988079,
+              "headers": 8731.89999999106,
+              "server_ms": 0.5379999929573387,
+              "stages": {},
+              "bytes": 313,
+              "output": "impeller-mesh-inspection-result.data",
+              "jsonStart": 8732,
+              "jsonEnd": 8737.89999999106
+            },
+            {
+              "start": 8703.89999999106,
+              "headers": 8732,
+              "server_ms": 0.2997999981744215,
+              "stages": {},
+              "bytes": 53,
+              "output": "mesh_layer.max",
+              "jsonStart": 8732,
+              "jsonEnd": 8743.39999999106
+            },
+            {
+              "start": 8706.699999988079,
+              "headers": 8732,
+              "server_ms": 0.31829999352339655,
+              "stages": {},
+              "bytes": 226,
+              "output": "..mesh_axis.disabled...mesh_fraction.disabled...mesh_layer.disabled...mesh_worst_count.disabled...mesh_threshold.disabled...mesh_metric.disabled..",
+              "jsonStart": 8732,
+              "jsonEnd": 8749.59999999404
+            },
+            {
+              "start": 8834.199999988079,
+              "headers": 8877.699999988079,
+              "server_ms": 0.5636999994749203,
+              "stages": {},
+              "bytes": 28,
+              "output": "..mesh-vtk-rows.options...mesh-vtk-rows.value...mesh-vtk-copy-controls.children..",
+              "jsonStart": 8877.79999999702,
+              "jsonEnd": 8896.5
+            },
+            {
+              "start": 8839.39999999106,
+              "headers": 8886.59999999404,
+              "server_ms": 0.3730000025825575,
+              "stages": {},
+              "bytes": 61,
+              "output": "mesh-vtk-legend.children",
+              "jsonStart": 8886.59999999404,
+              "jsonEnd": 8942.09999999404
+            }
+          ],
+          "plots": {
+            "angles": 8603.39999999106,
+            "thickness": 8613.59999999404,
+            "profiles": 8622.39999999106,
+            "meridional": 8653.09999999404
+          },
+          "editStart": 7498,
+          "editReturn": 7521.199999988079,
+          "revision": 4,
+          "accept": 8233.89999999106,
+          "fingerprint": "15cd64de0865e59bbba8d03cca63725992c19a67d38b14bfe238e8564ca81321",
+          "packetUpdate": 8289,
+          "graphComplete": 9060.89999999106,
+          "viewerUpdateStart": 8994.59999999404,
+          "viewerUpdateEnd": 9018.39999999106,
+          "viewerDraw": 9067.79999999702,
+          "complete": 9268.29999999702,
+          "value": -32.521573970449225,
+          "longtasks": [
+            {
+              "start": 8305.29999999702,
+              "duration": 351
+            },
+            {
+              "start": 8766,
+              "duration": 61
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "total": {
+          "n": 3,
+          "median_ms": 1458.5,
+          "min_ms": 1375.2999999970198,
+          "max_ms": 1800.0,
+          "p10_ms": 1391.9399999976158,
+          "p90_ms": 1731.7
+        },
+        "plots": {
+          "n": 3,
+          "median_ms": 1262.199999988079,
+          "min_ms": 1164.9000000059605,
+          "max_ms": 1592.5999999940395,
+          "p10_ms": 1184.3600000023841,
+          "p90_ms": 1526.5199999928475
+        },
+        "accept": {
+          "n": 3,
+          "median_ms": 708.7000000029802,
+          "min_ms": 589.0999999940395,
+          "max_ms": 765.5999999940395,
+          "p10_ms": 613.0199999958277,
+          "p90_ms": 754.2199999958277
+        },
+        "client_edit": {
+          "n": 3,
+          "median_ms": 24.200000002980232,
+          "min_ms": 23.19999998807907,
+          "max_ms": 25.299999997019768,
+          "p10_ms": 23.399999991059303,
+          "p90_ms": 25.07999999821186
+        },
+        "viewer_update": {
+          "n": 3,
+          "median_ms": 23.200000002980232,
+          "min_ms": 20.600000008940697,
+          "max_ms": 23.799999997019768,
+          "p10_ms": 21.120000007748605,
+          "p90_ms": 23.679999998211862
+        },
+        "viewer_draw_from_edit": {
+          "n": 3,
+          "median_ms": 1266.5,
+          "min_ms": 1168.5,
+          "max_ms": 1599.5,
+          "p10_ms": 1188.1,
+          "p90_ms": 1532.9
+        },
+        "edit_to_request": {
+          "n": 3,
+          "median_ms": 86.90000000596046,
+          "min_ms": 70.8999999910593,
+          "max_ms": 92.09999999403954,
+          "p10_ms": 74.09999999403954,
+          "p90_ms": 91.05999999642373
+        },
+        "longtask_duration": {
+          "n": 3,
+          "median_ms": 263,
+          "min_ms": 0,
+          "max_ms": 412,
+          "p10_ms": 52.6,
+          "p90_ms": 382.2
+        },
+        "evaluation_server": {
+          "n": 3,
+          "median_ms": 562.3087000130909,
+          "min_ms": 457.40259999001864,
+          "max_ms": 618.180300007225,
+          "p10_ms": 478.3838199946331,
+          "p90_ms": 607.0059800083982
+        },
+        "evaluation_request_headers": {
+          "n": 3,
+          "median_ms": 565.7000000029802,
+          "min_ms": 460.29999999701977,
+          "max_ms": 621.2999999970198,
+          "p10_ms": 481.3799999982119,
+          "p90_ms": 610.1799999982119
+        },
+        "evaluation_decode": {
+          "n": 3,
+          "median_ms": 25.100000008940697,
+          "min_ms": 23.100000008940697,
+          "max_ms": 26.599999994039536,
+          "p10_ms": 23.500000008940695,
+          "p90_ms": 26.299999997019768
+        },
+        "evaluation_build_disk": {
+          "n": 3,
+          "median_ms": 23.675700009334832,
+          "min_ms": 23.37890000490006,
+          "max_ms": 28.132799998275004,
+          "p10_ms": 23.438260005787015,
+          "p90_ms": 27.24138000048697
+        },
+        "evaluation_metric_cards": {
+          "n": 3,
+          "median_ms": 0.12789999891538173,
+          "min_ms": 0.1196000084746629,
+          "max_ms": 0.1421999913873151,
+          "p10_ms": 0.12126000656280667,
+          "p90_ms": 0.13933999289292842
+        },
+        "evaluation_evaluate": {
+          "n": 3,
+          "median_ms": 269.6993999998085,
+          "min_ms": 255.51350000023376,
+          "max_ms": 276.6482999868458,
+          "p10_ms": 258.3506800001487,
+          "p90_ms": 275.25851998943835
+        },
+        "evaluation_validate_config": {
+          "n": 3,
+          "median_ms": 76.06069999746978,
+          "min_ms": 74.89099999656901,
+          "max_ms": 78.91159999417141,
+          "p10_ms": 75.12493999674916,
+          "p90_ms": 78.34141999483109
+        },
+        "evaluation_build_impeller": {
+          "n": 3,
+          "median_ms": 44.89570000441745,
+          "min_ms": 40.27560001122765,
+          "max_ms": 47.97830000461545,
+          "p10_ms": 41.19962000986561,
+          "p90_ms": 47.36178000457585
+        },
+        "evaluation_meridional_overlay": {
+          "n": 3,
+          "median_ms": 18.574199988506734,
+          "min_ms": 16.08940000005532,
+          "max_ms": 25.872400001389906,
+          "p10_ms": 16.586359997745603,
+          "p90_ms": 24.41275999881327
+        },
+        "evaluation_build_figures": {
+          "n": 3,
+          "median_ms": 174.44989999057725,
+          "min_ms": 160.2800999971805,
+          "max_ms": 175.95850001089275,
+          "p10_ms": 163.11405999585986,
+          "p90_ms": 175.65678000682965
+        },
+        "preview_server": {
+          "n": 3,
+          "median_ms": 98.12460000102874,
+          "min_ms": 87.94669999042526,
+          "max_ms": 103.93840000324417,
+          "p10_ms": 89.98227999254595,
+          "p90_ms": 102.77564000280108
+        },
+        "preview_request_headers": {
+          "n": 3,
+          "median_ms": 137.6000000089407,
+          "min_ms": 129.3999999910593,
+          "max_ms": 194.0,
+          "p10_ms": 131.0399999946356,
+          "p90_ms": 182.72000000178815
+        },
+        "preview_decode": {
+          "n": 3,
+          "median_ms": 15.5,
+          "min_ms": 9.299999997019768,
+          "max_ms": 19.0,
+          "p10_ms": 10.539999997615814,
+          "p90_ms": 18.3
+        },
+        "preview_preview": {
+          "n": 3,
+          "median_ms": 69.56970000464935,
+          "min_ms": 66.82710000313818,
+          "max_ms": 72.18649999413174,
+          "p10_ms": 67.37562000344042,
+          "p90_ms": 71.66313999623526
+        },
+        "preview_validate_config": {
+          "n": 3,
+          "median_ms": 5.696899999747984,
+          "min_ms": 4.898799990769476,
+          "max_ms": 10.115299999597482,
+          "p10_ms": 5.058419992565177,
+          "p90_ms": 9.231619999627583
+        },
+        "preview_viewer_payload": {
+          "n": 3,
+          "median_ms": 61.920899999677204,
+          "min_ms": 61.77100000786595,
+          "max_ms": 63.711399998283014,
+          "p10_ms": 61.8009800062282,
+          "p90_ms": 63.35329999856185
+        }
+      },
+      "response_bytes": {
+        "evaluation": 6347016,
+        "preview": 1051895
+      }
+    },
+    {
+      "name": "angle",
+      "splitters": true,
+      "edge": "rounded",
+      "path": "sections.0.camberline.inlet_metal_angle_deg",
+      "samples": [
+        {
+          "path": "sections.0.camberline.inlet_metal_angle_deg",
+          "start": 5182.899999991059,
+          "requests": [
+            {
+              "start": 5289.699999988079,
+              "headers": 6216.5,
+              "server_ms": 923.8443000067491,
+              "stages": {
+                "build_impeller": 118.99089999496937,
+                "build_disk": 176.32210000010673,
+                "validate_config": 305.1014000084251,
+                "build_figures": 285.4540999978781,
+                "metric_cards": 0.2905000001192093,
+                "meridional_overlay": 62.665300007211044,
+                "evaluate": 653.531899995869
+              },
+              "bytes": 7143227,
+              "output": "impeller-evaluation.data",
+              "jsonStart": 6216.5,
+              "jsonEnd": 6244.29999999702
+            },
+            {
+              "start": 6289.0999999940395,
+              "headers": 6371,
+              "server_ms": 2.7608999953372404,
+              "stages": {},
+              "bytes": 251,
+              "output": "..impeller-mesh-job.data...impeller-mesh-status.data...impeller-mesh-poll.disabled...impeller-mesh-current.data..",
+              "jsonStart": 6371,
+              "jsonEnd": 6374.79999999702
+            },
+            {
+              "start": 6384.399999991059,
+              "headers": 6426.5,
+              "server_ms": 0.6117999873822555,
+              "stages": {},
+              "bytes": 281,
+              "output": "impeller-mesh-plot-result.data",
+              "jsonStart": 6426.5,
+              "jsonEnd": 6449.0999999940395
+            },
+            {
+              "start": 6388.699999988079,
+              "headers": 6435.29999999702,
+              "server_ms": 0.5332000000635162,
+              "stages": {},
+              "bytes": 313,
+              "output": "impeller-mesh-inspection-result.data",
+              "jsonStart": 6435.29999999702,
+              "jsonEnd": 6504.79999999702
+            },
+            {
+              "start": 6394.5,
+              "headers": 6435.5,
+              "server_ms": 0.31289999606087804,
+              "stages": {},
+              "bytes": 53,
+              "output": "mesh_layer.max",
+              "jsonStart": 6435.5,
+              "jsonEnd": 6523.5
+            },
+            {
+              "start": 6397.5,
+              "headers": 6435.5999999940395,
+              "server_ms": 0.3119000029982999,
+              "stages": {},
+              "bytes": 226,
+              "output": "..mesh_axis.disabled...mesh_fraction.disabled...mesh_layer.disabled...mesh_worst_count.disabled...mesh_threshold.disabled...mesh_metric.disabled..",
+              "jsonStart": 6435.5999999940395,
+              "jsonEnd": 6531.399999991059
+            },
+            {
+              "start": 6439.5,
+              "headers": 6748.5999999940395,
+              "server_ms": 276.8447999987984,
+              "stages": {
+                "validate_config": 10.74460000381805,
+                "viewer_payload": 186.95909999951255,
+                "preview": 197.7210000040941
+              },
+              "bytes": 1721488,
+              "output": "impeller-preview-evaluation.data",
+              "jsonStart": 6748.5999999940395,
+              "jsonEnd": 6762.0999999940395
+            },
+            {
+              "start": 6587.0999999940395,
+              "headers": 6648.29999999702,
+              "server_ms": 0.6017999985488132,
+              "stages": {},
+              "bytes": 28,
+              "output": "..mesh-vtk-rows.options...mesh-vtk-rows.value...mesh-vtk-copy-controls.children..",
+              "jsonStart": 6648.29999999702,
+              "jsonEnd": 6655.79999999702
+            },
+            {
+              "start": 6592.29999999702,
+              "headers": 6653.899999991059,
+              "server_ms": 0.50149999151472,
+              "stages": {},
+              "bytes": 61,
+              "output": "mesh-vtk-legend.children",
+              "jsonStart": 6653.899999991059,
+              "jsonEnd": 6674.399999991059
+            }
+          ],
+          "plots": {
+            "profiles": 6319.199999988079,
+            "angles": 6329.79999999702,
+            "thickness": 6338.899999991059,
+            "meridional": 6362.899999991059
+          },
+          "editStart": 5208.899999991059,
+          "editReturn": 5245.5,
+          "revision": 2,
+          "accept": 6272.29999999702,
+          "fingerprint": "6b17e2ace1033ed3ea12a027bddd4ab66632f2ee5e76e4a1b845a2ed994c50e1",
+          "packetUpdate": 6291.399999991059,
+          "graphComplete": 6809.399999991059,
+          "viewerUpdateStart": 6868.5,
+          "viewerUpdateEnd": 6911.399999991059,
+          "viewerDraw": 6919.29999999702,
+          "complete": 7271.0999999940395,
+          "value": -32.58357397044923,
+          "longtasks": [
+            {
+              "start": 5202.0999999940395,
+              "duration": 60
+            },
+            {
+              "start": 6309.399999991059,
+              "duration": 55
+            }
+          ]
+        },
+        {
+          "path": "sections.0.camberline.inlet_metal_angle_deg",
+          "start": 7416.79999999702,
+          "requests": [
+            {
+              "start": 7552.199999988079,
+              "headers": 8151,
+              "server_ms": 594.7646999993594,
+              "stages": {
+                "build_impeller": 101.05499999190215,
+                "build_disk": 22.838499993667938,
+                "validate_config": 136.60579999850597,
+                "build_figures": 194.14080001297407,
+                "metric_cards": 0.15600000915583223,
+                "meridional_overlay": 39.01649999897927,
+                "evaluate": 369.9988000007579
+              },
+              "bytes": 7142731,
+              "output": "impeller-evaluation.data",
+              "jsonStart": 8151,
+              "jsonEnd": 8177.79999999702
+            },
+            {
+              "start": 8222.09999999404,
+              "headers": 8303.09999999404,
+              "server_ms": 2.3769000108586624,
+              "stages": {},
+              "bytes": 251,
+              "output": "..impeller-mesh-job.data...impeller-mesh-status.data...impeller-mesh-poll.disabled...impeller-mesh-current.data..",
+              "jsonStart": 8303.09999999404,
+              "jsonEnd": 8308.09999999404
+            },
+            {
+              "start": 8323.79999999702,
+              "headers": 8365.199999988079,
+              "server_ms": 0.5062999989604577,
+              "stages": {},
+              "bytes": 281,
+              "output": "impeller-mesh-plot-result.data",
+              "jsonStart": 8365.199999988079,
+              "jsonEnd": 8389
+            },
+            {
+              "start": 8327.89999999106,
+              "headers": 8378.29999999702,
+              "server_ms": 0.490099992020987,
+              "stages": {},
+              "bytes": 313,
+              "output": "impeller-mesh-inspection-result.data",
+              "jsonStart": 8378.29999999702,
+              "jsonEnd": 8442.89999999106
+            },
+            {
+              "start": 8334.39999999106,
+              "headers": 8378.5,
+              "server_ms": 0.5354000022634864,
+              "stages": {},
+              "bytes": 53,
+              "output": "mesh_layer.max",
+              "jsonStart": 8378.5,
+              "jsonEnd": 8460.79999999702
+            },
+            {
+              "start": 8338.29999999702,
+              "headers": 8378.5,
+              "server_ms": 0.32669999927747995,
+              "stages": {},
+              "bytes": 226,
+              "output": "..mesh_axis.disabled...mesh_fraction.disabled...mesh_layer.disabled...mesh_worst_count.disabled...mesh_threshold.disabled...mesh_metric.disabled..",
+              "jsonStart": 8378.5,
+              "jsonEnd": 8467.5
+            },
+            {
+              "start": 8382.199999988079,
+              "headers": 8643.29999999702,
+              "server_ms": 221.2679000076605,
+              "stages": {
+                "validate_config": 12.09569998900406,
+                "viewer_payload": 161.81969999161083,
+                "preview": 173.93109999829903
+              },
+              "bytes": 1721380,
+              "output": "impeller-preview-evaluation.data",
+              "jsonStart": 8643.29999999702,
+              "jsonEnd": 8658.5
+            },
+            {
+              "start": 8512.39999999106,
+              "headers": 8561.09999999404,
+              "server_ms": 0.5280000041238964,
+              "stages": {},
+              "bytes": 28,
+              "output": "..mesh-vtk-rows.options...mesh-vtk-rows.value...mesh-vtk-copy-controls.children..",
+              "jsonStart": 8561.09999999404,
+              "jsonEnd": 8566.199999988079
+            },
+            {
+              "start": 8516.699999988079,
+              "headers": 8565.09999999404,
+              "server_ms": 0.4344999906606972,
+              "stages": {},
+              "bytes": 61,
+              "output": "mesh-vtk-legend.children",
+              "jsonStart": 8565.09999999404,
+              "jsonEnd": 8581.29999999702
+            }
+          ],
+          "plots": {
+            "profiles": 8251.29999999702,
+            "angles": 8258.699999988079,
+            "thickness": 8266.699999988079,
+            "meridional": 8292.29999999702
+          },
+          "editStart": 7442.199999988079,
+          "editReturn": 7495.899999991059,
+          "revision": 3,
+          "accept": 8205.5,
+          "fingerprint": "f45c98ec623f17d514ed747bb763f2ec6ec1c6605834ae5b5944dec4ed7e425f",
+          "packetUpdate": 8224.89999999106,
+          "graphComplete": 8699.199999988079,
+          "viewerUpdateStart": 8752.09999999404,
+          "viewerUpdateEnd": 8788.699999988079,
+          "viewerDraw": 8794.699999988079,
+          "complete": 9130.29999999702,
+          "value": -32.552573970449224,
+          "longtasks": [
+            {
+              "start": 7435.29999999702,
+              "duration": 86
+            },
+            {
+              "start": 8241.89999999106,
+              "duration": 53
+            }
+          ]
+        },
+        {
+          "path": "sections.0.camberline.inlet_metal_angle_deg",
+          "start": 9247.79999999702,
+          "requests": [
+            {
+              "start": 9332.89999999106,
+              "headers": 10033.89999999106,
+              "server_ms": 697.2877000080189,
+              "stages": {
+                "build_impeller": 96.57499998866115,
+                "build_disk": 26.372199994511902,
+                "validate_config": 135.37289999658242,
+                "build_figures": 311.8437999946764,
+                "metric_cards": 0.11159999121446162,
+                "meridional_overlay": 36.03609999117907,
+                "evaluate": 483.39050001231954
+              },
+              "bytes": 7143490,
+              "output": "impeller-evaluation.data",
+              "jsonStart": 10033.89999999106,
+              "jsonEnd": 10062.699999988079
+            },
+            {
+              "start": 10169.199999988079,
+              "headers": 10510.89999999106,
+              "server_ms": 4.09439999202732,
+              "stages": {},
+              "bytes": 251,
+              "output": "..impeller-mesh-job.data...impeller-mesh-status.data...impeller-mesh-poll.disabled...impeller-mesh-current.data..",
+              "jsonStart": 10510.89999999106,
+              "jsonEnd": 10533.29999999702
+            },
+            {
+              "start": 10524.29999999702,
+              "headers": 10994.699999988079,
+              "server_ms": 464.8564999952214,
+              "stages": {
+                "validate_config": 15.371300003607757,
+                "viewer_payload": 379.1571999900043,
+                "preview": 394.55219999945257
+              },
+              "bytes": 1721351,
+              "output": "impeller-preview-evaluation.data",
+              "jsonStart": 10994.79999999702,
+              "jsonEnd": 11001.79999999702
+            },
+            {
+              "start": 10557.199999988079,
+              "headers": 10593.5,
+              "server_ms": 0.8970000053523108,
+              "stages": {},
+              "bytes": 281,
+              "output": "impeller-mesh-plot-result.data",
+              "jsonStart": 10593.59999999404,
+              "jsonEnd": 10594.199999988079
+            },
+            {
+              "start": 10560.29999999702,
+              "headers": 10593.699999988079,
+              "server_ms": 0.5184000037843361,
+              "stages": {},
+              "bytes": 313,
+              "output": "impeller-mesh-inspection-result.data",
+              "jsonStart": 10593.699999988079,
+              "jsonEnd": 10600.29999999702
+            },
+            {
+              "start": 10565.39999999106,
+              "headers": 10593.79999999702,
+              "server_ms": 0.4467000107979402,
+              "stages": {},
+              "bytes": 53,
+              "output": "mesh_layer.max",
+              "jsonStart": 10593.79999999702,
+              "jsonEnd": 10607.59999999404
+            },
+            {
+              "start": 10567.59999999404,
+              "headers": 10593.79999999702,
+              "server_ms": 0.538399996003136,
+              "stages": {},
+              "bytes": 226,
+              "output": "..mesh_axis.disabled...mesh_fraction.disabled...mesh_layer.disabled...mesh_worst_count.disabled...mesh_threshold.disabled...mesh_metric.disabled..",
+              "jsonStart": 10593.79999999702,
+              "jsonEnd": 10614
+            },
+            {
+              "start": 10690.09999999404,
+              "headers": 10737.699999988079,
+              "server_ms": 0.5352000007405877,
+              "stages": {},
+              "bytes": 28,
+              "output": "..mesh-vtk-rows.options...mesh-vtk-rows.value...mesh-vtk-copy-controls.children..",
+              "jsonStart": 10737.699999988079,
+              "jsonEnd": 10739.5
+            },
+            {
+              "start": 10695.59999999404,
+              "headers": 10738.09999999404,
+              "server_ms": 0.4141999961575493,
+              "stages": {},
+              "bytes": 61,
+              "output": "mesh-vtk-legend.children",
+              "jsonStart": 10738.199999988079,
+              "jsonEnd": 10752.89999999106
+            }
+          ],
+          "plots": {
+            "angles": 10459,
+            "thickness": 10467.89999999106,
+            "profiles": 10477.5,
+            "meridional": 10505.79999999702
+          },
+          "editStart": 9276.09999999404,
+          "editReturn": 9298.699999988079,
+          "revision": 4,
+          "accept": 10112.29999999702,
+          "fingerprint": "adc8b4ebb3163801719cb4d0333e340763747ff8bbe63953b1ee7943ad42991f",
+          "packetUpdate": 10175.59999999404,
+          "graphComplete": 10932.39999999106,
+          "viewerUpdateStart": 11046.699999988079,
+          "viewerUpdateEnd": 11076.199999988079,
+          "viewerDraw": 11082.699999988079,
+          "complete": 11101.89999999106,
+          "value": -32.521573970449225,
+          "longtasks": [
+            {
+              "start": 10072,
+              "duration": 60
+            },
+            {
+              "start": 10195.699999988079,
+              "duration": 311
+            },
+            {
+              "start": 10627.39999999106,
+              "duration": 56
+            }
+          ]
+        }
+      ],
+      "summary": {
+        "total": {
+          "n": 3,
+          "median_ms": 1854.0999999940395,
+          "min_ms": 1713.5,
+          "max_ms": 2088.2000000029802,
+          "p10_ms": 1741.619999998808,
+          "p90_ms": 2041.380000001192
+        },
+        "plots": {
+          "n": 3,
+          "median_ms": 1626.5,
+          "min_ms": 1282.3999999910593,
+          "max_ms": 1684.5999999940395,
+          "p10_ms": 1351.2199999928475,
+          "p90_ms": 1672.9799999952315
+        },
+        "accept": {
+          "n": 3,
+          "median_ms": 864.5,
+          "min_ms": 788.7000000029802,
+          "max_ms": 1089.4000000059605,
+          "p10_ms": 803.8600000023841,
+          "p90_ms": 1044.4200000047683
+        },
+        "client_edit": {
+          "n": 3,
+          "median_ms": 36.6000000089407,
+          "min_ms": 22.599999994039536,
+          "max_ms": 53.70000000298023,
+          "p10_ms": 25.39999999701977,
+          "p90_ms": 50.28000000417232
+        },
+        "viewer_update": {
+          "n": 3,
+          "median_ms": 36.599999994039536,
+          "min_ms": 29.5,
+          "max_ms": 42.8999999910593,
+          "p10_ms": 30.919999998807906,
+          "p90_ms": 41.63999999165535
+        },
+        "viewer_draw_from_edit": {
+          "n": 3,
+          "median_ms": 1736.4000000059605,
+          "min_ms": 1377.8999999910593,
+          "max_ms": 1834.8999999910593,
+          "p10_ms": 1449.5999999940395,
+          "p90_ms": 1815.1999999940394
+        },
+        "edit_to_request": {
+          "n": 3,
+          "median_ms": 106.79999999701977,
+          "min_ms": 85.09999999403954,
+          "max_ms": 135.3999999910593,
+          "p10_ms": 89.43999999463558,
+          "p90_ms": 129.6799999922514
+        },
+        "longtask_duration": {
+          "n": 3,
+          "median_ms": 139,
+          "min_ms": 115,
+          "max_ms": 427,
+          "p10_ms": 119.8,
+          "p90_ms": 369.4
+        },
+        "evaluation_server": {
+          "n": 3,
+          "median_ms": 697.2877000080189,
+          "min_ms": 594.7646999993594,
+          "max_ms": 923.8443000067491,
+          "p10_ms": 615.2693000010913,
+          "p90_ms": 878.5329800070031
+        },
+        "evaluation_request_headers": {
+          "n": 3,
+          "median_ms": 701.0,
+          "min_ms": 598.8000000119209,
+          "max_ms": 926.8000000119209,
+          "p10_ms": 619.2400000095367,
+          "p90_ms": 881.6400000095367
+        },
+        "evaluation_decode": {
+          "n": 3,
+          "median_ms": 27.799999997019768,
+          "min_ms": 26.799999997019768,
+          "max_ms": 28.799999997019768,
+          "p10_ms": 26.999999997019767,
+          "p90_ms": 28.59999999701977
+        },
+        "evaluation_build_disk": {
+          "n": 3,
+          "median_ms": 26.372199994511902,
+          "min_ms": 22.838499993667938,
+          "max_ms": 176.32210000010673,
+          "p10_ms": 23.54523999383673,
+          "p90_ms": 146.33211999898776
+        },
+        "evaluation_metric_cards": {
+          "n": 3,
+          "median_ms": 0.15600000915583223,
+          "min_ms": 0.11159999121446162,
+          "max_ms": 0.2905000001192093,
+          "p10_ms": 0.12047999480273575,
+          "p90_ms": 0.2636000019265339
+        },
+        "evaluation_evaluate": {
+          "n": 3,
+          "median_ms": 483.39050001231954,
+          "min_ms": 369.9988000007579,
+          "max_ms": 653.531899995869,
+          "p10_ms": 392.67714000307024,
+          "p90_ms": 619.5036199991591
+        },
+        "evaluation_validate_config": {
+          "n": 3,
+          "median_ms": 136.60579999850597,
+          "min_ms": 135.37289999658242,
+          "max_ms": 305.1014000084251,
+          "p10_ms": 135.61947999696713,
+          "p90_ms": 271.4022800064413
+        },
+        "evaluation_build_impeller": {
+          "n": 3,
+          "median_ms": 101.05499999190215,
+          "min_ms": 96.57499998866115,
+          "max_ms": 118.99089999496937,
+          "p10_ms": 97.47099998930935,
+          "p90_ms": 115.40371999435592
+        },
+        "evaluation_meridional_overlay": {
+          "n": 3,
+          "median_ms": 39.01649999897927,
+          "min_ms": 36.03609999117907,
+          "max_ms": 62.665300007211044,
+          "p10_ms": 36.63217999273911,
+          "p90_ms": 57.93554000556469
+        },
+        "evaluation_build_figures": {
+          "n": 3,
+          "median_ms": 285.4540999978781,
+          "min_ms": 194.14080001297407,
+          "max_ms": 311.8437999946764,
+          "p10_ms": 212.40346000995487,
+          "p90_ms": 306.5658599953167
+        },
+        "preview_server": {
+          "n": 3,
+          "median_ms": 276.8447999987984,
+          "min_ms": 221.2679000076605,
+          "max_ms": 464.8564999952214,
+          "p10_ms": 232.38328000588808,
+          "p90_ms": 427.2541599959368
+        },
+        "preview_request_headers": {
+          "n": 3,
+          "median_ms": 309.09999999403954,
+          "min_ms": 261.1000000089407,
+          "max_ms": 470.3999999910593,
+          "p10_ms": 270.7000000059605,
+          "p90_ms": 438.1399999916554
+        },
+        "preview_decode": {
+          "n": 3,
+          "median_ms": 13.5,
+          "min_ms": 7.100000008940697,
+          "max_ms": 15.200000002980232,
+          "p10_ms": 8.380000007152557,
+          "p90_ms": 14.860000002384187
+        },
+        "preview_preview": {
+          "n": 3,
+          "median_ms": 197.7210000040941,
+          "min_ms": 173.93109999829903,
+          "max_ms": 394.55219999945257,
+          "p10_ms": 178.68907999945804,
+          "p90_ms": 355.1859600003809
+        },
+        "preview_validate_config": {
+          "n": 3,
+          "median_ms": 12.09569998900406,
+          "min_ms": 10.74460000381805,
+          "max_ms": 15.371300003607757,
+          "p10_ms": 11.014820000855252,
+          "p90_ms": 14.716180000687018
+        },
+        "preview_viewer_payload": {
+          "n": 3,
+          "median_ms": 186.95909999951255,
+          "min_ms": 161.81969999161083,
+          "max_ms": 379.1571999900043,
+          "p10_ms": 166.84757999319118,
+          "p90_ms": 340.71757999190595
+        }
+      },
+      "response_bytes": {
+        "evaluation": 7143227,
+        "preview": 1721380
+      }
+    }
+  ],
+  "errors": [],
+  "startup": [
+    {
+      "splitters": false,
+      "create_app_ms": 1334.8261000064667,
+      "navigation_to_ready_ms": 2712.8999999910593
+    },
+    {
+      "splitters": true,
+      "create_app_ms": 497.5004000007175,
+      "navigation_to_ready_ms": 3195.699999988079
+    }
+  ]
+}

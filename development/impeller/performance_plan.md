@@ -2,6 +2,8 @@
 
 Based on Turbodash and the sibling nurbspy checkout, inspected 11 November 2026. The original plan is retained below with implementation status recorded separately.
 
+The [14 November API and GUI audit](performance_20261114/README.md) records the current parametrization timings with and without splitters, the detected regressions and the exact preparation fixes. Its retained measurements describe the current app; the earlier plan below remains historical context.
+
 **Implementation status:** the conservative API speedup pass is implemented and verified in the existing package; see the [benchmark and frozen references](benchmark/README.md). Shared preparation/caching and redundant-evaluation reductions are complete. Sampling, quadrature, JAX and Coons remain unchanged; the GUI performance steps below remain planned. Blade self-intersection and adjacent-blade checks, their API flags and diagnostic fields have been removed completely from the impeller evaluator. Unrelated disk-profile and export validation remain active.
 
 ## Agreed simplifications

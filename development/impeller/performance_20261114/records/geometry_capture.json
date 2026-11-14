@@ -1,0 +1,119 @@
+{
+  "head": "4ecb1f96b19241ebaae9252f037097174c9756a7",
+  "source_sha256": {
+    "turbodash\\geometry\\impeller\\rake.py": "a1eda29ac0adb08c849abd26af4d9ff2f69e99cf110af2cbff53739f63ea18bc",
+    "turbodash\\geometry\\impeller\\geometry.py": "be4a434be72c0679627330e658831858fa7cd8a8a6f71eac4741352cb0827142"
+  },
+  "cases": [
+    {
+      "name": "naca_cut_off_splitters_0",
+      "bitwise_required": true,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        240,
+        3
+      ]
+    },
+    {
+      "name": "naca_cut_off_splitters_1",
+      "bitwise_required": true,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        240,
+        3
+      ]
+    },
+    {
+      "name": "naca_rounded_splitters_0",
+      "bitwise_required": false,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        280,
+        3
+      ]
+    },
+    {
+      "name": "naca_rounded_splitters_1",
+      "bitwise_required": false,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        280,
+        3
+      ]
+    },
+    {
+      "name": "denton_rounded_splitters_0",
+      "bitwise_required": true,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        210,
+        3
+      ]
+    },
+    {
+      "name": "denton_rounded_splitters_1",
+      "bitwise_required": true,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        210,
+        3
+      ]
+    },
+    {
+      "name": "rounded_positive_rake",
+      "bitwise_required": false,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        280,
+        3
+      ]
+    },
+    {
+      "name": "rounded_negative_rake",
+      "bitwise_required": false,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        280,
+        3
+      ]
+    },
+    {
+      "name": "rounded_normalized",
+      "bitwise_required": false,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        280,
+        3
+      ]
+    },
+    {
+      "name": "rounded_interior",
+      "bitwise_required": false,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        280,
+        3
+      ]
+    },
+    {
+      "name": "rounded_reversed",
+      "bitwise_required": false,
+      "maximum_absolute_array_error": 0.0,
+      "shape": [
+        17,
+        280,
+        3
+      ]
+    }
+  ]
+}

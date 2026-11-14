@@ -194,7 +194,7 @@ def test_physical_mapping_preserves_span_family_without_optional_cad(geometry, s
 ])
 @pytest.mark.parametrize("span", [0.0, 0.5, 1.0])
 def test_optional_turbomoc_map_matches_native_authoritative_samples(geometry, inlet, outlet, span):
-    pytest.importorskip("turbo_moc.geometry.meridional_channel")
+    __import__("turbodash.meshing.kernel.geometry.meridional_channel")
     from turbodash.geometry.blade_parametrization.turbomoc_adapter import map_section
 
     p = resolve_parameters(ParameterState({

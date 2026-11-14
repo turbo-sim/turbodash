@@ -11,7 +11,6 @@ from turbodash.geometry.impeller.meshing import build_design
 
 @pytest.fixture(scope="module")
 def pinched():
-    pytest.importorskip("turbo_moc")
     return build_design(
         default_config(),
         options={

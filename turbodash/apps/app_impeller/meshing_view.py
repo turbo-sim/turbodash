@@ -1,4 +1,4 @@
-"""Impeller mesh controls and views using the shared TurboMoC renderer.
+"""Impeller mesh controls and views using the shared TurboDash renderer.
 
 This module owns presentation and inspection only. Gmsh and the spanwise mesh
 mapping run in the independent mesh worker. Changing a viewing control reads
@@ -7,38 +7,48 @@ the saved artifact and never starts mesh generation.
 
 from __future__ import annotations
 
-from functools import lru_cache
 import json
 from pathlib import Path
 
-import numpy as np
-import plotly.graph_objects as go
 from dash import ClientsideFunction, Input, Output, State, dcc, html
 from dash.exceptions import PreventUpdate
 
-from turbodash.apps.shared.components.meshing import _inspection_controls_panel
+from turbodash.apps.shared.components.mesh_inspection import _inspection_controls_panel
 from turbodash.meshing.turbomoc import inspect_mesh
 from turbodash.visualization import vtk
 from turbodash.visualization.vtk_assets import register_vtk_assets
 
-from .plots import GRAPH_CONFIG
+from .mesh_scenes import empty_scene, saved_scenes as mesh_scenes
 
 SETTINGS = (
     (
-        "blade_size_mm",
-        "Blade element size [mm]",
+        "target_size_mm",
+        "Target core element size [mm]",
         None,
-        1e-6,
+        1e-08,
         None,
-        "Target element size along the blade in reference-chart millimetres (Rref times m′ and θ). The physical spacing changes with local radius. Blank uses a size based on the channel dimensions.",
+        "Desired core spacing in the dimensional midspan reference chart. Blank uses a size based "
+        "on the actual midspan chord and blade pitch. Boundary spacing, inflation growth and stack "
+        "thickness are derived from this size and the blade geometry.",
     ),
     (
-        "domain_size_mm",
-        "Passage element size [mm]",
+        "first_height_mm",
+        "First inflation layer height [mm]",
         None,
-        1e-6,
+        1e-08,
         None,
-        "Target size away from the blade in reference-chart millimetres. It must be at least the blade element size. Blank uses the dimension-based default.",
+        "First blade-normal height in the dimensional midspan reference chart. Blank uses target "
+        "core size divided by 125. This does not prescribe a physical three-dimensional wall-normal "
+        "height.",
+    ),
+    (
+        "inflation_growth",
+        "Maximum inflation growth ratio",
+        1.2,
+        1.001,
+        3,
+        "Upper growth ratio between inflation layers. Curvature can reduce effective growth to "
+        "improve the match between the blade boundary and the core mesh.",
     ),
     (
         "span_layers",
@@ -46,7 +56,8 @@ SETTINGS = (
         25,
         2,
         200,
-        "Number of volume-cell layers between hub and shroud. The same 2D topology is deformed at every span station.",
+        "Number of volume-cell layers between hub and shroud. The same 2D topology is deformed at "
+        "every span station.",
     ),
     (
         "span_stretch",
@@ -54,7 +65,8 @@ SETTINGS = (
         1.5,
         0,
         8,
-        "Clustering of spanwise stations near the hub and shroud. Zero gives uniform spacing in the span parameter.",
+        "Clustering of spanwise stations near the hub and shroud. Zero gives uniform spacing in the "
+        "span parameter.",
     ),
     (
         "profile_points",
@@ -62,15 +74,17 @@ SETTINGS = (
         601,
         101,
         3001,
-        "Samples used to represent the rounded blade boundary for Gmsh. This does not change the geometry parametrization.",
+        "Samples used to represent the rounded blade boundary for Gmsh. This does not change the "
+        "geometry parametrization.",
     ),
     (
         "inlet_chords",
         "Inlet extension / chord",
         None,
-        1e-6,
+        1e-06,
         10,
-        "Length of the inlet flow-domain extension in conformal chord units. Blank uses the mesh adapter default.",
+        "Length of the inlet flow-domain extension in conformal chord units. Blank uses the mesh "
+        "adapter default.",
     ),
     (
         "interspace_length_mm",
@@ -78,15 +92,18 @@ SETTINGS = (
         None,
         0,
         None,
-        "Radial distance from the common channel outlet to the start of the constant-width vaneless diffuser. Hub and shroud share the same interface radius. Blank uses the dimension-based default.",
+        "Radial distance from the common channel outlet to the start of the constant-width vaneless "
+        "diffuser. Hub and shroud share the same interface radius. Blank uses the dimension-based "
+        "default.",
     ),
     (
         "pinch_ratio",
         "Pinched width / outlet width",
         1.0,
-        1e-6,
+        1e-06,
         1.0,
-        "Channel width at the end of the interspace divided by the original outlet width. One keeps the width unchanged; smaller values pinch the channel smoothly over the interspace.",
+        "Channel width at the end of the interspace divided by the original outlet width. One keeps "
+        "the width unchanged; smaller values pinch the channel smoothly over the interspace.",
     ),
     (
         "diffuser_length_mm",
@@ -94,39 +111,44 @@ SETTINGS = (
         None,
         0,
         None,
-        "Radial length of the constant-width vaneless diffuser after the interspace. Both walls end at the same outlet radius, independent of their blade chord lengths.",
+        "Radial length of the constant-width vaneless diffuser after the interspace. Both walls end "
+        "at the same outlet radius, independent of their blade chord lengths.",
     ),
     (
-        "first_height_mm",
-        "First inflation layer [mm]",
+        "surface_size_factor",
+        "Blade surface size / core size",
+        0.25,
+        1e-06,
         None,
-        1e-8,
-        None,
-        "Height of the first blade-normal layer in midspan reference-chart millimetres. Blank uses the dimension-based default. This is not a prescribed 3D wall-normal height.",
+        "Target tangential spacing along the blade as a fraction of target core size; local "
+        "curvature can refine it further.",
     ),
     (
-        "inflation_thickness_mm",
-        "Inflation thickness [mm]",
-        None,
-        1e-8,
-        None,
-        "Total thickness of the blade inflation stack in reference-chart millimetres; it must be at least the first-layer height.",
+        "clearance_fraction",
+        "Inflation passage allowance",
+        0.45,
+        1e-06,
+        1.0,
+        "Fraction of sampled passage clearance available to the inflation stack. It derives a stack "
+        "thickness, while leaving the source geometry unchanged.",
     ),
     (
-        "inflation_growth",
-        "Inflation growth ratio",
-        1.2,
-        1.001,
-        3,
-        "Ratio between successive inflation-layer heights. Used only when blade inflation is enabled.",
+        "outer_normal_aspect_limit",
+        "Outer inflation normal aspect target",
+        1.5,
+        1e-06,
+        None,
+        "Target ratio between tangential spacing and the last inflation height. This guides "
+        "automatic stack matching; it is not a bound on every generated cell.",
     ),
     (
         "curvature_elements",
         "Elements per full curvature circle",
-        30,
+        None,
         0,
         1000,
-        "Gmsh curvature-based refinement control shared with TurboMoC. Larger values resolve curved boundaries more finely; zero disables this sizing constraint.",
+        "Curvature sampling control. Blank derives a value from target size and actual blade "
+        "curvature; zero disables Gmsh curvature sizing.",
     ),
     (
         "smoothing_steps",
@@ -134,7 +156,8 @@ SETTINGS = (
         5,
         0,
         100,
-        "Number of Gmsh smoothing steps applied to the reference mesh, using the same control as TurboMoC.",
+        "Number of Gmsh smoothing steps applied to the reference mesh, using the same control as "
+        "the meshing kernel.",
     ),
     (
         "recombination_algorithm",
@@ -142,7 +165,8 @@ SETTINGS = (
         1,
         0,
         3,
-        "Gmsh recombination method: 0 simple, 1 Blossom, 2 simple full-quad, 3 Blossom full-quad. TurboMoC uses Blossom (1).",
+        "Gmsh recombination method: 0 simple, 1 Blossom, 2 simple full-quad, 3 Blossom full-quad. "
+        "The kernel uses Blossom (1).",
     ),
 )
 OPTION_KEYS = tuple(item[0] for item in SETTINGS) + (
@@ -150,6 +174,7 @@ OPTION_KEYS = tuple(item[0] for item in SETTINGS) + (
     "recombine",
     "algorithm",
     "pinch_side",
+    "core_quality_optimization",
 )
 
 
@@ -160,7 +185,7 @@ def options_from_values(values):
         for key, value in zip(OPTION_KEYS, values)
         if value is not None and value != ""
     }
-    for key in ("inflation_enabled", "recombine"):
+    for key in ("inflation_enabled", "recombine", "core_quality_optimization"):
         result[key] = "enabled" in (result.get(key) or [])
     if result.get("algorithm") == "auto":
         result.pop("algorithm")
@@ -196,39 +221,6 @@ def _field(spec):
     )
 
 
-def _plot_fonts(figure):
-    """Use the workbench font consistently in mesh inspection charts."""
-    font = {"family": "Segoe UI, Arial, sans-serif", "size": 15, "color": "#000"}
-    figure.update_layout(font=font, legend={"font": font})
-    figure.update_xaxes(title_font={**font, "size": 18}, tickfont=font, automargin=True)
-    figure.update_yaxes(title_font={**font, "size": 18}, tickfont=font, automargin=True)
-    figure.update_annotations(font=font)
-    return figure
-
-
-def empty_figure(message="Generate a mesh to show the saved mesh cells."):
-    """Retain the 2D WebGL context while a job is pending or stale."""
-    figure = go.Figure(go.Scattergl(x=[], y=[], mode="lines", showlegend=False))
-    figure.update_layout(
-        template="plotly_white",
-        height=440,
-        margin={"l": 60, "r": 20, "t": 20, "b": 55},
-        annotations=[
-            {
-                "text": message,
-                "showarrow": False,
-                "xref": "paper",
-                "yref": "paper",
-                "x": 0.5,
-                "y": 0.5,
-            }
-        ],
-        xaxis={"visible": False},
-        yaxis={"visible": False},
-    )
-    return _plot_fonts(figure)
-
-
 def _select(key, label, options, value, description):
     return html.Div(
         [
@@ -257,7 +249,11 @@ def build_layout(config=None):
             dcc.Store(id="impeller-mesh-status"),
             dcc.Store(id="impeller-mesh-current", data=False),
             dcc.Store(id="impeller-mesh-plot-result"),
+            dcc.Store(id="impeller-mesh-plot-key"),
             dcc.Store(id="impeller-mesh-inspection-result"),
+            dcc.Store(id="impeller-mesh-profile-data", data=empty_scene()),
+            dcc.Store(id="impeller-mesh-meridional-data", data=empty_scene()),
+            dcc.Store(id="impeller-mesh-render-status"),
             dcc.Interval(id="impeller-mesh-poll", interval=600, disabled=True),
             dcc.Download(id="impeller-mesh-download"),
             html.Section(
@@ -270,18 +266,46 @@ def build_layout(config=None):
                                         "PASSAGE MESH", className="impeller-eyebrow"
                                     ),
                                     html.H1("Mesh the impeller passage"),
-                                    html.P(
-                                        "Build the 2D mesh at midspan, then deform and sweep it between the actual hub and shroud blade sections.",
-                                        className="impeller-subtitle",
-                                    ),
                                 ]
                             ),
                         ],
                         className="impeller-heading",
                     ),
                     html.Div(
-                        [_field(spec) for spec in SETTINGS[:4]],
+                        _fields(("target_size_mm",)),
                         className="impeller-mesh-fields",
+                    ),
+                    html.Section(
+                        [
+                            html.H3("Blade inflation"),
+                            dcc.Checklist(
+                                id="impeller-mesh-inflation_enabled",
+                                options=[
+                                    {
+                                        "label": "Blade inflation layers",
+                                        "value": "enabled",
+                                    }
+                                ],
+                                value=["enabled"],
+                            ),
+                            html.Div(
+                                _fields(
+                                    (
+                                        "first_height_mm",
+                                        "inflation_growth",
+                                    )
+                                ),
+                                className="impeller-mesh-fields",
+                            ),
+                        ],
+                        className="impeller-mesh-setting-group",
+                    ),
+                    html.Section(
+                        [
+                            html.H3("Spanwise volume mesh"),
+                            html.Div(_fields(("span_layers", "span_stretch")), className="impeller-mesh-fields"),
+                        ],
+                        className="impeller-mesh-setting-group",
                     ),
                     html.Section(
                         [
@@ -321,32 +345,6 @@ def build_layout(config=None):
                         ],
                         className="impeller-mesh-setting-group",
                     ),
-                    html.Section(
-                        [
-                            html.H3("Blade inflation"),
-                            dcc.Checklist(
-                                id="impeller-mesh-inflation_enabled",
-                                options=[
-                                    {
-                                        "label": "Blade inflation layers",
-                                        "value": "enabled",
-                                    }
-                                ],
-                                value=["enabled"],
-                            ),
-                            html.Div(
-                                _fields(
-                                    (
-                                        "first_height_mm",
-                                        "inflation_thickness_mm",
-                                        "inflation_growth",
-                                    )
-                                ),
-                                className="impeller-mesh-fields",
-                            ),
-                        ],
-                        className="impeller-mesh-setting-group",
-                    ),
                     html.Details(
                         [
                             html.Summary("Reference mesh algorithm and sampling"),
@@ -356,6 +354,9 @@ def build_layout(config=None):
                                         (
                                             "profile_points",
                                             "inlet_chords",
+                                            "surface_size_factor",
+                                            "clearance_fraction",
+                                            "outer_normal_aspect_limit",
                                             "curvature_elements",
                                             "smoothing_steps",
                                             "recombination_algorithm",
@@ -366,8 +367,12 @@ def build_layout(config=None):
                                         "2D mesh algorithm",
                                         [
                                             {
-                                                "label": "Automatic (TurboMoC)",
+                                                "label": "Automatic (Gmsh)",
                                                 "value": "auto",
+                                            },
+                                            {
+                                                "label": "Delaunay (5)",
+                                                "value": 5,
                                             },
                                             {
                                                 "label": "Frontal-Delaunay (6)",
@@ -379,10 +384,15 @@ def build_layout(config=None):
                                             },
                                         ],
                                         "auto",
-                                        "Automatic selects TurboMoC's Frontal-Delaunay algorithm with inflation and its quad-oriented algorithm without inflation. Recombination is controlled separately.",
+                                        "Automatic selects a suitable core algorithm; measured-quality comparison can improve that choice when enabled. An explicit selection fixes the Gmsh algorithm. Recombination is controlled separately.",
                                     ),
                                 ],
                                 className="impeller-mesh-fields",
+                            ),
+                            dcc.Checklist(
+                                id="impeller-mesh-core_quality_optimization",
+                                options=[{"label": "Compare core algorithms using measured mesh quality", "value": "enabled"}],
+                                value=["enabled"],
                             ),
                             dcc.Checklist(
                                 id="impeller-mesh-recombine",
@@ -440,27 +450,17 @@ def build_layout(config=None):
             html.Div(
                 id="impeller-mesh-plot-message",
                 role="status",
-                className="td-blade-caption",
+                className="impeller-mesh-view-message",
             ),
             html.Div(
                 [
                     html.Section(
                         [
                             html.Div(
-                                [html.H2("Meridional mesh")],
+                                [html.H2("Meridional mesh"), html.Button("Fit", id="impeller-mesh-meridional-fit", type="button")],
                                 className="impeller-plot-heading",
                             ),
-                            dcc.Graph(
-                                id="impeller-mesh-meridional",
-                                figure=empty_figure(),
-                                config=GRAPH_CONFIG,
-                                responsive=True,
-                                style={"height": "440px"},
-                            ),
-                            html.P(
-                                "Projection of the reference mesh stations through the prescribed channel and span layers. Available before the 3D volume is generated. Axial z and radius r are in millimetres.",
-                                className="td-blade-caption impeller-plot-caption",
-                            ),
+                            html.Div(id="impeller-mesh-meridional", className="impeller-native-mesh-plot", style={"height": "440px"}),
                         ],
                         className="td-plot-group",
                     ),
@@ -469,38 +469,24 @@ def build_layout(config=None):
                             html.Div(
                                 [
                                     html.H2("Midspan blade-to-blade mesh"),
-                                    dcc.RadioItems(
+                                    html.Button("Fit", id="impeller-mesh-profile-fit", type="button"),
+                                    dcc.Dropdown(
                                         id="impeller-mesh-coordinate",
                                         options=[
-                                            {"label": "m′", "value": "m_prime"},
-                                            {"label": "m [mm]", "value": "m"},
-                                            {
-                                                "label": "m′/m′tot",
-                                                "value": "m_prime_normalized",
-                                            },
-                                            {
-                                                "label": "m/mtot",
-                                                "value": "m_normalized",
-                                            },
+                                            {"label": "Conformal distance", "value": "m_prime"},
+                                            {"label": "Meridional distance [mm]", "value": "m"},
+                                            {"label": "Normalized conformal distance", "value": "m_prime_normalized"},
+                                            {"label": "Normalized meridional distance", "value": "m_normalized"},
                                         ],
                                         value="m_prime_normalized",
-                                        inline=True,
-                                        className="impeller-segmented impeller-coordinate-selector",
+                                        clearable=False,
+                                        searchable=False,
+                                        className="impeller-mesh-coordinate-selector",
                                     ),
                                 ],
                                 className="impeller-plot-heading",
                             ),
-                            dcc.Graph(
-                                id="impeller-mesh-profile",
-                                figure=empty_figure(),
-                                config=GRAPH_CONFIG,
-                                responsive=True,
-                                style={"height": "440px"},
-                            ),
-                            html.P(
-                                "Actual 2D mesh edges at 50% span in the conformal m′–θ plane. The leading edge defines m′ = 0; inlet and outlet extensions are included.",
-                                className="td-blade-caption impeller-plot-caption",
-                            ),
+                            html.Div(id="impeller-mesh-profile", className="impeller-native-mesh-plot", style={"height": "440px"}),
                         ],
                         className="td-plot-group",
                     ),
@@ -523,165 +509,6 @@ def build_layout(config=None):
         ],
         className="impeller-meshing",
     )
-
-
-@lru_cache(maxsize=2)
-def _saved_figures(directory, signature):
-    """Reuse TurboMoC edge extraction and meridional projection without Gmsh."""
-    from turbodash.geometry.impeller.meshing import load_section
-    from turbo_moc.app.plots import section_mesh_figure, meridional_figure
-
-    directory = Path(directory)
-    section, design = load_section(directory)
-    configuration = json.loads(
-        (directory / "mesh_configuration.json").read_text(encoding="utf-8")
-    )
-    reference = section_mesh_figure(section, design, edge_width=0.55)
-    prime_chord = float(design.meridional_channel.prime_chord(0.5))
-    section_mapping = design.geometry.mapping.section(0.5)
-    meridional_chord = float(section_mapping.physical_distance(1.0)) * 1000
-    physical_coordinates = []
-    # TurboMoC's chart is (clockwise theta, negative mprime). Keep the
-    # impeller app's mathematical theta and downstream-positive convention.
-    for trace in reference.data:
-        clockwise, negative_prime = np.asarray(trace.x, dtype=float), np.asarray(
-            trace.y, dtype=float
-        )
-        trace.x, trace.y = -negative_prime, -clockwise
-        prime = np.asarray(trace.x)
-        finite = np.isfinite(prime)
-        physical = np.full(prime.shape, np.nan)
-        if hasattr(design.meridional_channel, "physical_distance_from_prime"):
-            physical[finite] = design.meridional_channel.physical_distance_from_prime(
-                prime[finite], 0.5
-            )
-        else:
-            physical[finite] = 1000 * section_mapping.physical_distance(
-                section_mapping.u_from_prime(prime[finite])
-            )
-        physical_coordinates.append(physical)
-        if trace.name == "cell edges":
-            trace.line.color = "#698a99"
-    reference.update_layout(
-        height=440,
-        margin={"l": 60, "r": 20, "t": 20, "b": 55},
-        xaxis_title="Conformal distance m′ [−]",
-        yaxis_title="θ [rad]",
-        meta={
-            "coordinate_kind": "m_prime",
-            "span_fraction": 0.5,
-            "prime_chord": prime_chord,
-            "section_nodes": len(section["xy"]),
-            "section_cells": sum(len(cells) for cells in section["cells"].values()),
-        },
-    )
-    reference.update_xaxes(visible=True, tickformat=".3g", autorange=True)
-    reference.update_yaxes(visible=True, tickformat=".3g", autorange=True)
-    try:
-        meridional, grid = meridional_figure(
-            design, configuration["mesh"]["numerics"], section, edge_width=0.55
-        )
-    except Exception as error:
-        # A bad spanwise channel cannot erase the successfully generated
-        # midspan reference. Each view reports its own available stage.
-        meridional, grid = (
-            empty_figure(f"Meridional projection unavailable: {error}"),
-            {},
-        )
-    meridional.update_layout(
-        height=440,
-        margin={"l": 60, "r": 20, "t": 20, "b": 55},
-        xaxis_title="Axial z [mm]",
-        yaxis_title="Radius r [mm]",
-        meta={
-            key: grid.get(key)
-            for key in (
-                "basis",
-                "coordinate_basis",
-                "span_layers",
-                "streamwise_stations",
-            )
-        },
-    )
-    for trace in meridional.data:
-        if trace.name in {"Hub", "Shroud"}:
-            trace.line.update(
-                color="#176b89" if trace.name == "Hub" else "#d16b27",
-                width=1.8,
-                dash="solid",
-            )
-    if grid and hasattr(design.meridional_channel, "domain_interfaces"):
-        interfaces = design.meridional_channel.domain_interfaces()
-        for trace in meridional.data:
-            trace.showlegend = trace.name in {"Hub", "Shroud"}
-        for interface, color in zip(interfaces, ("#6c7d88", "#937448", "#4f846c")):
-            points = np.asarray(interface["points"], dtype=float)
-            meridional.add_trace(
-                go.Scatter(
-                    x=points[:, 0],
-                    y=points[:, 1],
-                    mode="lines+markers",
-                    name=interface["name"],
-                    line={"color": color, "width": 2},
-                    marker={"size": 4},
-                    hovertemplate=interface["name"]
-                    + "<br>z=%{x:.4g} mm<br>r=%{y:.4g} mm<extra></extra>",
-                    showlegend=True,
-                )
-            )
-        meridional.update_layout(
-            meta={**meridional.layout.meta, "domain_interfaces": interfaces},
-            showlegend=True,
-            legend={
-                "orientation": "h",
-                "x": 0,
-                "y": 1.12,
-                "yanchor": "bottom",
-                "font": {"size": 10},
-            },
-            margin={"l": 60, "r": 20, "t": 65, "b": 55},
-        )
-    return (
-        reference.to_dict(),
-        meridional.to_dict(),
-        physical_coordinates,
-        meridional_chord,
-    )
-
-
-def mesh_figures(directory, coordinate="m_prime_normalized"):
-    """Return independent figures, with the normalized conformal default."""
-    directory = Path(directory).resolve()
-    # The reference mesh is usable before volume generation and survives a
-    # later deformation failure. Its plots must not depend on volume files.
-    signature = (directory / "reference_mesh.npz").stat().st_mtime_ns
-    raw, meridional, physical, meridional_chord = _saved_figures(
-        str(directory), signature
-    )
-    reference = go.Figure(raw)
-    labels = {
-        "m_prime": "Conformal distance m′ [−]",
-        "m": "Meridional distance m [mm]",
-        "m_prime_normalized": "Normalized conformal distance m′/m′tot [−]",
-        "m_normalized": "Normalized meridional distance m/mtot [−]",
-    }
-    coordinate = coordinate if coordinate in labels else "m_prime_normalized"
-    for index, trace in enumerate(reference.data):
-        if coordinate == "m_prime_normalized":
-            trace.x = (
-                np.asarray(trace.x, dtype=float) / reference.layout.meta["prime_chord"]
-            )
-        elif coordinate in {"m", "m_normalized"}:
-            trace.x = physical[index] / (
-                meridional_chord if coordinate == "m_normalized" else 1.0
-            )
-    reference.update_xaxes(title_text=labels[coordinate])
-    reference.update_yaxes(scaleanchor="x" if coordinate == "m_prime" else None)
-    reference.update_layout(
-        uirevision=f"{directory.name}-{coordinate}",
-        meta={**reference.layout.meta, "coordinate_kind": coordinate},
-    )
-    return _plot_fonts(reference), _plot_fonts(go.Figure(meridional))
 
 
 def reference_available(status):
@@ -738,6 +565,23 @@ def summary_text(status):
         counts.append(
             f"2D quadrilaterals: {100 * reference['quadrilateral_fraction']:.1f}%"
         )
+    boundary_counts = reference.get("boundary_counts", {})
+    blade_samples = sum(
+        value for name, value in boundary_counts.items()
+        if "blade" in name or "splitter" in name
+    )
+    if blade_samples:
+        counts.append(f"Blade boundary elements: {blade_samples:,}")
+    resolved = manifest.get("metadata", {}).get("resolved_controls", {})
+    requested = resolved.get("inputs", {})
+    for key, label in (("target_size", "Target core size"), ("first_height", "First inflation height")):
+        if key in requested:
+            counts.append(f"{label}: {requested[key]:.4g} mm")
+    if "effective_growth_ratio" in resolved:
+        counts.append(f"Effective inflation growth: {resolved['effective_growth_ratio']:.4g}")
+    nominal = resolved.get("nominal_profile", {})
+    if "stack_thickness" in nominal:
+        counts.append(f"Derived inflation stack: {nominal['stack_thickness']:.4g} mm")
     inflation = reference.get("inflation_profile", {})
     if inflation.get("enabled"):
         counts.append(f"Inflation layers: {inflation.get('layers', 0)}")
@@ -770,11 +614,18 @@ def register_inspection_callbacks(app, resolve_directory):
     """Register shared VTK controls plus read-only saved-artifact inspection."""
     register_vtk_assets(app)
     vtk.register_vtk_callbacks(app, panes=("mesh",))
+    app.clientside_callback(
+        ClientsideFunction(namespace="impellerMeshViews", function_name="renderMeshPlots"),
+        Output("impeller-mesh-render-status", "data"),
+        Input("impeller-mesh-profile-data", "data"),
+        Input("impeller-mesh-meridional-data", "data"),
+    )
     option_states = [State(f"impeller-mesh-{key}", "value") for key in OPTION_KEYS]
     option_inputs = [Input(f"impeller-mesh-{key}", "value") for key in OPTION_KEYS]
 
     def identity(handle, accepted, revision, values):
         return {
+            "job_id": (handle or {}).get("id"),
             "job_fingerprint": (handle or {}).get("fingerprint"),
             "geometry_fingerprint": (handle or {}).get("geometry_fingerprint"),
             "revision": revision,
@@ -783,8 +634,8 @@ def register_inspection_callbacks(app, resolve_directory):
 
     app.clientside_callback(
         ClientsideFunction(namespace="impellerMeshViews", function_name="plots"),
-        Output("impeller-mesh-profile", "figure"),
-        Output("impeller-mesh-meridional", "figure"),
+        Output("impeller-mesh-profile-data", "data"),
+        Output("impeller-mesh-meridional-data", "data"),
         Output("impeller-mesh-plot-message", "children"),
         Output("impeller-mesh-summary", "children"),
         Input("impeller-mesh-plot-result", "data"),
@@ -794,8 +645,8 @@ def register_inspection_callbacks(app, resolve_directory):
         Input("impeller-revision", "data"),
         Input("impeller-mesh-coordinate", "value"),
         *option_inputs,
-        State("impeller-mesh-profile", "figure"),
-        State("impeller-mesh-meridional", "figure"),
+        State("impeller-mesh-profile-data", "data"),
+        State("impeller-mesh-meridional-data", "data"),
         State("impeller-mesh-plot-message", "children"),
         State("impeller-mesh-summary", "children"),
     )
@@ -822,39 +673,55 @@ def register_inspection_callbacks(app, resolve_directory):
 
     @app.callback(
         Output("impeller-mesh-plot-result", "data"),
+        Output("impeller-mesh-plot-key", "data"),
         Input("impeller-mesh-job", "data"),
         Input("impeller-mesh-status", "data"),
         Input("impeller-mesh-current", "data"),
         Input("impeller-mesh-coordinate", "value"),
         Input("impeller-accepted", "data"),
         State("impeller-revision", "data"),
+        State("impeller-mesh-plot-key", "data"),
         *option_states,
     )
-    def show_mesh(handle, status, current, coordinate, accepted, revision, *values):
+    def show_mesh(handle, status, current, coordinate, accepted, revision, previous_key=None, *values):
         if not handle:
             # The client already clears unavailable/stale plots on acceptance.
             raise PreventUpdate
         packet = identity(handle, accepted, revision, values) | {
             "coordinate": coordinate
         }
+        # A job's published reference topology is immutable. Polling volume
+        # progress must not copy/serialize it again while only fractions change.
+        # Keep this small signature in the browser, never the previous scene.
+        key = {
+            **packet,
+            "accepted_fingerprint": (accepted or {}).get("fingerprint"),
+            "current": bool(current),
+            "reference_available": reference_available(status),
+            "state": (status or {}).get("state"),
+            "message": reference_message(status),
+            "summary": summary_text(status),
+        }
+        if key == previous_key:
+            raise PreventUpdate
         if not handle or not reference_available(status) or not current:
-            return packet
+            return packet, key
         try:
-            profile, meridional = mesh_figures(resolve_directory(handle), coordinate)
+            profile, meridional = mesh_scenes(resolve_directory(handle), coordinate)
             return packet | {
                 "profile": profile,
                 "meridional": meridional,
-                "message": reference_message(status),
+                "message": " ".join(filter(None, (reference_message(status), meridional.get("error")))),
                 "summary": summary_text(status),
-            }
+            }, key
         except Exception as error:
             message = f"Could not display the saved 2D mesh: {error}"
             return packet | {
-                "profile": empty_figure(message),
-                "meridional": empty_figure(message),
+                "profile": empty_scene(),
+                "meridional": empty_scene(),
                 "message": message,
                 "summary": summary_text(status),
-            }
+            }, previous_key
 
     @app.callback(
         Output("mesh_axis", "disabled"),
@@ -901,7 +768,7 @@ def register_inspection_callbacks(app, resolve_directory):
     def layer_limit(handle, status, current):
         if handle and current and volume_available(status):
             try:
-                from turbo_moc.meshing.inspection import inspection_info
+                from turbodash.meshing.kernel.meshing.inspection import inspection_info
 
                 return inspection_info(resolve_directory(handle))["layer_count"]
             except (OSError, ValueError):

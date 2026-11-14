@@ -1,7 +1,7 @@
-"""Impeller boundary adapter for TurboMoC's existing 2D/3D mesh pipeline.
+"""Impeller boundary adapter for the native 2D/3D meshing pipeline.
 
 The impeller remains authoritative: every span evaluates its own angle,
-thickness, footprint, stacking and rake laws. TurboMoC owns CAD meshing, the
+thickness, footprint, stacking and rake laws. TurboDash's meshing kernel owns CAD meshing, the
 sparse harmonic core solve, volume connectivity, quality and inspection.
 Native meshes use millimetres and rotate about Z. The reference chart is
 q=(-Rref*theta, -Rref*mprime); it is not a flattened physical 2D passage.
@@ -9,6 +9,7 @@ q=(-Rref*theta, -Rref*mprime); it is not a flattened physical 2D passage.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from importlib import import_module
 import json
 from pathlib import Path
@@ -19,21 +20,28 @@ from scipy.interpolate import BSpline, make_interp_spline
 from scipy.spatial import cKDTree
 
 from .config import normalize_config, config_fingerprint
-from .geometry import build_impeller, _build_section, chart_to_xyz
+from .geometry import build_impeller, _build_section, _mapping_for_design, chart_to_xyz
 from .mesh_domain import DownstreamDomain
 from ..blade_parametrization import turbomoc_adapter as shared
 
 
 def resolve_options(config, options=None):
-    """Cheap deterministic mesh controls; sizes are reference-chart mm."""
+    """Resolve compact reference-chart controls without building a blade mesh.
+
+    The coarse-study ratios are chord/8 for the core and core/125 for the
+    first height. Four target core spacings per blade pitch also adapt the
+    defaults to blade count. The shared resolver derives surface spacing,
+    curvature resolution and the inflation extent from the actual profile.
+    Legacy explicit sizes remain optional overrides, rather than automatic
+    values which could silently freeze that geometry-dependent policy.
+    """
     config = normalize_config(config)
     d = config["dimensions"]
-    radius = (d["inlet_hub_radius"] + d["inlet_shroud_radius"]) / 2
-    length = 1000 * np.hypot(d["axial_length"], d["outlet_radius"] - radius)
     defaults = {
         "profile_points": 601,
-        "blade_size_mm": length / 35,
-        "domain_size_mm": length / 8,
+        "target_size_mm": None,
+        "blade_size_mm": None,
+        "domain_size_mm": None,
         "span_layers": 25,
         "span_stretch": 1.5,
         "inlet_chords": 0.15,
@@ -42,12 +50,16 @@ def resolve_options(config, options=None):
         "pinch_ratio": 1.0,
         "pinch_side": "shroud",
         "inflation_enabled": True,
-        "first_height_mm": length / 1000,
-        "inflation_thickness_mm": length / 100,
+        "first_height_mm": None,
+        "inflation_thickness_mm": None,
         "inflation_growth": 1.2,
+        "surface_size_factor": 0.25,
+        "clearance_fraction": 0.45,
+        "outer_normal_aspect_limit": 1.5,
+        "core_quality_optimization": True,
         "algorithm": None,
         "recombine": True,
-        "curvature_elements": 30,
+        "curvature_elements": None,
         "recombination_algorithm": 1,
         "smoothing_steps": 5,
     }
@@ -59,6 +71,18 @@ def resolve_options(config, options=None):
             + ", ".join(sorted(set(options) - defaults.keys()))
         )
     result = defaults | (options or {})
+    if result["target_size_mm"] is None:
+        if result["domain_size_mm"] is not None:
+            result["target_size_mm"] = result["domain_size_mm"]
+        else:
+            mapping = _mapping_for_design(config, np.array([0.5]), True)
+            middle = mapping.section(0.5)
+            reference_radius = 1000 * float(
+                middle.from_prime(middle.prime_length / 2)[1]
+            )
+            chord = reference_radius * middle.prime_length
+            pitch = 2 * np.pi * reference_radius / config["blade_count"]
+            result["target_size_mm"] = min(chord / 8, pitch / 4)
     integer_controls = (
         ("profile_points", 101, 3001),
         ("span_layers", 2, 200),
@@ -68,6 +92,8 @@ def resolve_options(config, options=None):
     )
     for name, low, high in integer_controls:
         value = result[name]
+        if name == "curvature_elements" and value is None:
+            continue
         if (
             isinstance(value, (bool, np.bool_))
             or not isinstance(value, (int, np.integer))
@@ -81,11 +107,19 @@ def resolve_options(config, options=None):
         - {
             "inflation_enabled",
             "recombine",
+            "core_quality_optimization",
             "pinch_side",
             "algorithm",
         }
     ):
         value = result[name]
+        if value is None and name in {
+            "first_height_mm",
+            "blade_size_mm",
+            "domain_size_mm",
+            "inflation_thickness_mm",
+        }:
+            continue
         try:
             number = float(value)
         except (TypeError, ValueError):
@@ -104,14 +138,35 @@ def resolve_options(config, options=None):
             or (name not in zero_allowed and number <= 0)
         ):
             raise ValueError(f"{name} is outside its positive domain.")
-    for name in ("inflation_enabled", "recombine"):
+    if result["first_height_mm"] is None:
+        result["first_height_mm"] = result["target_size_mm"] / 125
+    if result["domain_size_mm"] is not None and not np.isclose(
+        result["domain_size_mm"], result["target_size_mm"], rtol=1e-12, atol=0
+    ):
+        raise ValueError(
+            "target_size_mm and legacy domain_size_mm must agree; supply one core size."
+        )
+    if result["blade_size_mm"] is not None:
+        factor = result["blade_size_mm"] / result["target_size_mm"]
+        if "surface_size_factor" in (options or {}) and not np.isclose(
+            factor, result["surface_size_factor"], rtol=1e-12, atol=0
+        ):
+            raise ValueError(
+                "blade_size_mm and surface_size_factor specify conflicting surface sizes."
+            )
+        result["surface_size_factor"] = factor
+    if result["surface_size_factor"] > 1 or result["clearance_fraction"] > 1:
+        raise ValueError(
+            "surface_size_factor and clearance_fraction must be at most one."
+        )
+    for name in ("inflation_enabled", "recombine", "core_quality_optimization"):
         if type(result[name]) is not bool:
             raise ValueError(f"{name} must be true or false.")
     if result["algorithm"] is not None and (
-        isinstance(result["algorithm"], bool) or result["algorithm"] not in (6, 8)
+        isinstance(result["algorithm"], bool) or result["algorithm"] not in (5, 6, 8)
     ):
         raise ValueError(
-            "algorithm must be Auto, 6 (Frontal-Delaunay), or 8 (quad-oriented)."
+            "algorithm must be Auto, 5 (Delaunay), 6 (Frontal-Delaunay), or 8 (quad-oriented)."
         )
     if result["pinch_side"] not in ("shroud", "hub", "symmetric"):
         raise ValueError("pinch_side must be shroud, hub, or symmetric.")
@@ -125,11 +180,9 @@ def resolve_options(config, options=None):
         raise ValueError(
             "The downstream flow domain needs positive total radial length."
         )
-    if result["domain_size_mm"] < result["blade_size_mm"]:
-        raise ValueError("Domain size must be at least blade size.")
-    if (
-        result["inflation_growth"] <= 1
-        or result["inflation_thickness_mm"] < result["first_height_mm"]
+    if result["inflation_growth"] <= 1 or (
+        result["inflation_thickness_mm"] is not None
+        and result["inflation_thickness_mm"] < result["first_height_mm"]
     ):
         raise ValueError("Inflation requires growth > 1 and thickness >= first height.")
     return result
@@ -141,7 +194,7 @@ class _Definition:
 
     def to_dict(self):
         # Explicit provider marker prevents accidentally reconstructing this
-        # independent-span design as TurboMoC's similar-section wall loft.
+        # independent-span design as TurboDash's meshing kernel's similar-section wall loft.
         return {
             "type": "turbodash_impeller",
             "config": self.config,
@@ -150,7 +203,7 @@ class _Definition:
 
 
 class ImpellerMapping:
-    """TurboMoC mapping protocol backed by the exact impeller coordinate map."""
+    """Native kernel mapping protocol backed by the exact impeller coordinate map."""
 
     is_linear = False
 
@@ -372,7 +425,7 @@ class ImpellerDesign:
         self.flow_domain = {
             "inlet_chords": options["inlet_chords"],
             # The per-section ratio below is only an input conversion for
-            # TurboMoC's existing CAD builder. The physical cap is prescribed
+            # TurboDash's meshing kernel's existing CAD builder. The physical cap is prescribed
             # by one shared radial diffuser outlet, independent of blade chord.
             "outlet_chords": 1.0,
             "domain_shift_mode": "manual",
@@ -453,9 +506,14 @@ class ImpellerDesign:
         return self._sections[eta]
 
     def deform_section(self, section, numerics, eta):
-        from turbo_moc.meshing.mesh_3d import CoreDeformation
-        from turbo_moc.meshing.mesh_2d import reconstruct_inflation, edge_topology
-        from turbo_moc.geometry.meridional_channel import corresponding_boundary
+        from turbodash.meshing.kernel.meshing.mesh_3d import CoreDeformation
+        from turbodash.meshing.kernel.meshing.mesh_2d import (
+            reconstruct_inflation,
+            edge_topology,
+        )
+        from turbodash.meshing.kernel.geometry.meridional_channel import (
+            corresponding_boundary,
+        )
 
         if eta == 0.5:
             return section["xy"].copy()
@@ -606,6 +664,139 @@ def _write(path, value):
             sleep(0.05)
 
 
+def _configuration_for_design(design):
+    """Use the kept three-input resolver on this actual midspan passage."""
+    from turbodash.meshing.controls import (
+        curvature_limited_growth,
+        geometric_profile,
+        resolve_controls,
+    )
+    from turbodash.meshing.turbomoc import _mesh_configuration
+
+    options = design.options
+    configuration = _mesh_configuration(options)
+    resolved = resolve_controls(
+        design.blade,
+        design.curves,
+        target_size=options["target_size_mm"],
+        first_height=options["first_height_mm"],
+        growth_ratio=options["inflation_growth"],
+        surface_size_factor=options["surface_size_factor"],
+        curvature_elements=options["curvature_elements"],
+        clearance_fraction=options["clearance_fraction"],
+        outer_normal_aspect_limit=options["outer_normal_aspect_limit"],
+        base_numerics=configuration["mesh"]["numerics"],
+    )
+    numerics, diagnostics = resolved["numerics"], resolved["diagnostics"]
+    automatic = deepcopy(diagnostics)
+    numerics.update(
+        {
+            name: options[name]
+            for name in (
+                "recombine",
+                "recombination_algorithm",
+                "smoothing_steps",
+                "core_quality_optimization",
+            )
+        }
+    )
+    if options["algorithm"] is not None:
+        numerics["algorithm"] = options["algorithm"]
+    elif not options["inflation_enabled"]:
+        numerics["algorithm"] = 8
+    inflation = numerics["inflation_layers"]
+    if options["blade_size_mm"] is not None:
+        # Older requests explicitly own this wall-size limit. They do not
+        # opt into the compact policy's automatic tangential-spacing cap.
+        numerics["blade_size"] = options["blade_size_mm"]
+    if options["inflation_thickness_mm"] is not None:
+        # Retain an explicit older API request. It replaces the automatic
+        # extent only; the requested first height and maximum-growth meaning
+        # remain intact, using the same shared helpers as the compact policy.
+        thickness = options["inflation_thickness_mm"]
+        previous_profile = diagnostics["nominal_profile"]
+        curvature_thickness = (
+            diagnostics["growth_cap"]["maximum_curvature_times_thickness"]
+            * thickness
+            / inflation["thickness"]
+        )
+        growth = curvature_limited_growth(
+            options["inflation_growth"],
+            numerics["curvature_elements"],
+            curvature_thickness,
+            outer_normal_aspect_limit=options["outer_normal_aspect_limit"],
+        )
+        profile = geometric_profile(
+            inflation["first_height"], growth, maximum_thickness=thickness
+        )
+        inflation.update(thickness=thickness, growth_ratio=growth)
+        diagnostics.update(
+            nominal_profile=profile,
+            effective_growth_ratio=growth,
+            extent_profile_before_growth_cap=geometric_profile(
+                inflation["first_height"],
+                options["inflation_growth"],
+                maximum_thickness=thickness,
+            ),
+        )
+        diagnostics["growth_cap"].update(
+            active=growth < options["inflation_growth"],
+            maximum_curvature_times_thickness=curvature_thickness,
+        )
+        diagnostics["last_layer_aspect_ratio_estimate"] = {
+            key: value * previous_profile["last_height"] / profile["last_height"]
+            for key, value in diagnostics["last_layer_aspect_ratio_estimate"].items()
+        }
+    inflation["enabled"] = options["inflation_enabled"]
+    diagnostics["inflation_enabled"] = options["inflation_enabled"]
+    legacy = {
+        name: options[name]
+        for name in ("blade_size_mm", "domain_size_mm", "inflation_thickness_mm")
+        if options[name] is not None
+    }
+    if legacy:
+        diagnostics = {
+            "policy": "legacy-explicit-overrides",
+            "length_basis": automatic["length_basis"],
+            "inputs": automatic["inputs"],
+            "legacy_overrides": legacy,
+            "inflation_enabled": options["inflation_enabled"],
+            "effective_growth_ratio": inflation["growth_ratio"],
+            "nominal_profile": diagnostics["nominal_profile"],
+            "automatic_recommendation": automatic,
+        }
+    else:
+        diagnostics["legacy_overrides"] = {}
+    configuration["mesh"]["numerics"] = numerics
+    configuration["mesh"]["cgns"]["enabled"] = False
+    return configuration, diagnostics
+
+
+def _reference_diagnostics(section, numerics, directory):
+    """Save measured 2D inventories and area transitions, without new gates."""
+    from turbodash.meshing.kernel.meshing.mesh_2d import analyze_mesh
+
+    cells = [cell for block in section["cells"].values() for cell in block]
+    report = analyze_mesh(
+        section["xy"],
+        cells,
+        np.arange(1, len(cells) + 1),
+        section["boundaries"],
+        periodic_map=dict(zip(section["slave"], section["master"])),
+        inflation=numerics["inflation_layers"],
+    )
+    data = report.pop("cell_data")
+    np.savez_compressed(directory / "reference_cell_data.npz", **data)
+    _write(directory / "reference_report.json", report)
+    return {
+        "boundary_counts": {
+            name: int(len(edges)) for name, edges in section["boundaries"].items()
+        },
+        "adjacent_area_ratio": report["adjacent_area_ratio"],
+        "inflation_core_area_ratio": report["inflation_core_area_ratio"],
+    }
+
+
 def generate_mesh(config, output_directory, *, options=None, progress=None):
     """Generate the real midspan reference and independently shaped 3D sweep.
 
@@ -622,21 +813,9 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
             "Choose a fresh artifact directory for each impeller mesh job."
         )
     design = build_design(config, options=options)
-    mesh = import_module("turbo_moc.meshing.mesh_3d")
-    from turbodash.meshing.turbomoc import _mesh_configuration
-
-    configuration = _mesh_configuration(design.options)
+    mesh = import_module("turbodash.meshing.kernel.meshing.mesh_3d")
+    configuration, resolved_controls = _configuration_for_design(design)
     numerics = configuration["mesh"]["numerics"]
-    for name in (
-        "recombine",
-        "curvature_elements",
-        "recombination_algorithm",
-        "smoothing_steps",
-    ):
-        numerics[name] = design.options[name]
-    if design.options["algorithm"] is not None:
-        numerics["algorithm"] = design.options["algorithm"]
-    configuration["mesh"]["cgns"]["enabled"] = False
     directory.mkdir(parents=True, exist_ok=True)
     mapping = design.meridional_channel
     metadata = {
@@ -648,12 +827,14 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
         "row": "impeller",
         "geometry_type": "radial",
         "options": design.options,
+        "resolved_controls": resolved_controls,
         "reference_radius_mm": mapping.reference_radius,
         "reference_prime_chord": mapping.prime_chord(0.5),
         "reference_chord_mm": mapping.reference_chord,
         "downstream_interfaces": mapping.domain_interfaces(),
         "downstream_definition": "Common radial interspace/diffuser lengths from R2; pinch_ratio=b3/b2.",
-        "source_package": str(shared.turbo_moc_source()),
+        "source_package": str(shared.meshing_source()),
+        "meshing_backend": "turbodash.meshing.kernel",
         "reference_cad_polyline_deviation_mm": design.blade[
             "cad_polyline_deviation_mm"
         ],
@@ -677,6 +858,9 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
         directory,
         progress=lambda label, fraction=None: stage_progress(label, fraction, 0.0, 0.5),
     )
+    section, _ = load_section(directory, design=design)
+    reference.update(_reference_diagnostics(section, numerics, directory))
+    _write(directory / "reference_summary.json", reference)
     manifest = {
         "stage": "reference",
         "reference_available": True,
@@ -688,6 +872,8 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
             "reference_data": "reference_mesh.npz",
             "reference_definition": "reference_definition.json",
             "reference_summary": "reference_summary.json",
+            "reference_report": "reference_report.json",
+            "reference_cell_data": "reference_cell_data.npz",
             "metadata": "geometry_metadata.json",
             "source": "source_impeller.json",
             "configuration": "mesh_configuration.json",
@@ -704,7 +890,6 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
     )
     _write(directory / "manifest.json", manifest)
     stage_progress("2D reference mesh ready; building the 3D volume", 0.0, 0.5, 0.5)
-    section, _ = load_section(directory, design=design)
 
     def save_deformation_diagnostics():
         deformation = getattr(design, "_deformation", None)
@@ -720,7 +905,7 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
     try:
         if not getattr(mesh, "SUPPORTS_INDEPENDENT_SECTIONS", False):
             raise RuntimeError(
-                "The 3D impeller needs TurboMoC's independent-section deformation hook; update the companion checkout."
+                "The packaged meshing kernel lacks independent-section deformation; reinstall turbodash-core."
             )
         volume = mesh.volume_mesh(
             section,
@@ -760,6 +945,11 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
             "summary": "mesh_summary.json",
             "deformation": "deformation_diagnostics.json",
             "reference_mesh": "reference_mesh.msh",
+            "reference_data": "reference_mesh.npz",
+            "reference_definition": "reference_definition.json",
+            "reference_summary": "reference_summary.json",
+            "reference_report": "reference_report.json",
+            "reference_cell_data": "reference_cell_data.npz",
             "metadata": "geometry_metadata.json",
             "source": "source_impeller.json",
             "configuration": "mesh_configuration.json",
@@ -767,13 +957,13 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
         },
     }
     (directory / "README.txt").write_text(
-        "TurboDash impeller / imported TurboMoC mesh pipeline\n\n"
+        "TurboDash impeller / native mesh pipeline\n\n"
         "Native Gmsh MSH, NPZ, JSON geometry and browser XYZ coordinates are MILLIMETRES.\n"
         "Rotation axis is Z; XYZ = (r*cos(theta), r*sin(theta), z). Positive theta is counterclockwise.\n"
         "reference_mesh.msh is the midspan CONFORMAL chart q=(-Rref*theta, -Rref*mprime), in mm.\n"
         "mprime is the dimensionless integral dm/r, measured from the blade's reference leading edge.\n"
         "The reference chart is not a physical planar blade passage. Size controls use chart mm.\n"
-        "stator_mesh_3d.msh is TurboMoC's standard filename for this actual IMPELLER fluid passage.\n"
+        "stator_mesh_3d.msh is TurboDash's meshing kernel's standard filename for this actual IMPELLER fluid passage.\n"
         "The seven surface patches are blade, hub, shroud, inlet, outlet, periodic_left, periodic_right.\n"
         "The periodic-left to periodic-right transform rotates by -360/blade_count degrees about Z.\n"
         "Every span evaluates the original independent angle/thickness/footprint/stacking/rake laws.\n"
@@ -783,7 +973,7 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
         "The optional pinch moves the shroud toward a fixed hub unless another side is selected.\n"
         "Only meshes with positive sampled Gmsh Jacobians/quality and audited periodicity are published.\n"
         "Positive Jacobians do not imply a CFD-ready mesh. Inspect low-quality cells before refinement.\n"
-        "Quality definitions are TurboMoC's and may differ from your CFD solver's metrics.\n"
+        "Quality definitions are TurboDash's meshing kernel's and may differ from your CFD solver's metrics.\n"
         "This bundle contains native Gmsh files; no CGNS export is generated by this prototype.\n"
         "Read geometry_metadata.json, source_impeller.json and mesh_configuration.json for provenance.\n"
         "Use turbodash.geometry.impeller.meshing.load_section to reload the independent-span design.\n",

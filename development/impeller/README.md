@@ -29,6 +29,12 @@ The engineering plots use Three.js with boxed axes, compact directional handles 
 
 One splitter sits halfway between each pair of main blades. Its length fraction refers to local physical meridional blade length. Splitters inherit downstream camber and section laws; splitter meshing remains outside the current feature scope.
 
+## Mesh the passage
+
+The Meshing tab uses the [shared mesh-control resolver](../../turbodash/meshing/controls.py): target core element size, first inflation-layer height and maximum growth. Automatic defaults use the actual midspan chord and blade pitch. Blade spacing, curvature resolution and inflation extent are derived together; spanwise layers and stretching remain separate inputs. The saved result reports achieved boundary resolution and inflation settings.
+
+The blade-to-blade and meridional mesh views use the same Three.js engineering renderer as the geometry plots. They display actual saved cell edges and projected mesh stations, with no Plotly figures. Changing view coordinates or camera does not regenerate the mesh. Three-dimensional inspection retains the existing VTK renderer. See [passage mesh controls](docs/meshing.md) for units, default equations and transition behavior.
+
 ## Parametrization notes and figures
 
 The [documentation index](docs/README.md) links the standalone mathematical descriptions:
@@ -92,7 +98,7 @@ Run the maintained browser regression; it starts and closes an isolated temporar
 .venv/Scripts/python.exe -B tests/browser_impeller_workbench.py --software-rendering
 ```
 
-It checks Python-backed left/right drags, release-only rebuilding, section families, span/projection/blade-count/camera persistence, nose controls, undo/redo, splitters, idle mesh updates and shader reuse. JSON evidence and screenshots go to the ignored `output/workbench_checks/` folder. Focused offline-report, display, backface and mesh checks remain available in the corresponding `check_*.py` tools.
+It checks Python-backed left/right drags, release-only rebuilding, section families, span/projection/blade-count/camera persistence, nose controls, undo/redo, splitters, idle mesh updates and shader reuse. JSON evidence and screenshots go to the ignored `output/workbench_checks/` folder. Run `tests/browser_impeller_mesh.py --software-rendering` for the native mesh workflow, coordinate views, camera persistence and stale/partial-result behavior. Focused offline-report, display and backface checks remain available in the corresponding `check_*.py` tools.
 
 Time real current API updates, with and without splitters:
 

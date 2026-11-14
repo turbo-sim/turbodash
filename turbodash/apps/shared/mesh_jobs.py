@@ -291,6 +291,8 @@ def mesh_archive(handle, *, reference_only=False):
         "metadata": "geometry_metadata.json",
         "source": "source_impeller.json",
         "configuration": "mesh_configuration.json",
+        "reference_report": "reference_report.json",
+        "reference_cell_data": "reference_cell_data.npz",
         "readme": "README.txt",
         "deformation": "deformation_diagnostics.json",
     }

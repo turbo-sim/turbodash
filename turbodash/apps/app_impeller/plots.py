@@ -20,15 +20,6 @@ from turbodash.geometry.impeller.geometry import thickness_context
 HUB_COLOR = "#176b89"
 SHROUD_COLOR = "#d16b27"
 
-GRAPH_CONFIG = {
-    "displaylogo": False,
-    "responsive": True,
-    "scrollZoom": False,
-    "modeBarButtonsToRemove": ["lasso2d", "select2d"],
-    "toImageButtonOptions": {"format": "svg", "filename": "impeller_geometry"},
-}
-
-
 def _refined_law(function, initial, tolerance):
     """Sample the maintained law until straight display segments resolve it."""
     u = np.unique(initial)

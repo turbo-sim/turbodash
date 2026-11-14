@@ -4434,37 +4434,6 @@ files = [
 ]
 
 [[package]]
-name = "turbo-moc"
-version = "1.2.0"
-description = "Method of Characteristics solvers for two-phase and single-phase nozzle/stator design (minimum-length and conventional/arc-flashing variants)."
-optional = true
-python-versions = "<3.14,>=3.11"
-groups = ["main"]
-markers = "extra == \"mesh\""
-files = [
-    {file = "turbo_moc-1.2.0-py3-none-any.whl", hash = "sha256:62ad8d4bf136305ebe60e3259784975cc8c64f326c8733c90b7fca7aa89eb0af"},
-    {file = "turbo_moc-1.2.0.tar.gz", hash = "sha256:42d0f4bc9e8f1df0300d4596a4b6ba5509f8441842d4bf5f615e4b31768042e4"},
-]
-
-[package.dependencies]
-dash = {version = ">=2.16", extras = ["diskcache"]}
-dash-vtk = ">=0.0.9,<1.0"
-gmsh = ">=4.12,<5.0"
-jaxprop = ">=0.5.6"
-kaleido = ">=1"
-matplotlib = "*"
-numpy = "*"
-pandas = "*"
-plotly = "*"
-pyvista = ">=0.46,<1.0"
-PyYAML = ">=6.0,<7.0"
-scipy = "*"
-
-[package.extras]
-cad = ["cadquery"]
-fluent = ["ansys-fluent-core[reader] (>=0.38,<0.43)"]
-
-[[package]]
 name = "typing-extensions"
 version = "4.15.0"
 description = "Backported and Experimental Type Hints for Python 3.9+"
@@ -5086,10 +5055,10 @@ test = ["big-O", "jaraco.functools", "jaraco.itertools", "jaraco.test", "more_it
 type = ["pytest-mypy"]
 
 [extras]
-mesh = ["turbo_moc"]
+mesh = ["dash-vtk", "gmsh", "pyvista"]
 print = ["manifold3d"]
 
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.14"
-content-hash = "8c6e2293e7003114fa66fdf4363d5977d9d5a36f16ff5173f6e82d6413c774db"
+content-hash = "64b103977fb066e0df03e4f6ce4c4b7dbe5bcc4e448a0b4f87d8e57f5c7a9cb5"

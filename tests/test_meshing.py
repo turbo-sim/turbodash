@@ -22,7 +22,6 @@ def solved():
 
 @pytest.fixture(scope="module")
 def backend():
-    pytest.importorskip("turbo_moc")
     pytest.importorskip("gmsh")
     pytest.importorskip("pyvista")
 
@@ -111,7 +110,7 @@ def test_missing_dependency_is_actionable(monkeypatch):
     monkeypatch.setattr(meshing.util, "find_spec", lambda name: None)
     available, message = meshing.dependency_status()
     assert not available
-    assert "method_of_characteristics" in message
+    assert "turbodash-core[mesh]" in message
 
 
 def test_geometry_zip_is_closed_and_uses_physical_endwalls(solved, backend):
@@ -132,23 +131,25 @@ def test_geometry_zip_is_closed_and_uses_physical_endwalls(solved, backend):
         assert radius.min() == pytest.approx(metadata["hub_radius_mm"], abs=3e-5)
         assert radius.max() == pytest.approx(metadata["shroud_radius_mm"], abs=3e-5)
         assert np.ptp(points[:, 2]) == pytest.approx(metadata["profile_chord_mm"], rel=.002)
-        from turbo_moc.geometry.blade_row import load_design
+        from turbodash.meshing.kernel.geometry.blade_row import load_design
         restored = load_design(json.loads(archive.read("design.json")))
         assert restored.blade["pitch"] == pytest.approx(metadata["pitch_mm"])
 
 
-def test_physical_export_rejects_new_preview_without_unpadded_capability(
-    backend, monkeypatch
-):
-    import turbo_moc
-    from turbo_moc.visualization import geometry_preview
+def test_physical_export_explicitly_disables_display_padding(solved, backend, monkeypatch):
+    from turbodash.meshing.kernel.visualization import geometry_preview
 
-    monkeypatch.setattr(turbo_moc, "__version__", "1.2.2")
-    monkeypatch.setattr(
-        geometry_preview, "preview_geometry", lambda design, **options: {}
-    )
-    with pytest.raises(RuntimeError, match="blade_span_padding"):
-        meshing._preview(None, {}, physical_surfaces=True)
+    original = geometry_preview.preview_geometry
+    received = []
+
+    def preview(design, **options):
+        received.append(options)
+        return original(design, **options)
+
+    monkeypatch.setattr(geometry_preview, "preview_geometry", preview)
+    design, metadata = meshing.build_blade_row(solved)
+    meshing._preview(design, metadata, physical_surfaces=True)
+    assert received[0]["blade_span_padding"] == 0.0
 
 
 def test_selected_row_meridional_preview_uses_the_same_cylindrical_design(solved, backend):
@@ -175,7 +176,7 @@ def test_selected_row_meridional_preview_uses_the_same_cylindrical_design(solved
 @pytest.mark.parametrize("row,inflation", [("stator", False), ("rotor", True)])
 def test_real_annular_mesh_export_and_inspection(solved, backend, tmp_path, row, inflation, monkeypatch):
     import gmsh
-    from turbo_moc.io.cgns_adf import read_adf
+    from turbodash.meshing.kernel.io.cgns_adf import read_adf
 
     options = {"profile_points": 60, "span_layers": 3, "span_stretch": 0.,
                "blade_size_mm": .8, "domain_size_mm": 2.5,
@@ -207,7 +208,7 @@ def test_real_annular_mesh_export_and_inspection(solved, backend, tmp_path, row,
     assert np.linalg.norm(xyz[:, :2], axis=1).min() == pytest.approx(manifest["metadata"]["hub_radius_mm"] * .001)
 
     from turbodash.visualization.plotly_mesh import mesh_figures
-    from turbo_moc.meshing.mesh_3d import load_section
+    from turbodash.meshing.kernel.meshing.mesh_3d import load_section
 
     def no_gmsh_session(*args, **kwargs):
         raise AssertionError("Plotting saved mesh artifacts must not initialize Gmsh.")

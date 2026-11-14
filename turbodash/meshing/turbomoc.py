@@ -1,10 +1,10 @@
-"""Adapt solved TurboDash profiles to TurboMoC's geometry and mesh pipeline.
+"""Adapt solved TurboDash profiles to its native geometry and mesh pipeline.
 
 Each row is an independent cylindrical annular passage, using the arithmetic
 mean of its inlet/outlet mean radii and heights. The meanline solution is never
 changed. Profiles retain their midspan metal angles across the span; free-vortex
 twist, endwall flaring, tip clearance and coupled row interfaces are not modeled.
-TurboMoC owns passage construction, span mapping, Gmsh topology, quality,
+The native kernel owns passage construction, span mapping, Gmsh topology, quality,
 inspection and CGNS export. Geometry/native meshes use millimetres and rotate
 about Z; CGNS coordinates use metres.
 """
@@ -12,7 +12,6 @@ about Z; CGNS coordinates use metres.
 from __future__ import annotations
 
 from importlib import import_module, util
-from inspect import signature
 from io import BytesIO
 import hashlib
 import json
@@ -37,9 +36,8 @@ from turbodash.geometry.blade_parametrization import (
 from turbodash.core.turbine import get_blade_row_geometry
 
 _INSTALL_MESSAGE = (
-    "3D geometry and meshing require the optional TurboMoC integration. "
-    "Install TurboDash with its meshing extra, or install your companion checkout "
-    "with: python -m pip install -e ../method_of_characteristics"
+    "3D geometry and meshing require the optional Gmsh and VTK dependencies. "
+    "Install them with: python -m pip install 'turbodash-core[mesh]'"
 )
 _OPTION_DEFAULTS = {
     "profile_points": 601,
@@ -56,18 +54,18 @@ _OPTION_DEFAULTS = {
 
 def dependency_status():
     """Check installation without importing the optional solver/VTK stack."""
-    missing = [name for name in ("turbo_moc", "gmsh", "pyvista")
+    missing = [name for name in ("gmsh", "pyvista", "dash_vtk")
                if util.find_spec(name) is None]
-    return (False, _INSTALL_MESSAGE) if missing else (True, "TurboMoC meshing is available.")
+    return (False, _INSTALL_MESSAGE) if missing else (True, "TurboDash meshing is available.")
 
 
 def _modules():
     try:
         return {
-            "row": import_module("turbo_moc.geometry.blade_row"),
-            "channel": import_module("turbo_moc.geometry.meridional_channel"),
-            "passage": import_module("turbo_moc.geometry.passage_2d"),
-            "rotor": import_module("turbo_moc.geometry.rotor_blade"),
+            "row": import_module("turbodash.meshing.kernel.geometry.blade_row"),
+            "channel": import_module("turbodash.meshing.kernel.geometry.meridional_channel"),
+            "passage": import_module("turbodash.meshing.kernel.geometry.passage_2d"),
+            "rotor": import_module("turbodash.meshing.kernel.geometry.rotor_blade"),
         }
     except ImportError as error:
         raise ImportError(_INSTALL_MESSAGE) from error
@@ -178,7 +176,7 @@ def _boundary_splines(geometry, angles, chord, options, *, parameters=None):
 
 
 def build_blade_row(results, stage_index=0, row="stator", *, options=None):
-    """Return the shared conformal blade as a TurboMoC Design and metadata."""
+    """Return the shared conformal blade as a native Design and metadata."""
     original_geometry, radii, heights, chord, count, angles = _row_inputs(results, stage_index, row)
     stage = results["stages_performance"][stage_index]
     state = state_for_stage_row(stage, row)
@@ -223,31 +221,25 @@ def build_blade_row(results, stage_index=0, row="stator", *, options=None):
                 "metal_angle_in_deg": values["camberline"]["inlet_metal_angle_deg"],
                 "metal_angle_out_deg": values["camberline"]["outlet_metal_angle_deg"],
                 "source_radius_m": radii, "source_height_m": heights, "source_row": source_row,
-                "source_fingerprint": fingerprint, "turbo_moc_version": import_module("turbo_moc").__version__,
+                "source_fingerprint": fingerprint,
+                "meshing_backend": "turbodash.meshing.kernel",
+                "meshing_backend_version": import_module("turbodash.meshing.kernel").__version__,
                 "options": options, "geometry_diagnostics": design.blade["v4_diagnostics"]}
     return design, metadata
 
 
 def _preview(design, metadata, *, physical_surfaces=False):
-    from turbo_moc.visualization.geometry_preview import preview_geometry
-    from turbo_moc.app.plots import meridional_figure
+    from turbodash.meshing.kernel.visualization.geometry_preview import preview_geometry
+    from turbodash.meshing.kernel.app.plots import meridional_figure
 
     preview_options = {}
     if physical_surfaces:
-        if "blade_span_padding" in signature(preview_geometry).parameters:
-            preview_options["blade_span_padding"] = 0.0
-        elif import_module("turbo_moc").__version__ != "1.2.0":
-            # 1.2.0 is the known unpadded legacy renderer. Newer renderers may
-            # add a visual overhang: do not silently export it as real metal.
-            raise RuntimeError(
-                "Physical STL export requires a TurboMoC preview with "
-                "blade_span_padding support. Update the companion checkout."
-            )
+        preview_options["blade_span_padding"] = 0.0
     result = preview_geometry(
         design, span_sections=7, curve_points=160, subdivisions=1, **preview_options
     )
     result["metadata"] = metadata
-    # Public TurboDash plots use mm consistently; TurboMoC's annular section
+    # Public TurboDash plots use mm consistently; TurboDash's meshing kernel's annular section
     # payload normally divides these coordinates by the reference radius.
     result["section"] = {
         name: np.asarray(design.curves[name]).tolist()
@@ -280,7 +272,7 @@ def preview_blade_row(results, stage_index=0, row="stator", *, options=None):
 
 
 def _mesh_configuration(options):
-    """Use TurboMoC 1.2.0's supported controls and validated mesh algorithms.
+    """Use the owned kernel's controls and validated mesh algorithms.
 
     Frontal-Delaunay (6) avoids the invalid recombined inflation topology found
     with algorithm 8 for the rotor example. Without inflation, retain the
@@ -316,7 +308,7 @@ def generate_mesh(results, output_directory, stage_index=0, row="stator", *, opt
     if (directory / "manifest.json").exists():
         raise ValueError("Choose a new output directory for each mesh job.")
     design, metadata = build_blade_row(results, stage_index, row, options=options)
-    from turbo_moc.meshing import mesh_3d
+    from turbodash.meshing.kernel.meshing import mesh_3d
 
     directory.mkdir(parents=True, exist_ok=True)
     config = _mesh_configuration(metadata["options"])
@@ -336,7 +328,7 @@ def generate_mesh(results, output_directory, stage_index=0, row="stator", *, opt
     exported["file"] = Path(exported["file"]).name
     report = json.loads((directory / "mesh_report.json").read_text(encoding="utf-8"))
     (directory / "README.txt").write_text(
-        "TurboDash / TurboMoC independent blade-row passage\n\n"
+        "TurboDash native independent blade-row passage\n\n"
         "Geometry, Gmsh MSH, NPZ and browser coordinates are MILLIMETRES; CGNS coordinates are METRES.\n"
         "Rotation/streamwise axis is Z, unlike the X-axis convention of TurboDash TurboGrid exports.\n"
         "The seven named patches are blade, hub, shroud, inlet, outlet, periodic_left, periodic_right.\n"
@@ -346,7 +338,7 @@ def generate_mesh(results, output_directory, stage_index=0, row="stator", *, opt
         "This is one independent row passage, with no coupled stator/rotor interfaces or tip gap.\n"
         "The annulus is cylindrical at averaged inlet/outlet radius and height; flaring and twist are omitted.\n"
         "reference_mesh.msh is the conformal reference chart, not a physical annular 2D domain.\n"
-        "Mesh quality metrics use TurboMoC definitions, which need not match CFD solver definitions.\n"
+        "Mesh quality metrics use the native kernel definitions, which need not match CFD solver definitions.\n"
         "geometry_metadata.json records assumptions, versions, dimensions, options and a source SHA256.\n"
         "source_row.json records the source profile; mesh_configuration.json records all meshing controls.\n",
         encoding="utf-8")
@@ -362,19 +354,19 @@ def generate_mesh(results, output_directory, stage_index=0, row="stator", *, opt
 
 
 def inspect_mesh(output_directory, mode="surface", **options):
-    """Read actual saved mesh surfaces or reuse TurboMoC's cell inspection."""
+    """Read actual saved mesh surfaces or reuse TurboDash's meshing kernel's cell inspection."""
     directory = Path(output_directory)
     if mode == "surface":
         return {"surfaces": json.loads((directory / "browser_surfaces.json").read_text(encoding="utf-8")),
                 "mode": mode, "note": "Original boundary faces of the generated volume mesh."}
     if mode not in ("slice", "worst", "threshold", "layer"):
         raise ValueError("Inspection mode must be surface, slice, worst, threshold or layer.")
-    from turbo_moc.meshing.inspection import inspect_mesh as inspect
+    from turbodash.meshing.kernel.meshing.inspection import inspect_mesh as inspect
     return inspect(directory, mode, **options)
 
 
 def _stl_bytes(surface):
-    """Write the unpadded closed TurboMoC model as binary STL, in mm."""
+    """Write the unpadded closed native model as binary STL, in mm."""
     points = np.asarray(surface["points"], dtype=float).reshape(-1, 3)
     packed = np.asarray(surface["polys"], dtype=np.int64)
     triangles = []
@@ -411,7 +403,7 @@ def _geometry_files(results, stage_index, row, options):
 
 
 def export_geometry(results, output_directory, stage_index=0, row="stator", *, options=None):
-    """Export a closed blade STL and the reusable TurboMoC design definition."""
+    """Export a closed blade STL and the reusable native design definition."""
     metadata, files = _geometry_files(results, stage_index, row, options)
     directory = Path(output_directory)
     directory.mkdir(parents=True, exist_ok=True)

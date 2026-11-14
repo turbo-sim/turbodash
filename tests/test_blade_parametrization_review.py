@@ -224,7 +224,15 @@ def test_no_production_module_imports_retired_geometry_archive():
                 modules = [node.module or ""]
             else:
                 continue
-            assert not any("legacy" in name.split(".") for name in modules), path
+            # The native kernel intentionally preserves alternate mesh APIs
+            # transferred from TurboMoC. Those are separate from TurboDash's
+            # retired blade-parametrization archive and remain usable.
+            assert not any(
+                name.startswith("turbodash.geometry.legacy_parametrization")
+                or ("legacy" in name.split(".")
+                    and not name.startswith("turbodash.meshing.kernel.legacy"))
+                for name in modules
+            ), path
 
 
 @pytest.mark.parametrize("family,fullness,incoming", [("reaction", 0., 0.), ("impulse", -.25, -60.)])

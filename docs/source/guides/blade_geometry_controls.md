@@ -156,7 +156,7 @@ poetry run python docs/build_docs.py --no-autobuild
 An existing project environment can use `.\.venv\Scripts\python.exe` in place
 of `poetry run python`. The study regenerates every PNG, SVG, baseline table,
 sweep description and the machine-readable manifest. The mesh extra supplies
-the same TurboMoC passage construction used by the app; no CAD or mesh is built.
+the same native passage construction used by the app; no CAD or mesh is built.
 
 For an individual parameter preview:
 

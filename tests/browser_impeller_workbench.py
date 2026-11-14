@@ -175,7 +175,7 @@ def main():
 
             ready()
             assert not page.locator("#impeller-engineering-grid .js-plotly-plot").count()
-            assert page.locator(".impeller-three-canvas").count() == 4
+            assert page.locator("#impeller-engineering-grid .impeller-three-canvas").count() == 4
             assert page.evaluate("window.__impellerGeometryPlots.packets.angles.maps===window.__impellerGeometryPlots.packets.thickness.maps")
             screenshot("initial_channel_and_blade", "#impeller-engineering-grid")
             output["checks"].append("Four native views, shared coordinate maps, no geometry Plotly elements")
@@ -218,7 +218,8 @@ def main():
             assert not downstream, downstream
             idle_mesh = [r for r in edit_requests if r["output"] and (
                 "impeller-mesh-job.data" in r["output"]
-                or r["output"] in ("impeller-mesh-plot-result.data", "impeller-mesh-inspection-result.data")
+                or "impeller-mesh-plot-result.data" in r["output"]
+                or r["output"] == "impeller-mesh-inspection-result.data"
             )]
             assert len(idle_mesh) == 3 and all(
                 r.get("status") == 204 or r.get("response") == {"multi": True, "response": {}}

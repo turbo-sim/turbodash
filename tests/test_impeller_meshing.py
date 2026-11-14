@@ -41,7 +41,11 @@ def test_options_resolve_without_importing_or_evaluating_mesh(config, monkeypatc
     )
     options = resolve_options(config)
     assert options["span_layers"] == 25
-    assert options["domain_size_mm"] >= options["blade_size_mm"] > 0
+    assert options["target_size_mm"] > 0
+    assert options["first_height_mm"] == pytest.approx(options["target_size_mm"] / 125)
+    assert options["blade_size_mm"] is None
+    assert options["domain_size_mm"] is None
+    assert options["inflation_thickness_mm"] is None
     assert options["inflation_enabled"] and options["recombine"]
     assert options["pinch_side"] == "shroud"
     assert options["interspace_length_mm"] > 0 and options["diffuser_length_mm"] > 0

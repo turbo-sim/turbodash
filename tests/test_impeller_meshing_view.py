@@ -6,7 +6,6 @@ import shutil
 import subprocess
 
 import numpy as np
-import plotly.graph_objects as go
 import pytest
 
 from turbodash.apps.app_impeller import meshing_view as view
@@ -18,9 +17,12 @@ def test_mesh_options_leave_automatic_sizes_to_backend_and_preserve_invalid_inte
         ["enabled"],
         "auto",
         "shroud",
+        ["enabled"],
     ]
     options = view.options_from_values(values)
     assert "blade_size_mm" not in options
+    assert "target_size_mm" not in options
+    assert "inflation_thickness_mm" not in options
     assert "inlet_chords" not in options
     assert options["span_layers"] == 25
     assert options["span_stretch"] == 1.5
@@ -30,42 +32,35 @@ def test_mesh_options_leave_automatic_sizes_to_backend_and_preserve_invalid_inte
     assert options["pinch_ratio"] == 1
     assert "algorithm" not in options
     assert "outlet_chords" not in options
-    values[2] = 4.5
+    assert options["core_quality_optimization"] is True
+    values[view.OPTION_KEYS.index("span_layers")] = 4.5
     values[view.OPTION_KEYS.index("inflation_enabled")] = []
     options = view.options_from_values(values)
     assert options["span_layers"] == 4.5
     assert options["inflation_enabled"] is False
 
 
-def test_four_mesh_coordinates_preserve_cached_data_and_meridional_units(
-    monkeypatch, tmp_path
-):
-    (tmp_path / "reference_mesh.npz").write_bytes(b"reference fixture")
-    raw = go.Figure(go.Scatter(x=[-0.2, 0.0, 1.0, 2.2], y=[0.1, 0.2, 0.3, 0.4]))
-    raw.update_layout(meta={"prime_chord": 2.0}, yaxis={"scaleanchor": "x"})
-    meridional = go.Figure(go.Scatter(x=[3.0, 5.0], y=[12.0, 15.0]))
-    cached = (
-        raw.to_dict(),
-        meridional.to_dict(),
-        [np.array([-10.0, 0.0, 80.0, 190.0])],
-        160.0,
-    )
-    monkeypatch.setattr(view, "_saved_figures", lambda *args: cached)
-    expected = {
-        "m_prime_normalized": [-0.1, 0.0, 0.5, 1.1],
-        "m_prime": [-0.2, 0.0, 1.0, 2.2],
-        "m": [-10.0, 0.0, 80.0, 190.0],
-        "m_normalized": [-0.0625, 0.0, 0.5, 1.1875],
-    }
-    for name, x in expected.items():
-        figure, channel = view.mesh_figures(tmp_path, name)
-        np.testing.assert_allclose(figure.data[0].x, x)
-        assert figure.layout.meta["coordinate_kind"] == name
-        assert figure.layout.yaxis.scaleanchor == ("x" if name == "m_prime" else None)
-        np.testing.assert_allclose(channel.data[0].x, [3.0, 5.0])
-    default, _ = view.mesh_figures(tmp_path)
-    np.testing.assert_allclose(default.data[0].x, expected["m_prime_normalized"])
-    np.testing.assert_allclose(cached[0]["data"][0]["x"], expected["m_prime"])
+def test_mesh_layout_uses_native_stores_and_compact_plot_actions():
+    from dash import dcc
+
+    def walk(component):
+        yield component
+        children = getattr(component, "children", None)
+        for child in children if isinstance(children, (list, tuple)) else [children]:
+            if child is not None and not isinstance(child, (str, int, float)):
+                yield from walk(child)
+
+    components = list(walk(view.build_layout()))
+    assert not any(isinstance(component, dcc.Graph) for component in components)
+    identities = {getattr(component, "id", None) for component in components if isinstance(getattr(component, "id", None), str)}
+    for kind in ("profile", "meridional"):
+        assert f"impeller-mesh-{kind}" in identities
+        assert f"impeller-mesh-{kind}-data" in identities
+        assert f"impeller-mesh-{kind}-fit" in identities
+    assert "impeller-mesh-target_size_mm" in identities
+    assert "impeller-mesh-inflation_thickness_mm" not in identities
+    assert "impeller-mesh-blade_size_mm" not in identities
+    assert "impeller-mesh-domain_size_mm" not in identities
 
 
 @pytest.mark.parametrize("state", ["running", "failed"])
@@ -92,8 +87,8 @@ def test_reference_plots_survive_volume_failure_and_do_not_require_volume_files(
     )
     monkeypatch.setattr(
         view,
-        "mesh_figures",
-        lambda *args: (go.Figure(go.Scatter(x=[1, 2], y=[2, 3])), go.Figure()),
+        "mesh_scenes",
+        lambda *args: ({"curves": [{"points": [[1, 2], [2, 3]]}]}, {"curves": []}),
     )
     monkeypatch.setattr(
         view,
@@ -102,7 +97,7 @@ def test_reference_plots_survive_volume_failure_and_do_not_require_volume_files(
     )
     app = CallbackApp()
     view.register_inspection_callbacks(app, lambda _: tmp_path)
-    handle = {"fingerprint": "mesh", "geometry_fingerprint": "geometry"}
+    handle = {"id": "retained-reference", "fingerprint": "mesh", "geometry_fingerprint": "geometry"}
     status = {
         "state": state,
         "message": "Core deformation failed" if state == "failed" else "Sweeping",
@@ -113,10 +108,11 @@ def test_reference_plots_survive_volume_failure_and_do_not_require_volume_files(
         },
     }
     assert view.reference_available(status) and not view.volume_available(status)
-    packet = app.callbacks["show_mesh"](
+    packet, _ = app.callbacks["show_mesh"](
         handle, status, True, "m_prime_normalized", {}, 2
     )
-    assert len(packet["profile"].data[0].x) == 2
+    assert packet["job_id"] == handle["id"]
+    assert len(packet["profile"]["curves"][0]["points"]) == 2
     assert "2D cells: 20" in packet["summary"]
     assert "2D reference mesh" in packet["message"]
     if state == "failed":
@@ -124,12 +120,13 @@ def test_reference_plots_survive_volume_failure_and_do_not_require_volume_files(
     inspected = app.callbacks["inspect"](
         handle, status, True, "surface", "skewness", "Z", 50, 1, 20, 0.8, {}, 2
     )
+    assert inspected["job_id"] == handle["id"]
     assert not inspected["viewer"]["rows"]
     assert "2D reference mesh" in inspected["message"]
     assert app.callbacks["enable_inspection"]("surface", status, True) == (True,) * 6
     assert "profile" not in app.callbacks["show_mesh"](
         handle, status, False, "m_prime_normalized", {}, 3
-    )
+    )[0]
 
 
 def test_summary_uses_real_mesh_cell_dictionary_and_whole_generation_duration():
@@ -180,10 +177,65 @@ def test_no_job_inspection_callbacks_do_not_publish_unused_result_packets(monkey
     status = {"state": "complete"}
     assert "profile" not in callbacks["show_mesh"](
         handle, status, False, "m_prime_normalized", {}, 3
-    )
+    )[0]
     assert "viewer" not in callbacks["inspect"](
         handle, status, False, "surface", "skewness", "Z", 50, 1, 20, 0.8, {}, 3
     )
+
+
+def test_volume_progress_does_not_republish_immutable_reference_mesh(monkeypatch):
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from dash.exceptions import PreventUpdate
+
+    callbacks, loads = {}, []
+    app = SimpleNamespace(
+        callback=lambda *args, **kwargs: lambda function: callbacks.setdefault(function.__name__, function),
+        clientside_callback=lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(view, "register_vtk_assets", lambda app: None)
+    monkeypatch.setattr(view.vtk, "register_vtk_callbacks", lambda *args, **kwargs: None)
+    monkeypatch.setattr(view, "mesh_scenes", lambda *args: loads.append(args) or ({"curves": []}, {"curves": []}))
+    view.register_inspection_callbacks(app, lambda handle: "/saved/" + handle["id"])
+    show = callbacks["show_mesh"]
+    handle = {"id": "first", "fingerprint": "mesh", "geometry_fingerprint": "geometry"}
+    accepted = {"fingerprint": "geometry", "revision": 2}
+    pending = {"state": "running", "fraction": 0.1}
+    packet, key = show(handle, pending, True, "m_prime_normalized", accepted, 2, None, 17)
+    assert "profile" not in packet and not loads
+    ready = {**pending, "reference_available": True, "manifest": {
+        "stage": "reference", "reference_summary": {"section_cells": 20},
+    }}
+    packet, key = show(handle, ready, True, "m_prime_normalized", accepted, 2, key, 17)
+    assert "profile" in packet and len(loads) == 1
+    for fraction in (.3, .5, .9):
+        progress = {**ready, "fraction": fraction, "message": f"Volume progress {fraction}"}
+        with pytest.raises(PreventUpdate):
+            show(handle, progress, True, "m_prime_normalized", accepted, 2, key, 17)
+    assert len(loads) == 1
+    failed = {**ready, "state": "failed", "message": "Volume failed"}
+    packet, key = show(handle, failed, True, "m_prime_normalized", accepted, 2, key, 17)
+    assert "failed" in packet["message"] and "profile" in packet
+    complete = deepcopy(ready)
+    complete.update(state="complete", manifest={"stage": "volume", "summary": {"cells": 300}})
+    packet, key = show(handle, complete, True, "m_prime_normalized", accepted, 2, key, 17)
+    assert "3D cells: 300" in packet["summary"] and packet["message"] == ""
+    assert len(loads) == 3
+    for coordinate, revision, options, selected in (
+        ("m", 2, 17, handle),
+        ("m", 2, 19, handle),
+        ("m", 3, 19, handle),
+        ("m", 3, 19, {**handle, "id": "second"}),
+    ):
+        packet, key = show(selected, complete, True, coordinate, accepted, revision, key, options)
+        assert "profile" in packet
+        assert packet["job_id"] == selected["id"]
+    assert len(loads) == 7
+    packet, key = show(selected, complete, False, "m", accepted, 3, key, 19)
+    assert "profile" not in packet
+    with pytest.raises(PreventUpdate):
+        show(selected, complete, False, "m", accepted, 3, key, 19)
+    assert len(loads) == 7
 
 
 def test_idle_mesh_views_skip_repeated_empty_updates_and_clear_real_meshes():
@@ -206,26 +258,26 @@ const plots=packet=>ui.plots(packet,handle,current,accepted,accepted.revision,'m
 const inspect=packet=>ui.inspection(packet,handle,current,accepted,accepted.revision,...selection,16,[],...previousViewer);
 const apply=(previous,updates)=>updates.map((value,index)=>value===skip?previous[index]:value);
 previousPlots=apply(previousPlots,plots(null));previousViewer=apply(previousViewer,inspect(null));
-assert(previousPlots[0].layout.meta.impeller_empty_mesh);
+assert(previousPlots[0].empty);
 assert.equal(previousViewer[0].rows.length,0);
 for(let revision=2;revision<7;revision++){
   accepted={fingerprint:'idle-'+revision,revision};
-  assert(plots(null).every(value=>value===skip),'idle edits must not repaint empty Plotly graphs');
+  assert(plots(null).every(value=>value===skip),'idle edits must not repaint empty native scenes');
   assert(inspect(null).every(value=>value===skip),'idle edits must not trigger VTK controls/legend callbacks');
 }
 accepted={fingerprint:'valid',revision:7};
 handle={fingerprint:'mesh',geometry_fingerprint:'valid'};current=true;
 const packet={revision:7,geometry_fingerprint:'valid',job_fingerprint:'mesh',option_values:[16,[]],coordinate:'m_prime_normalized',
-  profile:{data:[{x:[0,1],y:[0,1]}]},meridional:{data:[{x:[0,1],y:[1,2]}]},message:'Ready',summary:'12 cells',
+  profile:{kind:'mesh',coordinate:'m_prime_normalized',curves:[{points:[[0,0],[1,1]]}]},meridional:{kind:'mesh',coordinate:'meridional',curves:[{points:[[0,1],[1,2]]}]},message:'Ready',summary:'12 cells',
   inspection_options:selection,viewer:{key:'real-mesh',rows:[{id:'passage'}]}};
 previousPlots=plots(packet);previousViewer=inspect(packet);
-assert.strictEqual(previousPlots[0],packet.profile);assert.strictEqual(previousViewer[0],packet.viewer);
+assert.strictEqual(previousPlots[0].curves,packet.profile.curves);assert.strictEqual(previousViewer[0],packet.viewer);
 const updated={...packet,message:'Updated inspection',viewer:{key:'new-view',rows:[{id:'passage'}]}};
 assert.strictEqual(inspect(updated)[0],updated.viewer,'valid inspector updates still reach the renderer');
 // Invalidate solely through acceptance, before server result callbacks return.
 accepted={fingerprint:'edited',revision:8};
 previousPlots=plots(packet);previousViewer=inspect(packet);
-assert(previousPlots[0].layout.meta.impeller_empty_mesh,'old saved mesh must clear immediately');
+assert(previousPlots[0].empty,'old saved mesh must clear immediately');
 assert.equal(previousViewer[0].rows.length,0,'old VTK actors must clear immediately');
 assert(plots(packet).every(value=>value===skip));assert(inspect(packet).every(value=>value===skip));
 // Remounted empty stores are repainted once rather than trusting global state.

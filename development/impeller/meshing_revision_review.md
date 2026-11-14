@@ -1,5 +1,7 @@
 # Impeller mesh domain and deformation revision
 
+This is a historical integration review. The current mesh inputs, defaults and native Three.js views are described in [passage mesh controls](docs/meshing.md). Its browser regression is `tests/browser_impeller_mesh.py`; the former Plotly check scripts have been retired.
+
 The downstream extension is now defined by physical channel dimensions, inflation and quad recombination are enabled by default, and a successful 2D reference remains visible and downloadable if the 3D sweep fails. The deformation investigation distinguishes defects in the integration from limits of a particular deformation method; the first implementation's failed 3D trials are not evidence that inflation or recombination should generally be disabled.
 
 ## Common downstream channel

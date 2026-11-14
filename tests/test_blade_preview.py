@@ -11,7 +11,6 @@ from turbodash.visualization import blade_preview
 
 
 pytest.importorskip("vtkmodules")
-pytest.importorskip("turbo_moc")
 
 
 @pytest.fixture(autouse=True)

@@ -16,7 +16,6 @@ def test_meanline_app_needs_no_vtk_assets(monkeypatch):
 
 
 def test_serves_installed_renderer_unchanged_and_only_allowed_assets():
-    pytest.importorskip("turbo_moc")
     pytest.importorskip("dash_vtk")
     app = Dash(__name__)
     app.layout = html.Div("Mesh")
@@ -68,7 +67,6 @@ def test_incomplete_newer_bundle_explains_unavailable_viewer(tmp_path, monkeypat
 
 @pytest.mark.parametrize("installed", [True, False])
 def test_optional_pandas_is_initialized_before_renderer_registration(monkeypatch, installed):
-    pytest.importorskip("turbo_moc")
     pytest.importorskip("dash_vtk")
     app = Dash(__name__)
     app.layout = html.Div("Preview")

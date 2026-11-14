@@ -51,6 +51,8 @@ The cut-off closing face is inexpensive. Its two endpoints must be found on the 
 
 ## Regression coverage
 
+The 2D mesh views also use native Three.js scenes. Fine grid edges share a hairline GPU batch; thicker boundaries remain separate batches. Empty mesh views allocate no WebGL contexts during geometry editing. A small per-browser result key skips scene copying and transport for unchanged mesh-progress polls. Viewing saved meshes does not run Gmsh. The maintained `tests/browser_impeller_mesh.py` checks actual cell/edge counts, coordinate modes, camera persistence, stale and partial results, display scaling and mobile layouts. [Passage mesh controls](docs/meshing.md) describes the shared sizing policy and defaults.
+
 The integrated checkout passed 1,170 automated impeller and shared-law tests, 27 frozen numerical comparisons, 19 real browser checks, and nine launcher/document/asset checks. The broad test run intentionally excludes the unchanged frozen source-hash guard because existing concurrent meshing edits change two pinned dependency files; its immutable fixtures were not refreshed. The independent numerical comparisons still passed.
 
 The browser regression confirms real left/right drags, Python-only held previews, release-only rebuilding, shared families with independent values, span/projection/camera persistence, nose controls, splitters, reset and undo/redo. All four engineering contexts create, compile and link zero shaders over repeated updates.

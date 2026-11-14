@@ -1,7 +1,7 @@
 """Two-dimensional row geometry and saved mesh projections.
 
-All 3D geometry and mesh viewers use TurboMoC's VTK scene implementation.
-TurboMoC also owns reference-mesh edges and meridional mapping. This module
+All 3D geometry and mesh viewers use the native kernel's VTK scene implementation.
+The kernel also owns reference-mesh edges and meridional mapping. This module
 only adapts their plots to TurboDash's selected-row axes and presentation.
 """
 
@@ -123,7 +123,7 @@ def _meridional_style(
 def plot_geometry_meridional(preview, *, start_at_zero=False, show_note=True):
     """Show the selected row's physical meridional geometry, without meshing.
 
-    ``preview_blade_row`` prepares this figure with TurboMoC's
+    ``preview_blade_row`` prepares this figure with TurboDash's meshing kernel's
     ``meridional_figure`` from the same Design used for the 3D surfaces. Plot
     inputs remain immutable, including when the preview is cached by the app.
     """
@@ -151,8 +151,8 @@ def mesh_figures(directory, *, edge_width=0.35, start_at_zero=False, show_notes=
     if not np.isfinite(edge_width) or edge_width <= 0:
         raise ValueError("Mesh edge width must be finite and positive.")
     # Import lazily so meanline/2D profile viewing needs no optional mesh stack.
-    from turbo_moc.app.plots import section_mesh_figure, meridional_figure
-    from turbo_moc.meshing.mesh_3d import load_section
+    from turbodash.meshing.kernel.app.plots import section_mesh_figure, meridional_figure
+    from turbodash.meshing.kernel.meshing.mesh_3d import load_section
 
     directory = Path(directory)
     section, design = load_section(directory)

@@ -1,7 +1,7 @@
-"""Adapt Turbodash datasets to the installed TurboMoC VTK browser renderer.
+"""Adapt Turbodash datasets to the packaged TurboDash VTK browser renderer.
 
 The renderer, cell-edge shader and quality colors are served
-unchanged from ``turbo_moc.app.assets`` by :mod:`turbodash.visualization.vtk_assets`. This module
+from ``turbodash.meshing.kernel.app.assets`` by :mod:`turbodash.visualization.vtk_assets`. This module
 only prepares display placement, controls and the scalar legend. Geometry and
 original mesh polygons, normals, cell IDs and quality values remain unchanged.
 """
@@ -149,7 +149,7 @@ def turbine_data(previews):
 
 
 def mesh_data(payload, geometry=None, metadata=None):
-    """Keep original polygons, cell values and IDs for TurboMoC's VTK shader."""
+    """Keep original polygons, cell values and IDs for TurboDash's meshing kernel's VTK shader."""
     if not payload:
         return empty_data("Generate a mesh, then select cells to inspect.")
     surfaces = payload.get("surfaces", {})
@@ -180,7 +180,7 @@ def mesh_data(payload, geometry=None, metadata=None):
 
 
 def quality_legend(quality):
-    """Use the same green-good/red-bad scale as TurboMoC's cell-edge shader."""
+    """Use the same green-good/red-bad scale as TurboDash's meshing kernel's cell-edge shader."""
     if not quality:
         return ""
     low, high = map(float, quality.get("color_range", [0, 1]))
@@ -251,7 +251,7 @@ def display_preferences(visible, counts, identifiers, previous=None):
 
 
 def appearance_settings(row, preferences=None, *, pane="geometry"):
-    """TurboMoC's per-row display controls, independent of geometric state."""
+    """TurboDash's meshing kernel's per-row display controls, independent of geometric state."""
     saved = (preferences or {}).get("appearance", {}).get(row["id"], {})
     colors = {**SURFACE_COLORS, "blade": "#ef8c26" if row.get("role") == "rotor" else SURFACE_COLORS["blade"]}
     colors.update({key: value for key, value in saved.get("colors", {}).items()
@@ -304,7 +304,7 @@ def _display_id(kind, pane, row, **extra):
 
 
 def row_display_controls(data, preferences, *, pane):
-    """Match the installed TurboMoC count, visibility, color and preset UI."""
+    """Match the packaged TurboDash count, visibility, color and preset UI."""
     _, _, rows = display_rows(data, preferences, pane=pane)
     datasets = {row["id"]: row for row in (data or {}).get("rows", [])}
     controls = []
@@ -350,7 +350,7 @@ def vtk_panel(pane, message="Generate geometry or a mesh to view it in 3D.", ext
     if pane not in PANES:
         raise ValueError(f"Unknown VTK pane: {pane}.")
     if not vtk_available():
-        message = "Install the Turbodash mesh extra to enable the shared TurboMoC VTK viewer."
+        message = "Install the Turbodash mesh extra to enable the shared TurboDash VTK viewer."
     default_surfaces = ["blade"] if pane == "overview" else ["blade", "hub"]
     extras = (list(extra_controls) if isinstance(extra_controls, (list, tuple))
               else [extra_controls] if extra_controls is not None else [])
@@ -432,7 +432,7 @@ _RENDER = r"""function(data, surfaces, preferences, edges, fitClicks) {
 
 
 def register_vtk_callbacks(app, *, panes=None):
-    """Bind each static host to the original installed TurboMoC renderer."""
+    """Bind each static host to the original packaged TurboDash renderer."""
     for pane in PANES if panes is None else panes:
         app.clientside_callback(
             _RENDER.replace("PANE", json.dumps(pane)).replace("SURFACE_DEFAULTS", json.dumps(SURFACE_COLORS)),

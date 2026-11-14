@@ -1,8 +1,8 @@
 """Bundle the existing repository viewers into an offline impeller report.
 
 Three.js r180 and TrackballControls are read from nurbspy's pinned upstream
-assets, without importing nurbspy or its geometry. The navigation cube remains
-owned by TurboMoC, and its styling remains owned by Turbodash's shared viewer.
+assets, without importing nurbspy or its geometry. The navigation cube is
+packaged with the native kernel; styling belongs to TurboDash's shared viewer.
 No network request is made while generating or opening the report.
 """
 
@@ -68,40 +68,16 @@ def _nurbspy_assets():
 
 
 def _orientation_source():
-    from turbodash.geometry.blade_parametrization.turbomoc_adapter import (
-        TurboMOCUnavailable,
-        renderer_asset_directory,
-    )
+    from turbodash.geometry.blade_parametrization.turbomoc_adapter import renderer_asset_directory
 
-    candidates = []
-    try:
-        candidates.append(renderer_asset_directory())
-    except TurboMOCUnavailable:
-        if os.environ.get("TURBOMOC_SOURCE"):
-            raise
-    # Published TurboMoC 1.2.0 predates the cube. Prefer the installed renderer
-    # when capable, otherwise reuse the newer companion source without imports.
-    if not os.environ.get("TURBOMOC_SOURCE"):
-        candidates.extend(
-            parent
-            / "method_of_characteristics"
-            / "src"
-            / "turbo_moc"
-            / "app"
-            / "assets"
-            for parent in Path(__file__).resolve().parents
-        )
-    for directory in candidates:
-        path = directory / "orientation_cube.js"
-        if path.is_file():
-            source = path.read_text(encoding="utf-8")
-            if "turbomocOrientation" not in source:
-                raise ViewerAssetsUnavailable(
-                    f"Unsupported orientation cube at {path}."
-                )
-            return path, source
+    path = renderer_asset_directory() / "orientation_cube.js"
+    if path.is_file():
+        source = path.read_text(encoding="utf-8")
+        if "turbomocOrientation" not in source:
+            raise ViewerAssetsUnavailable(f"Unsupported orientation cube at {path}.")
+        return path, source
     raise ViewerAssetsUnavailable(
-        "The impeller report needs TurboMoC's orientation_cube.js. Set TURBOMOC_SOURCE to the companion method_of_characteristics checkout containing app/assets/orientation_cube.js; the published 1.2.0 assets predate the cube."
+        "The packaged TurboDash orientation cube is missing; reinstall turbodash-core."
     )
 
 
@@ -110,20 +86,14 @@ def _script(source):
 
 
 def _cube_license(cube_path):
-    """Read the owner repository/package license rather than maintaining a copy."""
+    """Preserve the navigation source's packaged MIT license in exports."""
     for parent in list(cube_path.parents)[:6]:
         for name in ("LICENSE.md", "LICENSE"):
             path = parent / name
             if path.is_file():
                 return path.read_text(encoding="utf-8")
-    for parent in cube_path.parents:
-        if parent.name == "site-packages":
-            for path in parent.glob("turbo_moc-*.dist-info/licenses/LICENSE*"):
-                if path.is_file():
-                    return path.read_text(encoding="utf-8")
-            break
     raise ViewerAssetsUnavailable(
-        "The TurboMoC navigation license is missing. Set TURBOMOC_SOURCE to the complete companion checkout, including LICENSE.md."
+        "The packaged navigation license is missing; reinstall turbodash-core."
     )
 
 
@@ -174,7 +144,7 @@ def inline_viewer_assets():
     provenance = {
         "three_version": "0.180.0",
         "three_source": "nurbspy/web_assets/vendor",
-        "navigation_source": "turbo_moc/app/assets/orientation_cube.js",
+        "navigation_source": "turbodash/meshing/kernel/app/assets/orientation_cube.js",
         "navigation_sha256": hashlib.sha256(cube_path.read_bytes()).hexdigest(),
     }
     viewer = (local / "impeller_viewer.js").read_text(encoding="utf-8")

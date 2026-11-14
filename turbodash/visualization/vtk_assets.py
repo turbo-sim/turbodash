@@ -1,9 +1,9 @@
-"""Serve the installed TurboMoC VTK renderer without copying its implementation.
+"""Serve TurboDash's packaged VTK renderer through an allowlisted route.
 
-TurboMoC owns the stable React/VTK actor lifecycle, cell-edge shaders,
+The native kernel owns the React/VTK actor lifecycle, cell-edge shaders,
 quality coloring, camera controls and hidden-pane resizing. Serve its renderer
-scripts without loading its application-wide styles. Newer installations may
-also supply an orientation widget; version 1.2.0 does not require one.
+scripts without loading application-wide styles. The packaged bundle also
+supplies the orientation widget used by the geometry and mesh viewers.
 """
 
 from importlib import import_module, util
@@ -18,10 +18,7 @@ _PREFIX = "/_turbodash_vtk/"
 
 
 def _asset_directory():
-    specification = util.find_spec("turbo_moc")
-    if specification is None or not specification.submodule_search_locations:
-        return None
-    return Path(next(iter(specification.submodule_search_locations))) / "app" / "assets"
+    return Path(__file__).resolve().parents[1] / "meshing" / "kernel" / "app" / "assets"
 
 
 def available():
@@ -50,7 +47,7 @@ def register_vtk_assets(app):
     if not available():
         return False
 
-    # TurboMoC may lazily import pandas in the first 3D callback. Plotly checks
+    # The plotting code may lazily import pandas in the first 3D callback. Plotly checks
     # sys.modules without waiting for an in-progress optional import, so its
     # simultaneous 2D callback could observe pandas before Series is defined.
     # Complete the ordinary import before serving callbacks, when installed;

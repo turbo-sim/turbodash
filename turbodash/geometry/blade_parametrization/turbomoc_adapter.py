@@ -1,84 +1,60 @@
-"""Isolated conversion from V4 SI geometry to the existing TurboMoC pipeline.
+"""Isolated conversion from V4 SI geometry to TurboDash's meshing kernel.
 
-V4 uses (m', mathematical counterclockwise theta). TurboMoC stores dimensional
+V4 uses (m', mathematical counterclockwise theta). The kernel stores dimensional
 reference-plane coordinates q=(-Rref*theta, -Rref*m') in millimetres. All unit
 and handedness changes happen here. Importing this module does not import
-TurboMoC, its thermodynamics dependencies, VTK, or Gmsh.
+the meshing kernel's thermodynamics dependencies, VTK, or Gmsh.
 """
 from __future__ import annotations
 
-from importlib import import_module, util
+from importlib import import_module
 from pathlib import Path
 import hashlib
 import json
-import os
-import sys
 
 import numpy as np
 
 
 class TurboMOCUnavailable(RuntimeError):
-    """The optional downstream geometry/visualization installation is missing."""
+    """The optional meshing/visualization dependencies are missing.
 
-
-def turbo_moc_source():
-    """Find its package directory without importing the solver package.
-
-    TURBOMOC_SOURCE may name the checkout, its src directory, or the package
-    directory. An installed package wins over automatic sibling discovery;
-    the explicit environment variable wins over both. It must be set before
-    importing turbo_moc. No source files are copied or changed.
+    The historic exception name is retained for callers of this adapter.
     """
-    override = os.environ.get("TURBOMOC_SOURCE")
-    if override:
-        root = Path(override).expanduser().resolve()
-        candidates = (root, root / "turbo_moc", root / "src" / "turbo_moc")
-        package = next((item for item in candidates if item.name == "turbo_moc"
-                        and (item / "__init__.py").is_file()), None)
-        if package is None:
-            raise TurboMOCUnavailable("TURBOMOC_SOURCE must point to a TurboMoC checkout, src directory, or turbo_moc package.")
-        loaded = sys.modules.get("turbo_moc")
-        if loaded and Path(loaded.__file__).resolve().parent != package:
-            raise TurboMOCUnavailable("TURBOMOC_SOURCE differs from the already imported TurboMoC. Restart the application after setting it.")
-        return package
-    specification = util.find_spec("turbo_moc")
-    if specification and specification.submodule_search_locations:
-        return Path(next(iter(specification.submodule_search_locations))).resolve()
-    for ancestor in Path(__file__).resolve().parents:
-        package = ancestor / "method_of_characteristics" / "src" / "turbo_moc"
-        if (package / "__init__.py").is_file():
-            return package
-    raise TurboMOCUnavailable(
-        "TurboMoC is required for mapping, 3D preview and optional meshing. "
-        "Install the companion checkout with `python -m pip install -e /path/to/method_of_characteristics`, "
-        "or set TURBOMOC_SOURCE to that checkout and use its prepared Python environment."
-    )
+
+
+def meshing_source():
+    """Return the owned kernel directory without loading numerical dependencies.
+
+    No packaged TurboDash package, sibling checkout, environment override or
+    ``sys.path`` modification participates in source selection.
+    """
+    return Path(__file__).resolve().parents[2] / "meshing" / "kernel"
+
+
+# Backwards compatibility for callers of the original adapter API.
+turbo_moc_source = meshing_source
 
 
 def renderer_asset_directory():
-    """Return the original packaged renderer assets for the app's safe routes."""
-    directory = turbo_moc_source() / "app" / "assets"
+    """Return TurboDash's packaged renderer assets for the app's safe routes."""
+    directory = meshing_source() / "app" / "assets"
     if not all((directory / name).is_file() for name in ("studio.js", "mesh_edges.js")):
-        raise TurboMOCUnavailable("This TurboMoC installation lacks the required VTK browser assets; use the supported companion checkout.")
+        raise TurboMOCUnavailable("The packaged TurboDash VTK renderer is incomplete; reinstall turbodash-core[mesh].")
     return directory
 
 
 def _modules():
-    package = turbo_moc_source()
-    source = str(package.parent)
-    if source not in sys.path:
-        sys.path.insert(0, source)
     try:
         return {
-            "channel": import_module("turbo_moc.geometry.meridional_channel"),
-            "row": import_module("turbo_moc.geometry.blade_row"),
-            "passage": import_module("turbo_moc.geometry.passage_2d"),
-            "rotor": import_module("turbo_moc.geometry.rotor_blade"),
+            "channel": import_module("turbodash.meshing.kernel.geometry.meridional_channel"),
+            "row": import_module("turbodash.meshing.kernel.geometry.blade_row"),
+            "passage": import_module("turbodash.meshing.kernel.geometry.passage_2d"),
+            "rotor": import_module("turbodash.meshing.kernel.geometry.rotor_blade"),
         }
     except ImportError as error:
         raise TurboMOCUnavailable(
-            f"TurboMoC was found at {package}, but a dependency could not be imported ({error}). "
-            "Use the companion method_of_characteristics Python environment or install its dependencies."
+            f"A TurboDash meshing dependency could not be imported ({error}). "
+            "Install turbodash-core[mesh]."
         ) from error
 
 
@@ -107,7 +83,7 @@ def _mapping(section, modules):
     mapping = channel.MeridionalChannel(channel.geometry_from_machine(dimensions))
     source_eta = section.diagnostics.get("span_fraction", .5)
     if not np.isclose(mapping.prime_chord(source_eta), section.prime_chord, rtol=1e-10, atol=1e-12):
-        raise ValueError("V4 and TurboMoC disagree on the camberline endpoint conformal chord.")
+        raise ValueError("The blade and meshing mappings disagree on the camberline endpoint conformal chord.")
     return mapping
 
 
@@ -316,7 +292,7 @@ def _boundary_splines(section, mapping):
 
 
 def build_design(section):
-    """Return a reusable TurboMoC Design without running a flow or mesh solver.
+    """Return a reusable native Design without running a flow or mesh solver.
 
     The requested chord remains the camberline LE-to-TE separation. Rounded
     edge protrusions are retained; the profile is never translated or scaled
@@ -337,7 +313,7 @@ def build_design(section):
     flow_domain = {"inlet_chords": p["flow_domain"]["inlet_chords"],
                    "outlet_chords": p["flow_domain"]["outlet_chords"],
                    "domain_shift_mode": "auto", "domain_shift": 0., "num_points": 100}
-    # TurboMoC's arbitrary-contour passage builder is currently private. Keep
+    # TurboDash's meshing kernel's arbitrary-contour passage builder is currently private. Keep
     # this single compatibility dependency here, as in its TurboDash adapter.
     curves, placement = _center_passage(modules, blade, flow_domain, mapping.reference_chord * 1e-4)
     diagnostics.update(placement)
@@ -351,7 +327,7 @@ def build_design(section):
 
 
 def map_section(section, design=None, span_fraction=.5):
-    """Map authoritative side samples using TurboMoC; return XYZ in metres.
+    """Map authoritative side samples using the native mapping; return XYZ in metres.
 
     For the supported constant-chord axial row this preserves the same
     developed physical section across span. For a radial row it extrudes the
@@ -374,10 +350,10 @@ def make_preview(section, design=None):
     """Return the existing browser renderer's JSON-safe single-row payload."""
     design = build_design(section) if design is None else design
     try:
-        preview = import_module("turbo_moc.visualization.geometry_preview").preview_geometry(
+        preview = import_module("turbodash.meshing.kernel.visualization.geometry_preview").preview_geometry(
             design, span_sections=7, curve_points=220, subdivisions=1)
     except ImportError as error:
-        raise TurboMOCUnavailable("The TurboMoC 3D preview requires VTK/PyVista; use the companion environment.") from error
+        raise TurboMOCUnavailable("The 3D preview requires VTK/PyVista; install turbodash-core[mesh].") from error
     p = _parameters(section)
     row = {"id": "v4_row", "label": "V4 blade row", "role": "stator",
            "num_blades": int(p["cascade"]["blade_count"]), "is_linear": False,
@@ -386,8 +362,9 @@ def make_preview(section, design=None):
     encoded = json.dumps(row, sort_keys=True, allow_nan=False, separators=(",", ":"))
     metadata = {"coordinate_units": "mm", "axis_of_rotation": "Z",
                 "theta_convention": "V4 mathematical counterclockwise",
-                "turbo_moc_version": import_module("turbo_moc").__version__,
-                "source_package": str(turbo_moc_source()),
+                "meshing_backend": "turbodash.meshing.kernel",
+                "meshing_backend_version": import_module("turbodash.meshing.kernel").__version__,
+                "source_package": str(meshing_source()),
                 "cad": design.blade["v4_diagnostics"],
                 "preview_is_display_geometry": True,
                 "preview_span_padding_fraction": .005}

@@ -11,6 +11,8 @@ packages = [{ include = "turbodash" }]
 include = [
     # Older app editions display the same canonical meanline note as Sphinx.
     { path = "docs/source/notes/documentation.md", format = ["sdist", "wheel"] },
+    { path = "turbodash/meshing/kernel/app/assets", format = ["sdist", "wheel"] },
+    { path = "turbodash/meshing/kernel/LICENSE.md", format = ["sdist", "wheel"] },
 ]
 
 [tool.poetry.scripts]
@@ -42,12 +44,14 @@ xlwings = "0.34.0"
 dash-bootstrap-components = "^2.0.4"
 # NLP backends used by the workbench optimizer selector and development studies.
 pysolver-view = { version = "^0.8.1", extras = ["pounce"] }
-# Use a published version so the optional mesh extra is accepted by PyPI.
-turbo_moc = { version = "1.2.0", optional = true }
+# Meshing source is owned by TurboDash; only its numerical/viewer engines are optional.
+gmsh = { version = ">=4.12,<5.0", optional = true }
+pyvista = { version = ">=0.46,<1.0", optional = true }
+dash-vtk = { version = ">=0.0.9,<1.0", optional = true }
 manifold3d = { version = "^3.5.4", optional = true }
 
 [tool.poetry.extras]
-mesh = ["turbo_moc"]
+mesh = ["gmsh", "pyvista", "dash-vtk"]
 print = ["manifold3d"]
 
 [tool.poetry.group.dev.dependencies]

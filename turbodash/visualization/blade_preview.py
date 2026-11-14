@@ -1,9 +1,9 @@
-"""High-resolution kernel sections in the unchanged TurboMoC VTK renderer.
+"""High-resolution kernel sections in the packaged VTK renderer.
 
 Only display connectivity is assembled here. The sampled blade, conformal
 mapping, passage construction, triangulation and physical normals retain their
 existing owners. No CAD fit, flow solution or numerical mesh is generated.
-Optional TurboMoC/VTK imports occur only when a preview is requested.
+Optional VTK imports occur only when a preview is requested.
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def _blade_surface(section, mapping, display, design):
 def _passage_surfaces(section, mapping, modules, display):
     parameters = section.parameters
     # Normalize a section generated at any source span to the reference plane;
-    # TurboMoC Design.section then owns all subsequent span scaling and pitch.
+    # The native Design.section then owns all subsequent span scaling and pitch.
     contour = adapter._q(section.boundary, mapping.reference_radius)
     contour *= mapping.prime_chord(.5) / section.prime_chord
     blade = {
@@ -103,7 +103,7 @@ def _passage_surfaces(section, mapping, modules, display):
         surfaces[name] = display._display_surface(
             design, grid, _strip(grid, len(loops[0])), 0, boundary_name=name)
 
-    # Like TurboMoC, the hub is a continuous support sector and the shroud
+    # In the native preview, the hub is a continuous support sector and the shroud
     # retains a blade-shaped clearance opening. Neither is a CFD mesh.
     hub = sections[0][1]
     fraction = np.linspace(0, 1, angular_count)
@@ -132,7 +132,7 @@ def _passage_surfaces(section, mapping, modules, display):
 def _build_preview(section):
     try:
         modules = adapter._modules()
-        display = import_module("turbo_moc.visualization.geometry_preview")
+        display = import_module("turbodash.meshing.kernel.visualization.geometry_preview")
         mapping = adapter._mapping(section, modules)
         design = SimpleNamespace(meridional_channel=mapping, assembly={})
         blade, warnings = _blade_surface(section, mapping, display, design)
@@ -150,8 +150,8 @@ def _build_preview(section):
         return preview
     except ImportError as error:
         raise adapter.TurboMOCUnavailable(
-            "The VTK blade preview requires TurboMoC and its VTK dependencies. "
-            "Install turbodash-core[mesh] or use the prepared TurboMoC environment."
+            "The VTK blade preview requires the optional VTK dependencies. "
+            "Install turbodash-core[mesh]."
         ) from error
 
 

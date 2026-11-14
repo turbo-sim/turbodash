@@ -55,6 +55,10 @@ def test_reference_is_inspectable_before_or_without_volume(
 
 def test_reference_archive_never_exports_failed_volume_files(tmp_path, monkeypatch):
     handle, folder = reference_job(tmp_path, monkeypatch)
+    (folder / "reference_report.json").write_text(
+        '{"area_ratio": 1.5}', encoding="utf-8"
+    )
+    (folder / "reference_cell_data.npz").write_bytes(b"validated 2D cell metrics")
     (folder / "volume_data.npz").write_bytes(b"invalid volume")
     (folder / "stator_mesh_3d.msh").write_bytes(b"invalid volume")
     (folder / "browser_surfaces.json").write_text("{}", encoding="utf-8")
@@ -62,6 +66,8 @@ def test_reference_archive_never_exports_failed_volume_files(tmp_path, monkeypat
         jobs.mesh_archive(handle)
     with ZipFile(BytesIO(jobs.mesh_archive(handle, reference_only=True))) as archive:
         assert "reference_mesh.msh" in archive.namelist()
+        assert "reference_report.json" in archive.namelist()
+        assert "reference_cell_data.npz" in archive.namelist()
         assert "volume_data.npz" not in archive.namelist()
         assert "stator_mesh_3d.msh" not in archive.namelist()
         assert "browser_surfaces.json" not in archive.namelist()

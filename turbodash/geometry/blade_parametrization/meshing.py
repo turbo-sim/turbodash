@@ -1,4 +1,4 @@
-"""Optional, small compatibility workflow using TurboMoC's real mesh pipeline.
+"""Optional compatibility workflow using the native meshing pipeline.
 
 The prototype UI does not depend on this module. Run mesh generation in a
 separate process: Gmsh owns process-global state and installs signal handlers.
@@ -46,7 +46,7 @@ def generate_mesh(section, output_directory, *, span_layers=3, blade_size_mm=Non
                  "boundary_types": {"blade": "BCWall", "hub": "BCWall", "shroud": "BCWall",
                                     "inlet": "BCGeneral", "outlet": "BCGeneral",
                                     "periodic_left": "BCGeneral", "periodic_right": "BCGeneral"}}}}
-    mesh = import_module("turbo_moc.meshing.mesh_3d")
+    mesh = import_module("turbodash.meshing.kernel.meshing.mesh_3d")
     directory.mkdir(parents=True, exist_ok=True)
     reference = mesh.reference_mesh(design, config, directory, progress=progress)
     mesh_section, saved_design = mesh.load_section(directory)

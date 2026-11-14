@@ -7,7 +7,7 @@ one-at-a-time reaction/impulse geometry sweeps and reproducible figures.
 
 `turbodash.geometry.blade_parametrization` owns the conformal camberline,
 rational Denton thickness, edge rounding/relief, thickness correction, sampled
-diagnostics, plots, and the TurboMoC CAD adapter. There is one geometry kernel.
+diagnostics, plots, and the native CAD adapter. There is one geometry kernel.
 Development modeller and sensitivity studies import this package. Its
 `ParameterState` stores an inherited source and sparse, independently editable
 overrides. `turbodash.geometry.meanline` constructs per-row baselines and
@@ -116,7 +116,7 @@ free-vortex span twist are not represented; a warning states when station
 geometry has been averaged. TurboGrid and the turbine assembly/mesh workflow
 remain axial-only. The row modeller supports radial geometry and preview.
 
-The new TurboMoC adapter transfers sampled sides with shared rounded-tip
+The native mesh adapter transfers sampled sides with shared rounded-tip
 tangents, checks spline-to-polyline deviation, and retains edge protrusions.
 The nominal camberline chord is not replaced by the complete profile envelope.
 Shape diagnostics are geometric checks at the requested resolution, not proof
@@ -160,7 +160,7 @@ production kernel through its coordinate adapters.
    an explanation. The standalone kernel still supports these advanced settings.
    The information buttons show the parameter guide's tooltips on hover or focus.
 4. Inspect the blade, camberline and thickness plots and 3D row preview. The
-   preview uses the shared TurboMoC VTK renderer. **Configure display** controls
+   preview uses the packaged VTK renderer. **Configure display** controls
    row visibility, displayed blade copies, surface visibility and colors. These
    are display preferences; the physical blade count stays in the geometry
    parameters. **Fit view** frames the geometry. Optional **Passage crosscuts**
@@ -184,7 +184,7 @@ production kernel through its coordinate adapters.
    mesh dependencies. The Geometry inspector has no separate 3D-model ZIP button.
    With `poetry install -E mesh`, generate its mesh in **Mesh**. Geometry edits
    invalidate an existing mesh. The mesh
-   extra also supplies `dash_vtk` and the TurboMoC browser renderer required for
+   extra supplies `dash_vtk` and the optional numerical dependencies required for
    the 3D preview. Without it, the viewer explains how to install the extra;
    the geometry editor and 2D plots remain available. Both axial and radial
    previews use sampled geometry without building CAD. The application's
@@ -220,7 +220,7 @@ reads live effective geometry when visible and refreshes when opened; geometry
 edits are not inputs to its solver callback. Invalid parameter edits retain the
 previous valid state and explain the error. Self-intersection and neighboring
 blade checks run on committed geometry. A contour that fails those checks can
-still be inspected in the preview with its diagnostic; TurboMoC CAD/mesh
+still be inspected in the preview with its diagnostic; Native CAD/mesh
 generation rejects it rather than silently changing its shape. TurboGrid curve
 exports preserve the sampled contour, so review its diagnostics before meshing.
 
@@ -232,7 +232,7 @@ row and edit revision so older results cannot replace a newer view.
 the shared VTK surface payload in millimetres, preserving the sampled blade
 contour and its edge protrusions. It supplies the blade and six passage boundary
 surfaces without building CAD. The preview's VTK host remains mounted while
-geometry data changes; TurboMoC owns rendering and camera interaction. Display
+geometry data changes; the packaged kernel owns rendering and camera interaction. Display
 preferences are separate from geometry edits and use the same controls as the
 application's other VTK views.
 Pending edits travel together in a client transaction journal, so rapidly

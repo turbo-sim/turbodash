@@ -1,7 +1,7 @@
 """Check impeller projection/display controls in an isolated headless Edge.
 
 Starts and stops its own temporary local viewer server. No user browser or
-running app is controlled. Artifacts are saved in workbench_review/.
+running app is controlled. Artifacts are saved under output/viewer_controls/.
 """
 
 import json
@@ -18,7 +18,7 @@ from turbodash.apps.app_impeller import viewer, model
 
 
 def main():
-    output = Path(__file__).with_name("workbench_review")
+    output = Path(__file__).parent / "output/viewer_controls"
     output.mkdir(parents=True, exist_ok=True)
     geometry = model.validate_config(model.default_config())
     packet = viewer.payload(geometry, disk=geometry._app_disk)

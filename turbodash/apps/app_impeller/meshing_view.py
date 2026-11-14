@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import plotly.graph_objects as go
 from dash import ClientsideFunction, Input, Output, State, dcc, html
+from dash.exceptions import PreventUpdate
 
 from turbodash.apps.shared.components.meshing import _inspection_controls_panel
 from turbodash.meshing.turbomoc import inspect_mesh
@@ -793,6 +794,10 @@ def register_inspection_callbacks(app, resolve_directory):
         Input("impeller-revision", "data"),
         Input("impeller-mesh-coordinate", "value"),
         *option_inputs,
+        State("impeller-mesh-profile", "figure"),
+        State("impeller-mesh-meridional", "figure"),
+        State("impeller-mesh-plot-message", "children"),
+        State("impeller-mesh-summary", "children"),
     )
     app.clientside_callback(
         ClientsideFunction(namespace="impellerMeshViews", function_name="inspection"),
@@ -811,6 +816,8 @@ def register_inspection_callbacks(app, resolve_directory):
         Input("mesh_worst_count", "value"),
         Input("mesh_threshold", "value"),
         *option_inputs,
+        State("mesh-vtk-data", "data"),
+        State("mesh_inspection_message", "children"),
     )
 
     @app.callback(
@@ -824,6 +831,9 @@ def register_inspection_callbacks(app, resolve_directory):
         *option_states,
     )
     def show_mesh(handle, status, current, coordinate, accepted, revision, *values):
+        if not handle:
+            # The client already clears unavailable/stale plots on acceptance.
+            raise PreventUpdate
         packet = identity(handle, accepted, revision, values) | {
             "coordinate": coordinate
         }
@@ -929,6 +939,9 @@ def register_inspection_callbacks(app, resolve_directory):
         revision,
         *values,
     ):
+        if not handle:
+            # Accepted/revision also drive the client-side stale-view guard.
+            raise PreventUpdate
         packet = identity(handle, accepted, revision, values) | {
             "inspection_options": [
                 mode,

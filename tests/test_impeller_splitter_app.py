@@ -48,7 +48,7 @@ def test_blade_view_initial_count_includes_main_and_splitter_blades():
     from dash import html
 
     page = layout.build_layout(
-        config, {"profiles": {}, "angles": {}, "thickness": {}}, html.Div(), html.Div()
+        config, html.Div(), html.Div()
     )
     slider = next(
         item

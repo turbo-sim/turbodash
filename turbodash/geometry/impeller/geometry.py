@@ -15,6 +15,7 @@ from ..blade_parametrization.thickness_models import (
     family_of as thickness_family_of,
     resolved_thickness,
     full_thickness,
+    prepare_full_thickness,
     sampling_grid as thickness_sampling_grid,
     trailing_edge_is_rounded,
     rounded_edge_data,
@@ -25,7 +26,7 @@ from ..blade_parametrization.edges import square_trailing_edge
 from .config import config_fingerprint, normalize_config, _section_thickness
 from .mapping import StreamSurfaceMap
 from .meridional import BladeEdges, MeanlineDimensions, MeridionalChannel, WallShape
-from .rake import RakeControl, section_camber
+from .rake import RakeControl, prepare_section_camber, section_camber
 
 
 def _xyz(zr, theta):
@@ -410,27 +411,68 @@ def _cutoff_section_charts(
     rake,
     context,
     camber_evaluator=None,
+    prepared_camber=None,
+    prepared_thickness=None,
 ):
     """Evaluate source normal offsets and apply a true constant-m-prime cut."""
+    if prepared_thickness is None:
+        prepared_thickness = prepare_full_thickness(control["thickness"], **context)
+    source_radius = getattr(section_map, "_source_radius", None)
+    source_angle = getattr(prepared_camber, "angle", None)
+    coordinate_only = callable(source_angle)
+    endpoint_state = None
+
+    def source_metric(values):
+        local_prime = section_map.prime_length * values
+        local_radius = (
+            source_radius(values) if source_radius is not None
+            else section_map.from_prime(local_prime)[:, 1]
+        )
+        target = prepared_thickness(values)
+        return local_prime, target / (2 * local_radius)
 
     def source_side(sign, values):
+        nonlocal endpoint_state
         values = np.asarray(values, dtype=float)
-        augmented = np.r_[values, 1.0]
-        local_beta, local_theta, _ = (camber_evaluator or section_camber)(
-            section_map, control, augmented, integration_points, rake=rake
-        )
-        local_beta, local_theta = local_beta[:-1], local_theta[:-1]
-        local_prime = section_map.prime_length * values
-        local_radius = section_map.from_prime(local_prime)[:, 1]
-        target = full_thickness(values, control["thickness"], **context)
-        offset = (target / (2 * local_radius))[:, None] * np.column_stack(
+        endpoint = coordinate_only and values.shape == (1,) and values[0] == 1.0
+        if endpoint and endpoint_state is not None:
+            chart, offset = endpoint_state
+            return chart + sign * offset
+        if prepared_camber is not None:
+            local_beta, local_theta = prepared_camber.points(values)
+        else:
+            # Arbitrary external callbacks retain their original endpoint
+            # convention. Prepared built-in evaluators already anchor rake.
+            augmented = np.r_[values, 1.0]
+            local_beta, local_theta, _ = (camber_evaluator or section_camber)(
+                section_map, control, augmented, integration_points, rake=rake
+            )
+            local_beta, local_theta = local_beta[:-1], local_theta[:-1]
+        local_prime, factor = source_metric(values)
+        offset = factor[:, None] * np.column_stack(
             (-np.sin(local_beta), np.cos(local_beta))
         )
-        return np.column_stack((local_prime, local_theta)) + sign * offset
+        chart = np.column_stack((local_prime, local_theta))
+        if endpoint:
+            endpoint_state = chart, offset
+        return chart + sign * offset
+
+    def source_m_prime(sign, values):
+        values = np.asarray(values, dtype=float)
+        if values.shape == (1,) and values[0] == 1.0 and endpoint_state is not None:
+            chart, offset = endpoint_state
+            return chart[:, 0] + sign * offset[:, 0]
+        local_beta = source_angle(values)
+        local_prime, factor = source_metric(values)
+        # Keep the same normal-offset multiplication and addition order as
+        # source_side; azimuth, rake placement and the second coordinate do
+        # not enter a constant-m-prime intersection.
+        return local_prime + sign * (factor * (-np.sin(local_beta)))
 
     transition = control["thickness"].get("maximum_thickness_location", 0.3)
     return square_trailing_edge(
-        source_side, stations, section_map.prime_length, transition
+        source_side, stations, section_map.prime_length, transition,
+        source_m_prime=source_m_prime if coordinate_only else None,
     )
 
 
@@ -506,10 +548,35 @@ def _build_section(
         if family == "denton"
         else None
     )
-    beta, theta, rake_details = (camber_evaluator or section_camber)(
-        section_map, control, u, integration_points, rake=rake
-    )
+    if camber_evaluator is None:
+        prepared_camber = prepare_section_camber(
+            section_map, control, integration_points, rake=rake
+        )
+
+        def evaluate_camber(values):
+            return section_camber(
+                section_map, control, values, integration_points,
+                rake=rake, _prepared=prepared_camber,
+            )
+    elif callable(getattr(camber_evaluator, "prepare", None)):
+        prepared_camber = camber_evaluator.prepare(
+            section_map, control, integration_points, rake=rake
+        )
+        evaluate_camber = prepared_camber
+    else:
+        prepared_camber = None
+
+        def evaluate_camber(values):
+            return camber_evaluator(
+                section_map, control, values, integration_points, rake=rake
+            )
+
+    beta, theta, rake_details = evaluate_camber(u)
     context = thickness_context(section_map, control) if family != "denton" else None
+    prepared_thickness = (
+        prepare_full_thickness(control["thickness"], **context)
+        if family != "denton" else None
+    )
     prime = section_map.prime_length * u
     camber_chart = np.column_stack((prime, theta))
     meridional_u = section_map.u_from_prime(prime)
@@ -518,7 +585,7 @@ def _build_section(
     target = (
         section_map.length_m * denton_signed_thickness(u, thickness)[1]
         if family == "denton"
-        else full_thickness(u, control["thickness"], **context)
+        else prepared_thickness(u)
     )
     # Explicit local metric correction: ds^2 = r^2 (dm_prime^2 + dtheta^2).
     # This targets paired Euclidean thickness to first order; measure the finite
@@ -544,9 +611,7 @@ def _build_section(
         if u[-1] == 1.0:
             angle, azimuth = float(beta[-1]), float(theta[-1])
         else:
-            end_beta, end_theta, _ = (camber_evaluator or section_camber)(
-                section_map, control, np.array([1.0]), integration_points, rake=rake
-            )
+            end_beta, end_theta, _ = evaluate_camber(np.array([1.0]))
             angle, azimuth = float(end_beta[0]), float(end_theta[0])
         end_radius = float(section_map.from_prime(section_map.prime_length)[1])
         cap = _cap_offsets(control["thickness"], context, sample_u[tail] - 1)
@@ -585,6 +650,8 @@ def _build_section(
             rake,
             context,
             camber_evaluator=camber_evaluator,
+            prepared_camber=prepared_camber,
+            prepared_thickness=prepared_thickness,
         )
         plus_chart, minus_chart = side_chart
         side_u = section_map.u_from_prime(side_chart[..., 0])
@@ -692,11 +759,9 @@ def build_impeller(config, *, use_cache=True):
     for control in controls:
         t = control["thickness"]
         if thickness_family_of(t) != "denton":
-            extras.extend(
-                thickness_sampling_grid(
-                    t, 41, **thickness_context(mapping.section(control["v"]), control)
-                )
-            )
+            # Sampling knots depend only on normalized law locations; no
+            # physical thickness metric is used to construct this grid.
+            extras.extend(thickness_sampling_grid(t, 41))
             continue
         extras.extend(
             [

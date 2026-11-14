@@ -9,13 +9,18 @@ import numpy as np
 from scipy.optimize import brentq
 
 
-def square_trailing_edge(source_side, stations, cut, transition=0.3):
+def square_trailing_edge(
+    source_side, stations, cut, transition=0.3, *, source_m_prime=None
+):
     """Cut two normal-offset side curves without relocating a lone endpoint.
 
     ``source_side(sign, xi)`` evaluates the untrimmed side, for sign +1 or -1.
     The leading samples through ``transition`` remain unchanged for ordinary
     cuts. Only the aft sampling is reparameterized to the actual intersection.
     No geometric feasibility or shape-quality screen is applied.
+    An optional ``source_m_prime(sign, xi)`` evaluates only the identical
+    first coordinate during root queries. Generic callers retain the full
+    source-side protocol and its original query order.
     """
     stations = np.asarray(stations, dtype=float)
     charts, parameters, treatments = [], [], []
@@ -23,8 +28,17 @@ def square_trailing_edge(source_side, stations, cut, transition=0.3):
         endpoint = np.asarray(source_side(sign, np.array([1.0])))[0]
         delta = float(cut - endpoint[0])
         if delta < 0:
+            def cut_residual(value):
+                query = np.array([value])
+                prime = (
+                    source_side(sign, query)[0, 0]
+                    if source_m_prime is None
+                    else source_m_prime(sign, query)[0]
+                )
+                return float(prime - cut)
+
             end = brentq(
-                lambda x: float(source_side(sign, np.array([x]))[0, 0] - cut),
+                cut_residual,
                 0.0,
                 1.0,
                 xtol=2e-14,

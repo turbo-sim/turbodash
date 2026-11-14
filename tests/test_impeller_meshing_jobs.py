@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from dash import no_update
 
 from turbodash.apps.app_impeller import model
 from turbodash.apps.app_impeller import meshing
@@ -85,6 +86,77 @@ def test_invalid_draft_cannot_start_mesh(accepted):
     )
     result = meshing.advance("generate", accepted, 4, {}, None, jobs=jobs)
     assert result[1]["state"] == "failed" and not result[3]
+
+
+def test_unused_mesh_pane_publishes_nothing_during_pending_and_accepted_edits(
+    accepted, monkeypatch
+):
+    def unexpected(*args, **kwargs):
+        pytest.fail("An idle geometry edit must not calculate a mesh identity or inspect jobs")
+
+    monkeypatch.setattr(meshing, "current_geometry", unexpected)
+    jobs = SimpleNamespace(job_status=unexpected, start_impeller_job=unexpected)
+    for status in (None, {
+        "state": "idle",
+        "message": "Select Generate mesh to mesh the current impeller.",
+    }):
+        for revision in (4, 3):
+            updates = meshing.managed_updates(
+                "edit", accepted, revision, {"span_layers": 17},
+                None, status, True, False, jobs=jobs,
+            )
+            assert all(value is no_update for value in updates)
+
+
+def test_unused_mesh_submission_error_clears_once_on_next_edit(accepted):
+    failed = {"state": "failed", "message": "Worker could not start"}
+    updates = meshing.managed_updates(
+        "edit", accepted, 4, {}, None, failed, True, False,
+    )
+    assert updates[0] is no_update and updates[2] is no_update and updates[3] is no_update
+    assert updates[1]["state"] == "idle"
+    assert "Worker" not in updates[1]["message"]
+    repeated = meshing.managed_updates(
+        "edit", accepted, 3, {}, None, updates[1], True, False,
+    )
+    assert all(value is no_update for value in repeated)
+
+
+def test_existing_mesh_edit_still_invalidates_without_republishing_job(accepted, monkeypatch):
+    monkeypatch.setattr(meshing, "mesh_identity", lambda *args: "new-design")
+    handle = {"id": "previous", "fingerprint": "old-design"}
+    status = {"state": "complete", "message": "Done"}
+    jobs = SimpleNamespace(job_status=lambda _: dict(status))
+    updates = meshing.managed_updates(
+        "edit", accepted, 3, {}, handle, status, True, True, jobs=jobs,
+    )
+    assert updates[0] is no_update
+    assert updates[1]["state"] == "complete" and updates[1]["stale_reason"]
+    assert updates[2] is no_update
+    assert updates[3] is False
+
+
+def test_running_mesh_poll_and_invalidation_keep_worker_observable(accepted, monkeypatch):
+    monkeypatch.setattr(meshing, "mesh_identity", lambda *args: "current-design")
+    handle = {"id": "worker", "fingerprint": "current-design"}
+    previous = {"state": "running", "message": "Meshing", "fraction": 0.2}
+    status = {**previous, "fraction": 0.4}
+    jobs = SimpleNamespace(job_status=lambda _: dict(status))
+    updates = meshing.managed_updates(
+        "poll", accepted, 3, {}, handle, previous, False, True, jobs=jobs,
+    )
+    assert updates[0] is no_update and updates[1] == status
+    assert updates[2] is no_update and updates[3] is no_update
+    unchanged = meshing.managed_updates(
+        "poll", accepted, 3, {}, handle, status, False, True, jobs=jobs,
+    )
+    assert all(value is no_update for value in unchanged)
+    pending = meshing.managed_updates(
+        "edit", accepted, 4, {}, handle, status, False, True, jobs=jobs,
+    )
+    assert pending[0] is no_update and pending[2] is no_update
+    assert pending[1]["state"] == "running" and pending[1]["stale_reason"]
+    assert pending[3] is False
 
 
 def test_impeller_job_identity_separates_turbine_backend(accepted):

@@ -1,6 +1,6 @@
 """Explicit background meshing and stale-result guards for the impeller app."""
 
-from dash import ClientsideFunction, Input, Output, State, ctx, dcc
+from dash import ClientsideFunction, Input, Output, State, ctx, dcc, no_update
 from dash.exceptions import PreventUpdate
 
 from turbodash.apps.shared import mesh_jobs
@@ -95,6 +95,34 @@ def completed_directory(handle):
     return mesh_jobs.job_directory(handle)
 
 
+def managed_updates(
+    trigger, accepted, revision, options, handle, status, poll_disabled, current,
+    *, jobs=mesh_jobs,
+):
+    """Publish only changed mesh state, leaving an unused mesh pane idle.
+
+    The browser derives geometry availability directly from accepted/revision.
+    An ordinary edit with no job therefore needs no mesh identity calculation
+    or empty-result publication. Existing jobs still use the full stale-result
+    and worker lifecycle handling.
+    """
+    previous = handle, status, poll_disabled, current
+    if trigger == "edit" and not handle:
+        # No stored status uses the browser's identical default idle message.
+        # Clear a previous submission error once, then retain the idle state.
+        idle = None if status is None else {
+            "state": "idle",
+            "message": "Select Generate mesh to mesh the current impeller.",
+        }
+        updated = None, idle, True, False
+    else:
+        updated = advance(trigger, accepted, revision, options, handle, jobs=jobs)
+    return tuple(
+        no_update if value == old else value
+        for value, old in zip(updated, previous)
+    )
+
+
 def register(app):
     from . import meshing_view
 
@@ -138,10 +166,13 @@ def register(app):
         Input("impeller-revision", "data"),
         *option_inputs,
         State("impeller-mesh-job", "data"),
+        State("impeller-mesh-status", "data"),
+        State("impeller-mesh-poll", "disabled"),
+        State("impeller-mesh-current", "data"),
         prevent_initial_call=True,
     )
     def manage(request, cancel, ticks, accepted, revision, *values):
-        options = meshing_view.options_from_values(values[:-1])
+        options = meshing_view.options_from_values(values[:-4])
         trigger = {
             "impeller-mesh-request": "generate",
             "impeller-mesh-cancel": "cancel",
@@ -153,7 +184,9 @@ def register(app):
             or request.get("fingerprint") != (accepted or {}).get("fingerprint")
         ):
             trigger = "edit"
-        return advance(trigger, accepted, revision, options, values[-1])
+        return managed_updates(
+            trigger, accepted, revision, options, *values[-4:]
+        )
 
     app.clientside_callback(
         ClientsideFunction(namespace="impellerMeshing", function_name="status"),

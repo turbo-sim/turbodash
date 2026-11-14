@@ -314,3 +314,29 @@ class StreamSurfaceSection:
     def from_prime(self, q):
         """Map conformal distance to (z, r), preserving side-offset protrusions."""
         return self.point(self.u_from_prime(q))
+
+    def _source_radius(self, fraction):
+        """Radius for trusted source-body fractions in [0, 1].
+
+        Trailing-edge root probes only query the original blade interval.
+        Reuse the established inverse and wall evaluator directly there;
+        public queries and side-offset protrusions retain the complete
+        numerical-domain and tangent-extension path above. This introduces
+        no radius interpolation or alternative sampling table.
+        """
+        if type(self._mapping.channel) is not MeridionalChannel:
+            return self.from_prime(self.prime_length * fraction)[..., 1]
+        q = self.prime_length * fraction
+        lower, upper = self.channel_prime_bounds
+        if np.any(q < lower) or np.any(q > upper):
+            # Independently interpolated reference endpoints can protrude a
+            # few ulps past the full-channel table. Preserve that existing
+            # analytic extension, including its arithmetic at those edges.
+            return self.from_prime(q)[..., 1]
+        raw_prime = np.clip(q + self._leading_prime, 0, upper - lower)
+        u = np.clip(self._inverse(raw_prime), *self.channel_u_bounds)
+        u = np.where(q == 0, 0.0, np.where(q == self.prime_length, 1.0, u))
+        channel_u = np.clip(self._leading + u * self._extent, 0, 1)
+        return self._mapping.channel._point_validated(
+            channel_u, np.asarray(self.v)
+        )[..., 1]

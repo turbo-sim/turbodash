@@ -57,11 +57,11 @@ def test_nose_and_disk_controls_round_trip_with_preview(config):
     )
     assert parsed == changed
     nose = next(
-        trace for trace in packet["figures"]["channel"].data if trace.name == "Hub nose"
+        line for line in packet["meridional"]["lines"] if line["name"] == "Hub nose"
     )
     disk = packet["viewer"]["disk"]
     vertices = np.asarray(disk["vertices"])
-    assert min(nose.x) == pytest.approx(vertices[:, 2].min() * 1000)
+    assert np.asarray(nose["points"])[:, 0].min() == pytest.approx(vertices[:, 2].min() * 1000)
     assert np.count_nonzero(np.linalg.norm(vertices[:, :2], axis=1) == 0) == 2
     assert len(disk["face_regions"]) == len(disk["faces"])
 

@@ -37,7 +37,7 @@ def test_invalid_candidate_cannot_publish_geometry_or_change_previous_config(con
     original = deepcopy(config)
     packet = model.evaluate(bad, 5)
     assert packet["revision"] == 5 and packet["valid"] is False
-    assert packet["error"] and "viewer" not in packet and "figures" not in packet
+    assert packet["error"] and "viewer" not in packet and "plots" not in packet
     assert config == original
 
 
@@ -47,7 +47,7 @@ def test_removed_preserve_le_draft_and_yaml_are_rejected(config):
     packet = model.evaluate(changed, 6)
     assert packet["valid"] is False
     assert "preserve_le" in packet["error"] and "removed" in packet["error"]
-    assert "viewer" not in packet and "figures" not in packet
+    assert "viewer" not in packet and "plots" not in packet
     encoded = (
         "data:application/yaml;base64,"
         + base64.b64encode(yaml.safe_dump(changed).encode()).decode()
@@ -61,7 +61,7 @@ def test_changed_angle_is_used_by_both_plot_and_3d_packet(config):
     changed["sections"][-1]["camberline"]["inlet_metal_angle_deg"] = -48.125
     packet = model.evaluate(changed, 11)
     assert packet["valid"]
-    assert packet["figures"]["angles"].data[1].y[0] == pytest.approx(-48.125)
+    assert packet["plots"]["angles"]["curves"][1]["y"][0] == pytest.approx(-48.125)
     assert packet["viewer"]["fingerprint"] == packet["fingerprint"]
     assert packet["config"] == changed
     assert packet["viewer"]["blade_count"] == changed["blade_count"]
@@ -95,4 +95,4 @@ def test_tangent_handle_beyond_two_diameters_cannot_publish(config):
     packet = model.evaluate(candidate, 12)
     assert packet["valid"] is False
     assert "twice the impeller outlet diameter" in packet["error"]
-    assert "figures" not in packet and "viewer" not in packet
+    assert "plots" not in packet and "viewer" not in packet

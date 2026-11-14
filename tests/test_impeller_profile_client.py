@@ -74,6 +74,25 @@ assert.equal(updates.filter(item=>item.id==='impeller-profile-span-value').at(-1
 """)
 
 
+def test_native_bundle_shares_maps_and_rejects_superseded_revisions():
+    run_client(r"""
+global.CustomEvent=class {constructor(type,options){this.type=type;this.detail=options?.detail;}};
+window.dispatchEvent=()=>{};
+accept('first',3);
+const maps={hub:{u:[0,1],m:[0,100]}},meridional={revision:3};
+const bundle={revision:3,fingerprint:'first',plots:{maps,angles:{kind:'angles'},thickness:{kind:'thickness'},profiles:packet(0)},meridional};
+assert.equal(app.renderGeometryPlots(bundle),3);
+assert.strictEqual(api.packets.angles.maps,maps);assert.strictEqual(api.packets.thickness.maps,maps);
+assert(!bundle.plots.angles.maps,'transport is not duplicated or mutated');
+assert.strictEqual(window.__impellerPendingMeridional,meridional);
+const displayed=api.packets.angles;
+window.__impellerAccepted={revision:4,fingerprint:'newest',config:{}};
+assert.equal(app.renderGeometryPlots(bundle),window.dash_clientside.no_update);
+assert.strictEqual(api.packets.angles,displayed,'late native bundles retain the current scene');
+assert.strictEqual(window.__impellerPendingMeridional,meridional);
+""")
+
+
 def test_returning_to_inflight_span_reuses_the_request_without_losing_the_result():
     run_client(r"""
 accept();app.profileSpanOptions(.3);app.profileSpanOptions(.4);app.profileSpanOptions(.3);

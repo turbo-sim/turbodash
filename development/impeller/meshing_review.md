@@ -130,7 +130,7 @@ The app verification is complete:
 | Shared VTK renderer and asset regressions | 45 passed |
 | Companion geometry previews and physical export compatibility | 11 passed |
 | `development/impeller/check_meshing.py` | 10 browser checks passed; no page/server errors |
-| Existing `development/impeller/check_workbench.py` | 15 browser checks passed; no page/server errors |
+| Original workbench browser audit | 15 browser checks passed; no page/server errors |
 | Browser request to completed default mesh | 12.161 s in the recorded run |
 | Existing delayed tooltips | 751 ms in the recorded workbench run |
 

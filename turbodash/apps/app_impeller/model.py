@@ -103,7 +103,21 @@ _completed_geometry_lock = RLock()
 
 
 def _completed_key(config):
-    return json.dumps(config, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    # JSON.stringify spells integral floats as integers, including provenance
+    # metadata that configuration normalization intentionally preserves. A view
+    # request must find the initial Python result after that browser roundtrip.
+    def canonical(value):
+        if isinstance(value, dict):
+            return {key: canonical(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [canonical(item) for item in value]
+        if isinstance(value, float) and value.is_integer():
+            return int(value)
+        return value
+
+    return json.dumps(
+        canonical(config), sort_keys=True, separators=(",", ":"), allow_nan=False
+    )
 
 
 def clear_completed_geometry_cache():
@@ -224,11 +238,14 @@ def uploaded_config(contents):
         raise ValueError(f"Invalid YAML: {error}") from error
 
 
-def evaluate(config, revision, *, include_viewer=True):
-    """Return accurate engineering graphs, optionally with a display preview.
+def evaluate(config, revision, *, include_viewer=True, scene_span=0.0):
+    """Return native engineering scenes, optionally with a display preview.
 
-    The interactive graph callback omits the independent 3-D payload so mesh
-    preparation and transport cannot delay plot acceptance.
+    The interactive app omits the 3-D payload so engineering curves can be
+    accepted first. Its independent display request reuses the completed
+    geometry. Other callers can include the bounded display in this packet;
+    display-mesh failures leave its valid 2-D scenes available. Raw pointer
+    previews bypass both full-release calculations.
     """
     from . import plots, viewer, walls
 
@@ -239,18 +256,16 @@ def evaluate(config, revision, *, include_viewer=True):
             "revision": revision,
             "config": geometry.config,
             "fingerprint": geometry.fingerprint,
-            "figures": plots.build_figures(
-                geometry,
-                disk=geometry._app_disk,
-                display_points=601,
-                include_stacking=False,
-            ),
+            "plots": plots.build_scenes(geometry, display_points=601, span=scene_span),
             "metrics": plots.metric_cards(geometry),
             "meridional": walls.overlay_data(geometry, geometry._app_disk, revision),
             "warnings": geometry.diagnostics["warnings"],
         }
         if include_viewer:
-            packet["viewer"] = viewer.payload(geometry, disk=geometry._app_disk)
+            try:
+                packet["viewer"] = viewer.payload(geometry, disk=geometry._app_disk)
+            except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
+                packet["viewer_error"] = str(error)
         return packet
     except (ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
         return {"valid": False, "revision": revision, "error": str(error)}

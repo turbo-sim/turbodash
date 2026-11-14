@@ -18,10 +18,8 @@ def test_angle_editor_uses_actual_scalar_law_and_section_distance_maps(family, c
         streamwise_points=41, spanwise_points=3, integration_points=401
     )
     geometry = model.validate_config(config)
-    figure = plots.build_figures(geometry, display_points=601, include_stacking=False)[
-        "angles"
-    ]
-    editor = figure.layout.meta["angle_editor"]
+    scenes = plots.build_scenes(geometry)
+    editor = {"sections": scenes["angles"]["sections"], "maps": scenes["maps"]}
     for index, name in ((0, "hub"), (-1, "shroud")):
         section = geometry.sections[index]
         mapping = editor["maps"][name]
@@ -30,11 +28,11 @@ def test_angle_editor_uses_actual_scalar_law_and_section_distance_maps(family, c
         assert mapping["m"][-1] == pytest.approx(1000 * section.mapping.length_m)
         assert mapping["m_normalized"][-1] == pytest.approx(1)
         assert len(editor["sections"][name]["control_points"]) == count
-        trace = figure.data[0 if name == "hub" else 1]
+        curve = scenes["angles"]["curves"][0 if name == "hub" else 1]
         assert_allclose(
-            trace.y,
+            curve["y"],
             np.rad2deg(
-                metal_angle(np.asarray(trace.x), section.parameters["camberline"])
+                metal_angle(np.asarray(curve["coordinates"]["m_prime_normalized"]), section.parameters["camberline"])
             ),
             atol=1e-12,
         )
@@ -48,12 +46,10 @@ def test_free_control_extents_keep_nonmonotonic_angle_handles_in_plot_autorange(
         streamwise_points=41, spanwise_points=3, integration_points=401
     )
     geometry = model.validate_config(config)
-    figure = plots.build_figures(geometry, display_points=601, include_stacking=False)[
-        "angles"
-    ]
-    extents = figure.data[2]
-    assert extents.meta["kind"] == "angle_controls"
-    assert extents.y[2] == 45
-    assert extents.marker.opacity == 0
-    assert not extents.showlegend
-    assert len(extents.meta["coordinates"]["m"]) == 5
+    scenes = plots.build_scenes(geometry)
+    editor = scenes["angles"]["sections"]["hub"]
+    assert editor["control_points"][2][1] == 45
+    assert len(editor["control_points"]) == 5
+    assert len(editor["handles"]) == 5
+    assert "maps" not in scenes["angles"]
+    assert len(scenes["maps"]["hub"]["m"]) == 1001

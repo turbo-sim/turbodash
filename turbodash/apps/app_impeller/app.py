@@ -62,7 +62,15 @@ def create_app(initial_config=None):
         dcc.Store(id="impeller-baseline", data=config),
         dcc.Store(id="impeller-revision", data=0),
         dcc.Store(id="impeller-wall-revision", data=0),
-        dcc.Store(id="impeller-channel-overlay", data=initial["meridional"]),
+        dcc.Store(
+            id="impeller-plot-data",
+            data={
+                "plots": initial["plots"],
+                "meridional": initial["meridional"],
+                "revision": initial["revision"],
+                "fingerprint": initial["fingerprint"],
+            },
+        ),
         dcc.Store(id="impeller-wall-ack"),
         dcc.Store(id="impeller-wall-retry"),
         dcc.Store(id="impeller-plot-view-status"),
@@ -89,7 +97,6 @@ def create_app(initial_config=None):
     ]
     app.layout = layout.build_layout(
         config,
-        initial["figures"],
         wall_layout,
         viewer.viewer_layout(app),
         stores=stores,
@@ -103,6 +110,11 @@ def create_app(initial_config=None):
         Output("draft-config", "data"),
         Output("impeller-revision", "data"),
         Output("impeller-wall-revision", "data"),
+        Output("impeller-status", "children", allow_duplicate=True),
+        Output("impeller-error", "children", allow_duplicate=True),
+        Output("impeller-yaml-download-button", "disabled", allow_duplicate=True),
+        Output("impeller-stl-download-button", "disabled", allow_duplicate=True),
+        Output("impeller-stl-status", "children", allow_duplicate=True),
         Input(numbers, "value"),
         Input(sliders, "value"),
         Input("impeller-rake-mode", "value"),
@@ -163,10 +175,7 @@ def create_app(initial_config=None):
     app.clientside_callback(
         ClientsideFunction(namespace="impeller", function_name="renderGeometryPlots"),
         Output("impeller-geometry-render-status", "data"),
-        Input("impeller-angle-data", "data"),
-        Input("impeller-thickness-data", "data"),
-        Input("impeller-profile-data", "data"),
-        Input("impeller-channel-overlay", "data"),
+        Input("impeller-plot-data", "data"),
     )
     app.clientside_callback(
         ClientsideFunction(namespace="impeller", function_name="geometryViewOptions"),
@@ -215,22 +224,24 @@ def create_app(initial_config=None):
         Output("impeller-evaluation", "data"),
         Input("impeller-revision", "data"),
         State("draft-config", "data"),
+        State("impeller-profile-span", "value"),
         prevent_initial_call=True,
     )
-    def evaluate(revision, draft):
-        return model.evaluate(draft, revision, include_viewer=False)
+    def evaluate(revision, draft, profile_span):
+        return model.evaluate(
+            draft, revision, include_viewer=False, scene_span=profile_span or 0.0
+        )
 
     app.clientside_callback(
         ClientsideFunction(namespace="impeller", function_name="accept"),
-        Output("impeller-angle-data", "data"),
-        Output("impeller-thickness-data", "data"),
-        Output("impeller-profile-data", "data"),
-        Output("impeller-channel-overlay", "data"),
+        Output("impeller-plot-data", "data"),
         Output("impeller-metrics", "children"),
         Output("impeller-accepted", "data"),
         Output("impeller-status", "children"),
         Output("impeller-error", "children"),
         Output("impeller-yaml-download-button", "disabled"),
+        Output("impeller-stl-download-button", "disabled"),
+        Output("impeller-stl-status", "children"),
         Input("impeller-evaluation", "data"),
         State("impeller-revision", "data"),
         State("impeller-fields", "data"),
@@ -239,17 +250,14 @@ def create_app(initial_config=None):
     app.clientside_callback(
         ClientsideFunction(namespace="impeller", function_name="coordinates"),
         Output("impeller-plot-view-status", "data"),
-        Input("impeller-profile-coordinate", "value"),
         Input("impeller-angle-coordinate", "value"),
         Input("impeller-thickness-coordinate", "value"),
-        Input("impeller-profile-section", "value"),
     )
     app.clientside_callback(
         ClientsideFunction(namespace="impeller", function_name="selectSection"),
         Output("impeller-section-view-status", "data"),
         Input("impeller-angle-section", "value"),
         Input("impeller-thickness-section", "value"),
-        Input("impeller-profile-section", "value"),
     )
 
     app.clientside_callback(

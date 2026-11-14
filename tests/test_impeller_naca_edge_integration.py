@@ -183,19 +183,12 @@ def test_free_angle_coefficients_use_display_extrapolation_without_extending_geo
             control_3_location=20.0,
         )
     geometry = model.validate_config(config)
-    figures = plots.build_figures(geometry)
-    editor = figures["angles"].layout.meta["angle_editor"]
-    controls = [
-        trace
-        for trace in figures["angles"].data
-        if (trace.meta or {}).get("kind") == "angle_controls"
-    ]
-    assert len(controls) == 2
-    for trace, name in zip(controls, ("hub", "shroud")):
-        table = editor["maps"][name]
-        locations = np.asarray(trace.meta["coordinates"]["m_prime_normalized"])
-        assert locations[1] == pytest.approx(-20, abs=1e-10)
-        assert locations[-2] == pytest.approx(20, abs=1e-10)
-        for key in ("m_prime", "m", "m_normalized"):
-            expected = plots._control_coordinates(table, locations)[key]
-            assert_allclose(trace.meta["coordinates"][key], expected, atol=0)
+    scenes = plots.build_scenes(geometry)
+    for name in ("hub", "shroud"):
+        points = scenes["angles"]["sections"][name]["control_points"]
+        assert points[1][0] == -20
+        assert points[-2][0] == 20
+        # The native renderer projects free coefficients with endpoint secants;
+        # only the accepted [0, 1] geometry map is calculated by Python.
+        assert scenes["maps"][name]["u"][0] == 0
+        assert scenes["maps"][name]["u"][-1] == 1

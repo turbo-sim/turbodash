@@ -153,6 +153,88 @@ def test_summary_uses_real_mesh_cell_dictionary_and_whole_generation_duration():
     assert "Maximum skewness: 0.8" in result
 
 
+def test_no_job_inspection_callbacks_do_not_publish_unused_result_packets(monkeypatch):
+    from types import SimpleNamespace
+    from dash.exceptions import PreventUpdate
+
+    callbacks = {}
+    app = SimpleNamespace(
+        callback=lambda *args, **kwargs: lambda function: callbacks.setdefault(function.__name__, function),
+        clientside_callback=lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(view, "register_vtk_assets", lambda app: None)
+    monkeypatch.setattr(view.vtk, "register_vtk_callbacks", lambda *args, **kwargs: None)
+    view.register_inspection_callbacks(
+        app, lambda _: pytest.fail("Unused inspectors must not read mesh artifacts")
+    )
+    for revision in (0, 1, 2):
+        with pytest.raises(PreventUpdate):
+            callbacks["show_mesh"](None, None, False, "m_prime_normalized", {}, revision)
+        with pytest.raises(PreventUpdate):
+            callbacks["inspect"](
+                None, None, False, "surface", "skewness", "Z", 50, 1, 20, 0.8, {}, revision
+            )
+    # Existing meshes still publish an invalidation packet; the browser's
+    # accepted/revision guard clears displayed data immediately.
+    handle = {"fingerprint": "mesh", "geometry_fingerprint": "old-geometry"}
+    status = {"state": "complete"}
+    assert "profile" not in callbacks["show_mesh"](
+        handle, status, False, "m_prime_normalized", {}, 3
+    )
+    assert "viewer" not in callbacks["inspect"](
+        handle, status, False, "surface", "skewness", "Z", 50, 1, 20, 0.8, {}, 3
+    )
+
+
+def test_idle_mesh_views_skip_repeated_empty_updates_and_clear_real_meshes():
+    node = shutil.which("node")
+    if not node:
+        spec = find_spec("playwright")
+        candidate = Path(spec.origin).parent / "driver/node.exe" if spec and spec.origin else None
+        node = str(candidate) if candidate and candidate.is_file() else None
+    if not node:
+        pytest.skip("Node.js required for transaction checks")
+    source = Path(view.__file__).parent / "assets/impeller_mesh_views.js"
+    script = r"""
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const skip=Symbol('noUpdate');global.window={dash_clientside:{no_update:skip}};
+vm.runInThisContext(fs.readFileSync(process.argv[1],'utf8'));
+const ui=window.dash_clientside.impellerMeshViews,selection=['surface','skewness','Z',50,1,20,.8];
+let previousPlots=[null,null,'',''],previousViewer=[null,''];
+let accepted={fingerprint:'first',revision:1},handle=null,current=false;
+const plots=packet=>ui.plots(packet,handle,current,accepted,accepted.revision,'m_prime_normalized',16,[],...previousPlots);
+const inspect=packet=>ui.inspection(packet,handle,current,accepted,accepted.revision,...selection,16,[],...previousViewer);
+const apply=(previous,updates)=>updates.map((value,index)=>value===skip?previous[index]:value);
+previousPlots=apply(previousPlots,plots(null));previousViewer=apply(previousViewer,inspect(null));
+assert(previousPlots[0].layout.meta.impeller_empty_mesh);
+assert.equal(previousViewer[0].rows.length,0);
+for(let revision=2;revision<7;revision++){
+  accepted={fingerprint:'idle-'+revision,revision};
+  assert(plots(null).every(value=>value===skip),'idle edits must not repaint empty Plotly graphs');
+  assert(inspect(null).every(value=>value===skip),'idle edits must not trigger VTK controls/legend callbacks');
+}
+accepted={fingerprint:'valid',revision:7};
+handle={fingerprint:'mesh',geometry_fingerprint:'valid'};current=true;
+const packet={revision:7,geometry_fingerprint:'valid',job_fingerprint:'mesh',option_values:[16,[]],coordinate:'m_prime_normalized',
+  profile:{data:[{x:[0,1],y:[0,1]}]},meridional:{data:[{x:[0,1],y:[1,2]}]},message:'Ready',summary:'12 cells',
+  inspection_options:selection,viewer:{key:'real-mesh',rows:[{id:'passage'}]}};
+previousPlots=plots(packet);previousViewer=inspect(packet);
+assert.strictEqual(previousPlots[0],packet.profile);assert.strictEqual(previousViewer[0],packet.viewer);
+const updated={...packet,message:'Updated inspection',viewer:{key:'new-view',rows:[{id:'passage'}]}};
+assert.strictEqual(inspect(updated)[0],updated.viewer,'valid inspector updates still reach the renderer');
+// Invalidate solely through acceptance, before server result callbacks return.
+accepted={fingerprint:'edited',revision:8};
+previousPlots=plots(packet);previousViewer=inspect(packet);
+assert(previousPlots[0].layout.meta.impeller_empty_mesh,'old saved mesh must clear immediately');
+assert.equal(previousViewer[0].rows.length,0,'old VTK actors must clear immediately');
+assert(plots(packet).every(value=>value===skip));assert(inspect(packet).every(value=>value===skip));
+// Remounted empty stores are repainted once rather than trusting global state.
+previousViewer=[null,''];assert.notStrictEqual(inspect(packet)[0],skip);
+"""
+    result = subprocess.run([node, "-e", script, str(source)], text=True, capture_output=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_delayed_mesh_packets_cannot_replace_current_geometry_or_inspection():
     node = shutil.which("node")
     if not node:
@@ -177,7 +259,7 @@ const accepted={fingerprint:'geo1',revision:2};
 const args=[handle,true,accepted,2];
 const packet={job_fingerprint:'mesh1',geometry_fingerprint:'geo1',revision:2,
  option_values:[16,[]],coordinate:'m_prime_normalized',profile:{tag:'current'},meridional:{tag:'channel'}};
-const render=(p=packet,opts=[16,[]])=>ui.plots(p,...args,'m_prime_normalized',...opts);
+const render=(p=packet,opts=[16,[]])=>ui.plots(p,...args,'m_prime_normalized',...opts,null,null,'','');
 assert.strictEqual(render()[0].tag,'current');
 assert.strictEqual(render({...packet,geometry_fingerprint:'old'})[0].tag,undefined);
 assert.strictEqual(render({...packet,job_fingerprint:'old'})[0].tag,undefined);
@@ -190,9 +272,9 @@ assert.strictEqual(render()[0].tag,undefined);
 window.__impellerWallPending=false;
 const selection=['worst','skewness','Z',50,1,20,.8];
 const inspection={...packet,inspection_options:selection,viewer:{tag:'current-viewer'}};
-assert.strictEqual(ui.inspection(inspection,...args,...selection,16,[])[0].tag,'current-viewer');
+assert.strictEqual(ui.inspection(inspection,...args,...selection,16,[],null,'')[0].tag,'current-viewer');
 const changed=[...selection];changed[1]='orthogonality';
-assert.strictEqual(ui.inspection(inspection,...args,...changed,16,[])[0].tag,undefined);
+assert.strictEqual(ui.inspection(inspection,...args,...changed,16,[],null,'')[0].tag,undefined);
 vm.runInThisContext(fs.readFileSync(process.argv[2],'utf8'));
 const transactions=window.dash_clientside.impellerMeshing;
 const request=transactions.requestDownload(1,handle,accepted,2,16,[]);

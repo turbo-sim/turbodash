@@ -5,7 +5,7 @@ from dash import dcc, html
 from .controls import sidebar
 
 
-def _plot(identifier, title, figure, coordinate_id, *, blade_count=1):
+def _plot(identifier, title, coordinate_id=None, *, blade_count=1):
     kind = identifier.removeprefix("impeller-").removesuffix("-plot")
     actions = [html.Button("Fit", id=f"impeller-{kind}-fit", type="button")]
     if kind in ("angle", "thickness"):
@@ -44,15 +44,6 @@ def _plot(identifier, title, figure, coordinate_id, *, blade_count=1):
                 ],
                 className="impeller-blade-slider impeller-span-slider",
                 title="Spanwise location: zero at the hub, one at the shroud.",
-            ),
-            dcc.RadioItems(
-                id="impeller-profile-section",
-                options=[
-                    {"label": "Hub", "value": "hub"},
-                    {"label": "Shroud", "value": "shroud"},
-                ],
-                value="hub",
-                style={"display": "none"},
             ),
             dcc.Dropdown(
                 id="impeller-profile-view",
@@ -101,17 +92,6 @@ def _plot(identifier, title, figure, coordinate_id, *, blade_count=1):
                 ],
                 className="impeller-blade-slider",
             ),
-            dcc.RadioItems(
-                id=coordinate_id,
-                options=[
-                    {
-                        "label": "Conformal distance fraction",
-                        "value": "m_prime_normalized",
-                    }
-                ],
-                value="m_prime_normalized",
-                style={"display": "none"},
-            ),
         ]
     else:
         selectors = [
@@ -134,7 +114,6 @@ def _plot(identifier, title, figure, coordinate_id, *, blade_count=1):
         ]
     return html.Section(
         [
-            dcc.Store(id=f"impeller-{kind}-data", data=figure),
             html.Div(
                 [
                     html.H2(title),
@@ -154,7 +133,6 @@ def _plot(identifier, title, figure, coordinate_id, *, blade_count=1):
 
 def build_layout(
     config,
-    initial_figures,
     wall_layout,
     viewer_layout,
     *,
@@ -253,8 +231,6 @@ def build_layout(
                                     _plot(
                                         "impeller-profile-plot",
                                         "Blade view",
-                                        initial_figures["profiles"],
-                                        "impeller-profile-coordinate",
                                         blade_count=config["blade_count"]
                                         * (
                                             2
@@ -267,13 +243,11 @@ def build_layout(
                                     _plot(
                                         "impeller-angle-plot",
                                         "Metal-angle distribution · hub and shroud",
-                                        initial_figures["angles"],
                                         "impeller-angle-coordinate",
                                     ),
                                     _plot(
                                         "impeller-thickness-plot",
                                         "Thickness distribution · hub and shroud",
-                                        initial_figures["thickness"],
                                         "impeller-thickness-coordinate",
                                     ),
                                 ],

@@ -155,9 +155,9 @@ The GIF needs only the project's existing Matplotlib/Pillow environment.
 
 ## Read and run
 
-- [Geometry design questionnaire](../impeller/impeller_geometry_questionnaire.html): records the geometry choices and exports answers as JSON or Markdown. The implementation location in `turbodash.geometry.impeller` is recorded; meshing is deferred.
-- [Complete impeller assessment and implementation plan](../impeller/impeller_implementation_plan.md)
-- [Impeller geometry theory note](../impeller/impeller_geometry_theory.md): derivation using $(u,v)$, maintained alongside the implementation.
+- [Approved impeller geometry brief](../impeller/impeller-geometry-answers.json)
+- [Impeller workflow and Python API](../impeller/README.md)
+- [Current impeller parametrization notes](../impeller/docs/README.md)
 - [Parameterization, equations, defaults, and limitations](parametrization.md)
 - [Romei findings and recommended design checks](romei_design_guidelines.md)
 - [Six geometry sensitivity examples](assets/parameter_sweep.svg)

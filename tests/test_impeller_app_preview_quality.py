@@ -36,10 +36,34 @@ def test_graph_packet_does_not_construct_or_transport_the_viewer(config, monkeyp
     assert "viewer" not in packet
     assert packet["config"] == config
     assert packet["revision"] == 7
-    assert len(packet["figures"]["angles"].data[0].x) >= 601
-    assert len(packet["figures"]["channel"].data[0].x) >= 601
-    assert len(packet["figures"]["profiles"].data) == 6
-    assert "stacking" not in packet["figures"]
+    assert len(packet["plots"]["angles"]["curves"][0]["y"]) >= 601
+    assert set(packet["plots"]["profiles"]["curves"]) == {"section"}
+    assert len(packet["plots"]["profiles"]["offsets"]) == config["blade_count"]
+    assert set(packet["plots"]) == {"angles", "thickness", "profiles", "maps"}
+    assert "maps" not in packet["plots"]["angles"]
+    assert "maps" not in packet["plots"]["thickness"]
+
+
+def test_native_scene_uses_view_span_without_changing_design_or_rebuilding_mapping(
+    config, monkeypatch
+):
+    from turbodash.apps.app_impeller import thickness_handles
+    import plotly.graph_objects as go
+
+    geometry = model.validate_config(config)
+    original = deepcopy(geometry.config)
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("Native scene must reuse the accepted geometry directly.")
+
+    monkeypatch.setattr(go, "Figure", unexpected)
+    monkeypatch.setattr(thickness_handles, "section_thickness_context", unexpected)
+    packet = model.evaluate(config, 8, include_viewer=False, scene_span=0.57)
+    assert packet["valid"], packet.get("error")
+    assert packet["plots"]["profiles"]["span"] == 0.57
+    assert packet["fingerprint"] == geometry.fingerprint
+    assert packet["config"] == original
+    assert geometry.config == original
 
 
 @pytest.mark.parametrize(
@@ -61,23 +85,16 @@ def test_dense_graph_lines_resolve_maintained_laws_without_spline_overshoot(
             trailing_edge_rounding_exponent=4.1,
         )
     geometry = build_impeller(config)
-    figures = plots.build_figures(
-        geometry,
-        disk=model.validate_config(config)._app_disk,
-        display_points=601,
-        stacking_points=65,
-    )
+    scenes = plots.build_scenes(geometry)
     for i, section in enumerate((geometry.sections[0], geometry.sections[-1])):
-        angle = figures["angles"].data[i]
-        thickness = figures["thickness"].data[i]
-        assert angle.line.shape in (None, "linear")
-        assert thickness.line.shape in (None, "linear")
+        angle = scenes["angles"]["curves"][i]
+        thickness = scenes["thickness"]["curves"][i]
 
         # Probe each displayed segment at quarter points as well as its midpoint.
         # This assesses the visible straight-line approximation, not just values
         # copied into the trace at its own sample positions.
-        def probes(trace):
-            x = np.asarray(trace.x)
+        def probes(curve):
+            x = np.asarray(curve["coordinates"]["m_prime_normalized"])
             return (
                 x[:-1, None] + np.diff(x)[:, None] * np.array([0.25, 0.5, 0.75])
             ).ravel()
@@ -89,15 +106,15 @@ def test_dense_graph_lines_resolve_maintained_laws_without_spline_overshoot(
                 section.parameters["camberline"],
             )
         )
-        actual = np.interp(aq, np.asarray(angle.x), np.asarray(angle.y))
+        actual = np.interp(aq, np.asarray(angle["coordinates"]["m_prime_normalized"]), np.asarray(angle["y"]))
         assert np.max(abs(actual - expected)) < 0.006
         tq = probes(thickness)
         parameters = _section_thickness(section.parameters, section.mapping.length_m)
         expected = 1000 * section.mapping.length_m * denton_thickness(tq, parameters)[1]
-        actual = np.interp(tq, np.asarray(thickness.x), np.asarray(thickness.y))
+        actual = np.interp(tq, np.asarray(thickness["coordinates"]["m_prime_normalized"]), np.asarray(thickness["y"]))
         assert np.max(abs(actual - expected)) < 0.0011
-        assert len(angle.x) <= 4000 and len(thickness.x) <= 4000
-        assert_allclose(angle.y[[0, -1]], np.degrees(section.beta[[0, -1]]), atol=1e-12)
+        assert len(angle["y"]) <= 4000 and len(thickness["y"]) <= 4000
+        assert_allclose(np.asarray(angle["y"])[[0, -1]], np.degrees(section.beta[[0, -1]]), atol=1e-12)
 
 
 @pytest.mark.parametrize(

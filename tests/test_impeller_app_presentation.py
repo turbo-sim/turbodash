@@ -46,28 +46,24 @@ def test_control_dimensions_and_exact_typed_value(geometry):
         controls.from_display(path, float("nan"))
 
 
-def test_shared_hub_shroud_figures_match_evaluated_sections(geometry):
-    figures = plots.build_figures(geometry)
+def test_shared_hub_shroud_scenes_match_evaluated_sections(geometry):
+    scenes = plots.build_scenes(geometry, display_points=None)
     for key in ("angles", "thickness"):
-        assert [trace.name for trace in figures[key].data] == ["Hub", "Shroud"]
-        for trace, section in zip(
-            figures[key].data, (geometry.sections[0], geometry.sections[-1])
+        assert [curve["section"] for curve in scenes[key]["curves"]] == ["hub", "shroud"]
+        for curve, section in zip(
+            scenes[key]["curves"], (geometry.sections[0], geometry.sections[-1])
         ):
-            assert_allclose(trace.x, geometry.u, rtol=0, atol=1e-15)
+            assert_allclose(
+                curve["coordinates"]["m_prime_normalized"], geometry.u, atol=1e-15
+            )
             expected = (
                 np.degrees(section.beta)
                 if key == "angles"
                 else section.target_thickness_m * 1000
             )
-            assert_allclose(trace.y, expected, rtol=0, atol=0)
-    assert figures["thickness"].data[1].line.dash in (None, "solid")
-    assert figures["thickness"].data[1].line.color == plots.SHROUD_COLOR
-    assert figures["channel"].layout.yaxis.scaleanchor == "x"
-    assert_allclose(
-        figures["stacking"].data[1].y,
-        np.degrees(geometry.sections[0].theta[-1]),
-        atol=1e-12,
-    )
+            assert_allclose(curve["y"], expected, rtol=0, atol=0)
+    assert scenes["thickness"]["curves"][1]["color"] == plots.SHROUD_COLOR
+    assert set(scenes) == {"angles", "thickness", "profiles", "maps"}
 
 
 def test_control_batch_covers_each_rendered_field_once(geometry):
@@ -184,7 +180,6 @@ def test_disk_and_refinement_controls_live_only_in_the_sidebar(geometry):
 
     app_layout = layout.build_layout(
         geometry.config,
-        {"profiles": {}, "angles": {}, "thickness": {}},
         html.Div(id="native-wall-sentinel"),
         html.Div(id="native-viewer-sentinel"),
     )

@@ -132,6 +132,11 @@ def test_edit_graph_has_no_pattern_output_fanout():
                 "draft-config",
                 "impeller-revision",
                 "impeller-wall-revision",
+                "impeller-status",
+                "impeller-error",
+                "impeller-yaml-download-button",
+                "impeller-stl-download-button",
+                "impeller-stl-status",
             ]
             break
     else:
@@ -234,35 +239,35 @@ assert.equal(s.props.disabled,true);
 def test_deferred_preview_rejects_stale_revision_and_wrong_fingerprint():
     run_client(r"""
 (async()=>{
-  const config={disk:{nose_length_m:.035}},figures={angles:{},thickness:{},channel:{},stacking:{}};
-  const packet=revision=>({valid:true,revision,fingerprint:'design-'+revision,config,figures,metrics:[],warnings:[]});
+  const config={disk:{nose_length_m:.035}},plots={angles:{},thickness:{},profiles:{}};
+  const packet=revision=>({valid:true,revision,fingerprint:'design-'+revision,config,plots,metrics:[],warnings:[]});
   window.__impellerDraftRevision=7;
   const accepted=app.accept(packet(7),7);
-  assert.equal(accepted.length,9);assert.equal(accepted[5].fingerprint,'design-7');
+  assert.equal(accepted.length,8);assert.equal(accepted[2].fingerprint,'design-7');
   assert(app.accept(packet(6),7).every(x=>x===noUpdate));
   const viewer={fingerprint:'design-7'};
-  assert.equal(app.acceptPreview({valid:true,revision:6,fingerprint:'design-6',viewer:{fingerprint:'design-6'}},accepted[5],7),noUpdate);
-  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'other',viewer},accepted[5],7),noUpdate);
-  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer:{fingerprint:'other'}},accepted[5],7),noUpdate);
-  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[5],7),viewer);
+  assert.equal(app.acceptPreview({valid:true,revision:6,fingerprint:'design-6',viewer:{fingerprint:'design-6'}},accepted[2],7),noUpdate);
+  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'other',viewer},accepted[2],7),noUpdate);
+  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer:{fingerprint:'other'}},accepted[2],7),noUpdate);
+  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[2],7),viewer);
   // An invalid newer draft retains accepted plots; finish their matching 3D.
-  const pending=app.requestPreview(accepted[5]);
+  const pending=app.requestPreview(accepted[2]);
   window.__impellerDraftRevision=8;
   const invalid=app.accept({valid:false,revision:8,error:'Invalid radius'},8);
-  assert.equal(invalid[5],noUpdate);
-  assert.equal(await pending,accepted[5]);
-  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[5]),viewer);
+  assert.equal(invalid[2],noUpdate);
+  assert.equal(await pending,accepted[2]);
+  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[2]),viewer);
   // Only a newer accepted configuration supersedes an accepted preview.
   window.__impellerDraftRevision=9;
-  const latest=app.accept(packet(9),9)[5];
+  const latest=app.accept(packet(9),9)[2];
   const superseded=app.requestPreview(latest);
   window.__impellerDraftRevision=10;
-  const newest=app.accept(packet(10),10)[5];
+  const newest=app.accept(packet(10),10)[2];
   const current=app.requestPreview(newest);
   // A late request callback for an old accepted input must not cancel current.
-  assert.equal(app.requestPreview(accepted[5]),noUpdate);
+  assert.equal(app.requestPreview(accepted[2]),noUpdate);
   assert.equal(await superseded,noUpdate);assert.equal(await current,newest);
-  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[5]),noUpdate);
+  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[2]),noUpdate);
   // A matching fingerprint still cannot bypass a stale accepted revision.
   assert.equal(app.acceptPreview({valid:true,revision:9,fingerprint:'design-10',viewer:{fingerprint:'design-10'}},newest),noUpdate);
 })().catch(error=>{console.error(error);process.exitCode=1});
@@ -273,18 +278,18 @@ def test_coordinate_switches_update_renderer_without_geometry_transactions():
     run_client(r"""
 const options=[];window.__impellerGeometryPlots={setOptions:value=>options.push(value)};
 window.__impellerDraftRevision=2;
-const figures={angles:{kind:'angle'},thickness:{kind:'thickness'},profiles:{kind:'profile'}};
-app.coordinates('m','m_prime','m','hub');
+const plots={angles:{kind:'angle'},thickness:{kind:'thickness'},profiles:{kind:'profile'}};
+app.coordinates('m_prime','m');
 assert.equal(options.length,1);
 assert.deepEqual(options[0].coordinates,{angles:'m_prime',thickness:'m'});
-const packet={valid:true,revision:2,fingerprint:'accepted',config:{sections:[]},figures,metrics:[],warnings:[]};
+const packet={valid:true,revision:2,fingerprint:'accepted',config:{sections:[]},plots,metrics:[],warnings:[]};
 const result=app.accept(packet,2);
-assert.strictEqual(result[0],figures.angles);assert.strictEqual(result[1],figures.thickness);assert.strictEqual(result[2],figures.profiles);
+assert.strictEqual(result[0].plots,plots);assert.equal(result[0].revision,2);assert.equal(result[0].fingerprint,'accepted');
 assert.equal(window.__impellerDraftRevision,2);
-updates.length=0;app.coordinates('m_prime','m','m_prime','hub');
+updates.length=0;app.coordinates('m','m_prime');
 assert.equal(options.length,2);assert(!updates.some(u=>u.props.figure));
 assert.equal(window.__impellerDraftRevision,2);
-window.__impellerWallPending=true;assert.equal(app.requestStl(1,result[5],2),noUpdate);
+window.__impellerWallPending=true;assert.equal(app.requestStl(1,result[2],2),noUpdate);
 """)
 
 
@@ -334,14 +339,14 @@ def test_section_selection_is_display_only_and_preserves_renderer_coordinates():
 const options=[];window.__impellerGeometryPlots={setOptions:value=>options.push(value)};
 const config={sections:[{camberline:{family:'turning',interpolation:'angle'},thickness:{family:'denton'}},{camberline:{family:'quartic_bezier',interpolation:'angle'},thickness:{family:'naca'}}]};
 window.__impellerAccepted={config,revision:4};window.__impellerDraftRevision=4;
-app.coordinates('m_normalized','m_prime_normalized','m_normalized','hub');
+app.coordinates('m_prime_normalized','m_normalized');
 dc.callback_context={triggered_id:'impeller-thickness-section'};
-assert.equal(app.selectSection('hub','shroud','hub'),'shroud');
+assert.equal(app.selectSection('hub','shroud'),'shroud');
 assert.equal(window.__impellerSection,'shroud');assert.equal(window.__impellerDraftRevision,4);
 assert.equal(updates.find(u=>u.id==='impeller-metal-angle-family').props.value,'turning');
 assert.equal(updates.find(u=>u.id==='impeller-thickness-family').props.value,'denton');
 assert(!updates.some(u=>u.id==='draft-config' || u.id==='impeller-config-replacement'));
-assert.deepEqual(window.__impellerCoordinates,{profiles:'m_normalized',angles:'m_prime_normalized',thickness:'m_normalized'});
+assert.deepEqual(window.__impellerCoordinates,{angles:'m_prime_normalized',thickness:'m_normalized'});
 """)
 
 
@@ -470,7 +475,7 @@ updates.length=0;
 result=edit('impeller-config-replacement',requestFamily('quintic_bezier'));
 assert.equal(result[0].meridional_family,'quintic_bezier');
 assert.equal(result[0].hub.bow,.025);assert.equal(result[0].shroud.bow,-.02);
-assert(updates.some(u=>u.id==='impeller-hub-bow-controls' && u.props.style.display==='none'));
+assert(!updates.some(u=>u.id==='impeller-hub-bow-controls'),'already-hidden bow controls need no redundant Dash update');
 updates.length=0;
 result=edit('impeller-config-replacement',requestFamily('smooth_bezier'));
 assert.equal(result[0].hub.bow,.025);assert.equal(result[0].shroud.bow,-.02);
@@ -478,6 +483,39 @@ assert(updates.some(u=>u.id==='impeller-hub-bow-controls' && u.props.style.displ
 assert(updates.some(u=>u.id==='impeller-shroud-bow-controls' && u.props.style.display==='block'));
 assert.equal(requestFamily('smooth_bezier'),noUpdate,'synchronized dropdown must not feed back');
 assert(!updates.some(u=>typeof u.id==='string' && u.id.endsWith('-bow-enabled')));
+""")
+
+
+def test_family_visibility_is_immediate_changed_only_and_rehydrates_remounted_controls():
+    run_client(FAMILY_CLIENT_SETUP + r"""
+const nodes=new Map(),paint=[];let observe;
+function mount(id,display='') {
+ const style={_display:display};Object.defineProperty(style,'display',{
+   get(){return this._display;},set(value){paint.push({id,value});this._display=value;}});
+ const node={nodeType:1,style,dataset:{},matches:()=>false,querySelector:()=>null,
+   closest:()=>({className:'impeller-sidebar'})};nodes.set(id,node);return node;
+}
+global.document={body:{},getElementById:id=>nodes.get(id),querySelectorAll:()=>[]};
+global.MutationObserver=class {constructor(callback){observe=callback;}observe(){}};
+for(const id of ['impeller-hub-bow-controls','impeller-shroud-bow-controls',
+ 'impeller-hub-wall-controls','impeller-shroud-wall-controls'])mount(id);
+let result=edit('impeller-config-replacement',requestFamily('cubic_bezier'));
+assert.equal(nodes.get('impeller-hub-bow-controls').style.display,'none');
+assert(!updates.some(u=>u.props.style),'presentation must not rebuild Dash layout');
+const painted=paint.length;
+app.accept({valid:true,revision:result[1],fingerprint:'first',config:result[0],plots:{},metrics:[],warnings:[]},result[1]);
+assert.equal(paint.length,painted,'accepting the same family does not repaint visibility');
+edit('impeller-config-replacement',requestFamily('smooth_bezier'));
+edit('impeller-config-replacement',requestFamily('cubic_bezier'));
+assert.equal(nodes.get('impeller-hub-bow-controls').style.display,'none','rapid A/B/A uses the latest family');
+const mounted=mount('impeller-hub-bow-controls','block');
+observe([{addedNodes:[mounted]}]);assert.equal(mounted.style.display,'none');
+result=edit('impeller-reset');
+assert.equal(nodes.get('impeller-hub-bow-controls').style.display,'block','reset restores baseline presentation');
+assert.equal(result.length,8);
+assert.equal(result[3],'Updating geometry\u2026');assert.deepEqual(result.slice(4,7),['',true,true]);
+assert(!updates.some(u=>['impeller-status','impeller-error','impeller-stl-status'].includes(u.id)),
+ 'transaction status is batched with normal callback outputs');
 """)
 
 

@@ -33,12 +33,7 @@ def packets():
     config["sections"][0]["thickness"]["maximum_thickness_m"] = 0.006
     config["sections"][-1]["thickness"]["maximum_thickness_m"] = 0.0048
     geometry = model.validate_config(config)
-    figures = plots.build_figures(geometry, display_points=101, include_stacking=False)
-    return geometry, {
-        key: fig.layout.meta["geometry_plot"]
-        for key, fig in figures.items()
-        if "geometry_plot" in (fig.layout.meta or {})
-    }
+    return geometry, plots.build_scenes(geometry, display_points=101)
 
 
 def test_shared_parametrizations_keep_independent_section_numbers(packets):

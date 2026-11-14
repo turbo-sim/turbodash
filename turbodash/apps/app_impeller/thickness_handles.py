@@ -5,7 +5,10 @@ import math
 import numpy as np
 from flask import jsonify, request
 from turbodash.geometry.impeller import normalize_config
-from turbodash.geometry.impeller.geometry import section_thickness_context
+from turbodash.geometry.impeller.geometry import (
+    section_thickness_context,
+    thickness_context,
+)
 from turbodash.geometry.blade_parametrization.thickness_models import (
     family_of,
     full_thickness,
@@ -15,9 +18,14 @@ from turbodash.geometry.blade_parametrization.thickness_models import (
 from .thickness_controls import section_control
 
 
-def _physical(config, section):
-    parameters = section_control(config, section)["thickness"]
-    context = section_thickness_context(config, section)
+def _physical(config, section, geometry=None):
+    control = section_control(config, section)
+    parameters = control["thickness"]
+    context = (
+        section_thickness_context(config, section)
+        if geometry is None
+        else thickness_context(geometry.mapping.section(control["v"]), control)
+    )
     return parameters, resolved_thickness(parameters, **context), context
 
 
@@ -31,7 +39,7 @@ def _put(parameters, field, value, context):
 def descriptors(config, geometry=None):
     result = {}
     for section, index in (("hub", 0), ("shroud", -1)):
-        parameters, values, context = _physical(config, section)
+        parameters, values, context = _physical(config, section, geometry=geometry)
         family = family_of(parameters)
         prefix = f"sections.{index}.thickness."
         location = values["maximum_thickness_location"]

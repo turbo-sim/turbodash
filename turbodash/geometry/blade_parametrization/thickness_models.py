@@ -12,7 +12,7 @@ import numpy as np
 
 from .geometry import denton_thickness
 from .parameters import DEFAULTS
-from .naca import modified_naca_half_thickness
+from .naca import modified_naca_coefficients, modified_naca_half_thickness
 
 FAMILIES = ("naca", "denton")
 EXTRA_FIELDS = (
@@ -388,6 +388,73 @@ def full_thickness(
     return thickness_distribution(
         xi, thickness, length_m, leading_metric_m, trailing_metric_m
     )[1]
+
+
+def prepare_full_thickness(
+    thickness, length_m, leading_metric_m=None, trailing_metric_m=None
+):
+    """Prepare one immutable section law for repeated source-side queries.
+
+    A square cut queries the same body polynomial repeatedly while finding
+    its two side intersections. Coefficients and physical dimensions do not
+    change between those queries. Their preparation belongs to the section,
+    rather than each scalar root probe. Query domains and signed ordinates
+    retain the ordinary evaluator's behavior.
+    """
+    length, leading_metric = _metric(length_m, leading_metric_m)
+    family = family_of(thickness)
+    if family == "blended":
+        parts = tuple(
+            (
+                item["weight"],
+                prepare_full_thickness(
+                    item["parameters"], length, leading_metric_m, trailing_metric_m
+                ),
+            )
+            for item in thickness["_blend"]
+        )
+
+        def blended(xi):
+            return sum(weight * evaluate(xi) for weight, evaluate in parts)
+
+        return blended
+    if family == "denton":
+        parameters = _denton_parameters(thickness, length)
+
+        def denton(xi):
+            return length * denton_signed_thickness(xi, parameters)[1]
+
+        return denton
+    p = resolved_thickness(thickness, length, leading_metric_m)
+    location = _number(p["maximum_thickness_location"], "maximum_thickness_location")
+    radius = _number(p["leading_edge_radius_m"], "leading_edge_radius_m")
+    if not 0 < location < 1:
+        raise ValueError("maximum_thickness_location must lie strictly between 0 and 1.")
+    if radius < 0:
+        raise ValueError("leading_edge_radius_m must be nonnegative for the square-root law.")
+    maximum = _number(p["maximum_thickness_m"], "maximum_thickness_m")
+    trailing = _number(p["trailing_edge_thickness_m"], "trailing_edge_thickness_m")
+    wedge = _number(p["trailing_edge_wedge_angle_deg"], "trailing_edge_wedge_angle_deg")
+    trailing_metric = length if trailing_metric_m is None else trailing_metric_m
+    coeff = modified_naca_coefficients(
+        np.asarray(location),
+        np.asarray(maximum),
+        np.asarray(trailing),
+        np.sqrt(2 * radius * leading_metric),
+        -trailing_metric * np.tan(np.deg2rad(wedge) / 2),
+    )
+    coeff.setflags(write=False)
+    a, b, c, d, e = coeff
+
+    def naca(xi):
+        x = np.asarray(xi, dtype=float)
+        if not np.isfinite(x).all() or np.any(x < 0):
+            raise ValueError("Thickness coordinates must be finite and nonnegative.")
+        body = 2 * (a * np.sqrt(x) + x * (b + x * (c + x * (d + x * e))))
+        body = np.where(x == location, maximum, body)
+        return np.where(x == 1, trailing, body)
+
+    return naca
 
 
 def leading_edge_radius(

@@ -5,6 +5,8 @@ edge from hub to shroud. At a radial outlet this is opposite to increasing z
 for the standard channel orientation. Rake is independent of blade backsweep.
 """
 
+from copy import deepcopy
+
 import numpy as np
 from scipy.integrate import cumulative_simpson
 from scipy.interpolate import CubicSpline, PchipInterpolator
@@ -15,24 +17,94 @@ from ..blade_parametrization.thickness_models import (
     trailing_edge_is_rounded,
 )
 
-from .angles import family_of, integrated_tangent, metal_angle
+from .angles import family_of, metal_angle, prepare_integrated_tangent
+
+
+def _prepare_integral(parameters, integration_points):
+    if family_of(parameters) != "turning":
+        return prepare_integrated_tangent(parameters, integration_points)
+    grid = np.linspace(0, 1, integration_points)
+    integral = cumulative_simpson(
+        np.tan(metal_angle(grid, parameters)), x=grid, initial=0.0
+    )
+    return PchipInterpolator(grid, integral)
 
 
 def _legacy_camber(section_map, control, u, integration_points):
     parameters = control["camberline"]
     beta = metal_angle(u, parameters)
-    if family_of(parameters) == "turning":
-        grid = np.linspace(0, 1, integration_points)
-        integral = cumulative_simpson(
-            np.tan(metal_angle(grid, parameters)), x=grid, initial=0.0
-        )
-        values = PchipInterpolator(grid, integral)(u)
-    else:
-        values = integrated_tangent(u, parameters, integration_points)
+    values = _prepare_integral(parameters, integration_points)(u)
     theta = (
         np.deg2rad(control["stacking_offset_deg"]) + section_map.prime_length * values
     )
     return beta, theta
+
+
+class PreparedSectionCamber:
+    """One section's angle integral and placement, reused by cut root probes.
+
+    The object is local to an evaluated section. It stores no global design
+    cache and does not outlive or mutate the source inputs. The original
+    integration grid, quadrature, interpolation and arithmetic order remain
+    unchanged; queries merely reuse their prepared integral and rake shift.
+    """
+
+    def __init__(self, section_map, control, integration_points, *, rake=None):
+        self.parameters = deepcopy(control["camberline"])
+        self.integral = _prepare_integral(self.parameters, integration_points)
+        self.prime_length = section_map.prime_length
+        self.stacking = np.deg2rad(control["stacking_offset_deg"])
+        self.controlled = rake is not None and rake.mode == "trailing_edge"
+        self.tip_shift = (
+            trailing_tip_data(section_map, control)[1]
+            if _has_circular_cap(control["thickness"])
+            else 0.0
+        )
+        self.nominal_end = float(self.stacking + self.prime_length * self.integral(1.0))
+        self.target = float(rake.target(control["v"])) if self.controlled else None
+        self.shift = (
+            self.target - self.tip_shift - self.nominal_end if self.controlled else 0.0
+        )
+        family = family_of(self.parameters)
+        self.details = dict(
+            law="legacy_turning" if family == "turning" else family,
+            inactive_camberline_controls=(
+                [] if family == "turning"
+                else ["turning_location", "turning_concentration", "interpolation"]
+            ),
+            mode=rake.mode if rake is not None else "free",
+            target_te_azimuth_deg=(float(np.rad2deg(self.target)) if self.controlled else None),
+            rounded_cap_azimuth_increment_deg=float(np.rad2deg(self.tip_shift)),
+            interior_law="legacy_turning" if family == "turning" else family,
+        )
+
+    def angle(self, u):
+        """Angle only; a source-side cut coordinate does not depend on azimuth."""
+        return metal_angle(u, self.parameters)
+
+    def points(self, u):
+        """Angle and placed azimuth only; source-side probes need no metadata."""
+        beta = self.angle(u)
+        theta = self.stacking + self.prime_length * self.integral(u)
+        if self.controlled:
+            theta = theta + self.shift
+        return beta, theta
+
+    def __call__(self, u):
+        beta, theta = self.points(u)
+        end = self.nominal_end + self.shift if self.controlled else float(theta[-1])
+        details = dict(self.details)
+        details.update(
+            actual_le_azimuth_deg=float(np.rad2deg(theta[0])),
+            actual_te_azimuth_deg=float(np.rad2deg(end + self.tip_shift)),
+            body_trailing_azimuth_deg=float(np.rad2deg(end)),
+        )
+        return beta, theta, details
+
+
+def prepare_section_camber(section_map, control, integration_points, *, rake=None):
+    """Return a section-local evaluator without any cross-design result cache."""
+    return PreparedSectionCamber(section_map, control, integration_points, rake=rake)
 
 
 def _has_circular_cap(parameters):
@@ -293,8 +365,12 @@ class RakeControl:
         }
 
 
-def section_camber(section_map, control, u, integration_points, *, rake=None):
+def section_camber(
+    section_map, control, u, integration_points, *, rake=None, _prepared=None
+):
     """Evaluate the selected law and stacking, with the same per-span target."""
+    if _prepared is not None:
+        return _prepared(u)
     beta, theta = _legacy_camber(section_map, control, u, integration_points)
     family = family_of(control["camberline"])
     details = {

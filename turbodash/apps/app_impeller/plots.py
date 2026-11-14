@@ -1,10 +1,9 @@
-"""Engineering figures from evaluated geometry; no duplicate shape laws."""
+"""Native engineering scenes from evaluated geometry; no duplicate shape laws."""
 
 from numbers import Real
 from types import SimpleNamespace
 
 import numpy as np
-import plotly.graph_objects as go
 from dash import html
 from scipy.special import expit
 
@@ -16,16 +15,10 @@ from turbodash.geometry.blade_parametrization.thickness_models import (
     trailing_edge_is_rounded,
 )
 from turbodash.geometry.impeller.angles import metal_angle, family_of, sampling_grid
-from turbodash.geometry.impeller.geometry import (
-    _mapping_for_design,
-    _SectionInterpolator,
-    thickness_context,
-)
-from turbodash.geometry.impeller.rake import section_camber
+from turbodash.geometry.impeller.geometry import thickness_context
 
 HUB_COLOR = "#176b89"
 SHROUD_COLOR = "#d16b27"
-MID_COLOR = "#8b9aa5"
 
 GRAPH_CONFIG = {
     "displaylogo": False,
@@ -34,35 +27,6 @@ GRAPH_CONFIG = {
     "modeBarButtonsToRemove": ["lasso2d", "select2d"],
     "toImageButtonOptions": {"format": "svg", "filename": "impeller_geometry"},
 }
-
-
-def _figure(key, xlabel, ylabel):
-    figure = go.Figure()
-    figure.update_layout(
-        template="plotly_white",
-        margin=dict(l=58, r=18, t=35, b=48),
-        font=dict(family="Segoe UI, Arial, sans-serif", size=15, color="#000"),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
-        hovermode="closest",
-        legend=dict(orientation="h", x=0, y=1.02, yanchor="bottom"),
-        uirevision=f"impeller-{key}",
-    )
-    figure.update_xaxes(
-        title=xlabel,
-        title_font=dict(size=18),
-        tickfont=dict(size=15),
-        gridcolor="#e9eef1",
-        zerolinecolor="#cbd8df",
-    )
-    figure.update_yaxes(
-        title=ylabel,
-        title_font=dict(size=18),
-        tickfont=dict(size=15),
-        gridcolor="#e9eef1",
-        zerolinecolor="#cbd8df",
-    )
-    return figure
 
 
 def _refined_law(function, initial, tolerance):
@@ -126,25 +90,6 @@ def _section_laws(section, count):
     return angle, full
 
 
-def _stacking_samples(geometry, count):
-    v = np.unique(
-        np.r_[np.linspace(0, 1, count), [s["v"] for s in geometry.config["sections"]]]
-    )
-    mapping = _mapping_for_design(geometry.config, v, True)
-    interpolate = _SectionInterpolator(geometry.config, mapping)
-    theta = []
-    for span in v:
-        _, values, _ = section_camber(
-            mapping.section(float(span)),
-            interpolate(float(span)),
-            np.array([0.0, 1.0]),
-            geometry.config["numerics"]["integration_points"],
-            rake=geometry.rake_control,
-        )
-        theta.append(values)
-    return v, np.asarray(theta)
-
-
 def _coordinates(section, prime):
     """Section distances and fractions, all relative to the reference LE/TE."""
     prime = np.asarray(prime)
@@ -156,58 +101,6 @@ def _coordinates(section, prime):
         "m_prime_normalized": (prime / section.mapping.prime_length).tolist(),
         "m_normalized": (physical / section.mapping.length_m).tolist(),
     }
-
-
-def _coordinate_meta(section, prime, name, kind, **extra):
-    return {
-        "coordinates": _coordinates(section, prime),
-        "x_kind": "m_prime_normalized",
-        "section": name,
-        "kind": kind,
-        **extra,
-    }
-
-
-def _control_coordinates(table, locations):
-    """Project free graph coefficients without evaluating external geometry.
-
-    A control coefficient may lie outside the blade interval. Its display
-    coordinate uses the accepted map's endpoint secant beyond either end,
-    matching the browser's linear coordinate projection.
-    """
-    locations, grid = np.asarray(locations), np.asarray(table["u"])
-    result = {}
-    for key in ("m_prime", "m", "m_prime_normalized", "m_normalized"):
-        values = np.asarray(table[key])
-        projected = np.interp(locations, grid, values)
-        projected = np.where(
-            locations < grid[0],
-            values[0]
-            + (locations - grid[0]) * (values[1] - values[0]) / (grid[1] - grid[0]),
-            projected,
-        )
-        projected = np.where(
-            locations > grid[-1],
-            values[-1]
-            + (locations - grid[-1])
-            * (values[-1] - values[-2])
-            / (grid[-1] - grid[-2]),
-            projected,
-        )
-        result[key] = projected.tolist()
-    return result
-
-
-def _coordinate_figure(key, ylabel, *, equal_scale=False):
-    figure = _figure(key, "Normalized conformal distance m′/m′tot [−]", ylabel)
-    figure.update_layout(
-        meta={
-            "coordinate_axis": True,
-            "coordinate_kind": "m_prime_normalized",
-            "coordinate_equal_scale": equal_scale,
-        }
-    )
-    return figure
 
 
 def _profile_section(geometry, section, count):
@@ -256,233 +149,58 @@ def _profile_section(geometry, section, count):
     return geometry.sample_section(control["v"], grid)
 
 
-def _add_profiles(figure, geometry, section, name, color, count):
-    section = _profile_section(geometry, section, count)
-    # A finite cut-off keeps both TE vertices so their connecting segment is
-    # visible at constant conformal coordinate. The legacy rounded seam is
-    # traversed once, retaining the established profile arrays exactly.
-    reverse = (
-        section.minus_chart[-2::-1]
-        if trailing_edge_is_rounded(section.parameters["thickness"])
-        else section.minus_chart[::-1]
-    )
-    outline = np.vstack((section.plus_chart, reverse))
-    coordinates = _coordinates(section, outline[:, 0])
-    pitch = 2 * np.pi / geometry.blade_count
-    for blade_index in (-1, 0, 1):
-        figure.add_trace(
-            go.Scatter(
-                x=coordinates["m_prime_normalized"],
-                y=outline[:, 1] + blade_index * pitch,
-                name=name,
-                legendgroup=name,
-                showlegend=blade_index == 0,
-                visible=name == "Hub",
-                mode="lines",
-                line=dict(
-                    color=color,
-                    width=2.2 if blade_index == 0 else 1.5,
-                    dash="solid",
-                ),
-                opacity=1 if blade_index == 0 else 0.68,
-                meta={
-                    "coordinates": coordinates,
-                    "x_kind": "m_prime_normalized",
-                    "section": name,
-                    "kind": "profile",
-                    "blade_index": blade_index,
-                },
-                hovertemplate=name
-                + f" · blade {blade_index:+d}"
-                + "<br>m′/m′tot=%{x:.5f}<br>θ=%{y:.5f} rad<extra></extra>",
-            )
-        )
-    return section
+def build_scenes(geometry, *, display_points=601, span=0.0):
+    """Build the native renderer payload without intermediate figure objects.
 
+    Angle and thickness scenes share one accepted coordinate map. Only the
+    selected blade section is evaluated densely; its repeat transforms serve
+    every blade count and projection without duplicating profile coordinates.
+    """
+    from .thickness_handles import descriptors
 
-def build_figures(
-    geometry,
-    *,
-    disk=None,
-    display_points=None,
-    stacking_points=None,
-    include_stacking=True,
-):
-    figures = {
-        "angles": _coordinate_figure("angles", "Metal angle β [deg]"),
-        "thickness": _coordinate_figure("thickness", "Thickness [mm]"),
-        "profiles": _coordinate_figure(
-            "profiles", "Circumferential position θ [rad]", equal_scale=True
+    editor = angle_editor_metadata(geometry)
+    scenes = {
+        "angles": dict(
+            kind="angles",
+            curves=[],
+            sections=editor["sections"],
+            y_label="Metal angle [degrees]",
         ),
-        "channel": _figure("channel", "Axial coordinate z [mm]", "Radius r [mm]"),
+        "thickness": dict(
+            kind="thickness",
+            curves=[],
+            sections=descriptors(geometry.config, geometry=geometry),
+            y_label="Full normal thickness [mm]",
+        ),
+        "profiles": profile_section_data(geometry, span, count=display_points or 601),
+        "maps": editor["maps"],
     }
-    if include_stacking:
-        figures["stacking"] = _figure(
-            "stacking",
-            "Span v · hub = 0, shroud = 1",
-            "Circumferential position θ [deg]",
-        )
-    dense_profiles = {}
-    for index, name, color in ((0, "Hub", HUB_COLOR), (-1, "Shroud", SHROUD_COLOR)):
+    for index, name, color in ((0, "hub", HUB_COLOR), (-1, "shroud", SHROUD_COLOR)):
         section = geometry.sections[index]
         if display_points is None:
             angle_u, beta = section.u, section.beta
             thickness_u, full = section.u, section.target_thickness_m
         else:
-            (angle_u, beta), (thickness_u, full) = _section_laws(
-                section, display_points
-            )
-        angle_meta = _coordinate_meta(
-            section, section.mapping.prime_length * angle_u, name, "angle"
-        )
-        thickness_meta = _coordinate_meta(
-            section, section.mapping.prime_length * thickness_u, name, "thickness"
-        )
-        figures["angles"].add_trace(
-            go.Scatter(
-                x=angle_meta["coordinates"]["m_prime_normalized"],
-                y=np.degrees(beta),
-                name=name,
-                legendgroup=name,
-                mode="lines",
-                line=dict(color=color, width=2.3),
-                meta=angle_meta,
-                hovertemplate=name
-                + "<br>m′/m′tot=%{x:.5f}<br>β=%{y:.3f}°<extra></extra>",
-            )
-        )
-        figures["thickness"].add_trace(
-            go.Scatter(
-                x=thickness_meta["coordinates"]["m_prime_normalized"],
-                y=full * 1000,
-                name=name,
-                mode="lines",
-                line=dict(color=color, width=2.3),
-                meta=thickness_meta,
-                hovertemplate=name
-                + "<br>m′/m′tot=%{x:.5f}<br>t=%{y:.4f} mm<extra></extra>",
-            )
-        )
-        dense_profiles[name.lower()] = _add_profiles(
-            figures["profiles"], geometry, section, name, color, display_points
-        )
-        points = (
-            geometry.channel.point(
-                np.linspace(0, 1, 201 if display_points is None else display_points),
-                0 if index == 0 else 1,
-            )
-            * 1000
-        )
-        figures["channel"].add_trace(
-            go.Scatter(
-                x=points[:, 0],
-                y=points[:, 1],
-                name=name,
-                mode="lines",
-                line=dict(color=color, width=2.4),
-                hovertemplate=name
-                + "<br>z=%{x:.2f} mm<br>r=%{y:.2f} mm<extra></extra>",
-            )
-        )
-    for station, label in ((0, "Inlet"), (1, "Outlet")):
-        points = geometry.channel.point(station, np.array([0.0, 1.0])) * 1000
-        figures["channel"].add_trace(
-            go.Scatter(
-                x=points[:, 0],
-                y=points[:, 1],
-                mode="lines",
-                line=dict(color="#899ca8", width=1.3, dash="dot"),
-                name=label,
-                showlegend=False,
-                hoverinfo="skip",
-            )
-        )
-    if disk is None and geometry.config.get("disk", {}).get("nose_length_m", 0) > 0:
-        from turbodash.geometry.impeller.disk import build_disk
-
-        disk = build_disk(
-            geometry,
-            stream_samples=101,
-            angular_samples=16,
-            nose_samples=81,
-            include_root_stations=False,
-            validate_geometry=False,
-        )
-    nose = getattr(disk, "nose_profile_zr", None)
-    if nose is not None and len(nose):
-        points = np.asarray(nose) * 1000
-        figures["channel"].add_trace(
-            go.Scatter(
-                x=points[:, 0],
-                y=points[:, 1],
-                name="Hub nose",
-                mode="lines",
-                line=dict(color=MID_COLOR, width=1.8, dash="dot"),
-                hovertemplate="Hub nose<br>z=%{x:.2f} mm<br>r=%{y:.2f} mm<extra></extra>",
-            )
-        )
-    if include_stacking:
-        if stacking_points is None:
-            stacking_v = geometry.v
-            stacking_theta = np.asarray(
-                [[s.theta[0], s.theta[-1]] for s in geometry.sections]
-            )
-        else:
-            stacking_v, stacking_theta = _stacking_samples(geometry, stacking_points)
-        for edge, index, color in (
-            ("Leading edge", 0, HUB_COLOR),
-            ("Trailing edge", -1, SHROUD_COLOR),
+            (angle_u, beta), (thickness_u, full) = _section_laws(section, display_points)
+        for kind, u, values in (
+            ("angles", angle_u, np.degrees(beta)),
+            ("thickness", thickness_u, full * 1000),
         ):
-            theta = np.degrees(stacking_theta[:, index])
-            figures["stacking"].add_trace(
-                go.Scatter(
-                    x=stacking_v,
-                    y=theta,
-                    name=edge,
-                    mode="lines",
-                    line=dict(color=color, width=2.2),
-                    hovertemplate=edge + "<br>v=%{x:.3f}<br>θ=%{y:.3f}°<extra></extra>",
+            scenes[kind]["curves"].append(
+                dict(
+                    section=name,
+                    color=color,
+                    coordinates=_coordinates(section, section.mapping.prime_length * u),
+                    y=values.tolist(),
                 )
             )
-    figures["channel"].update_yaxes(scaleanchor="x", scaleratio=1)
-    editor = angle_editor_metadata(geometry)
-    figures["angles"].update_layout(
-        meta={
-            **figures["angles"].layout.meta,
-            "angle_editor": editor,
-        }
-    )
-    # Invisible point extents let Plotly include free coefficients in autorange.
-    # The SVG overlay owns their visible markers and interactions.
-    for index, name in ((0, "hub"), (-1, "shroud")):
-        points = np.asarray(editor["sections"][name]["control_points"])
-        if len(points):
-            coordinates = _control_coordinates(editor["maps"][name], points[:, 0])
-            figures["angles"].add_trace(
-                go.Scatter(
-                    x=points[:, 0],
-                    y=points[:, 1],
-                    mode="markers",
-                    marker={"opacity": 0, "size": 1},
-                    showlegend=False,
-                    name=name.title() + " control extents",
-                    legendgroup=name.title(),
-                    hoverinfo="skip",
-                    meta={
-                        "coordinates": coordinates,
-                        "kind": "angle_controls",
-                        "section": name.title(),
-                    },
-                )
-            )
-    _attach_geometry_plot_data(figures, geometry, dense_profiles)
-    return figures
+    return scenes
 
 
 def angle_editor_metadata(geometry):
     """Accepted Python distance maps and physical metal-angle controls.
 
-    The browser only projects these samples onto the selected Plotly axes. It
+    The browser only projects these samples onto the selected distance axes. It
     never evaluates a turning law, Bezier polynomial, or meridional geometry.
     """
     from .angle_handles import descriptors
@@ -672,54 +390,4 @@ def profile_section_data(geometry, span=0.0, *, count=601, section=None):
             "yz": ["Cartesian Y [mm]", "Cartesian Z [mm]"],
             "zx": ["Cartesian Z [mm]", "Cartesian X [mm]"],
         },
-    )
-
-
-def _attach_geometry_plot_data(figures, geometry, profiles):
-    """Attach renderer-independent data; Plotly is not mounted by the app."""
-    angle_data = angle_editor_metadata(geometry)
-    try:
-        from .thickness_handles import descriptors
-
-        thickness_sections = descriptors(geometry.config, geometry=geometry)
-    except ImportError:
-        thickness_sections = {}
-    except TypeError:
-        from .thickness_handles import descriptors
-
-        thickness_sections = descriptors(geometry.config)
-    for kind in ("angles", "thickness"):
-        figure = figures[kind]
-        curves = []
-        for trace in figure.data:
-            meta = trace.meta or {}
-            if meta.get("kind") not in ("angle", "thickness"):
-                continue
-            curves.append(
-                dict(
-                    section=meta["section"].lower(),
-                    color=trace.line.color,
-                    coordinates=meta["coordinates"],
-                    y=list(trace.y),
-                )
-            )
-        packet = dict(
-            kind=kind,
-            curves=curves,
-            maps=angle_data["maps"],
-            sections=angle_data["sections"] if kind == "angles" else thickness_sections,
-            y_label=(
-                "Metal angle [degrees]"
-                if kind == "angles"
-                else "Full normal thickness [mm]"
-            ),
-        )
-        figure.update_layout(meta={**figure.layout.meta, "geometry_plot": packet})
-    figures["profiles"].update_layout(
-        meta={
-            **figures["profiles"].layout.meta,
-            "geometry_plot": profile_section_data(
-                geometry, 0.0, section=profiles["hub"]
-            ),
-        }
     )

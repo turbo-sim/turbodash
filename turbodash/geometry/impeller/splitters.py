@@ -11,7 +11,8 @@ import numpy as np
 from scipy.optimize import brentq
 
 from .geometry import ImpellerGeometry, _SectionInterpolator, _build_section
-from .rake import section_camber
+from .angles import metal_angle
+from .rake import prepare_section_camber
 
 
 class SplitterSectionMap:
@@ -113,21 +114,45 @@ class RestrictedCamber:
     def __init__(self, parent, phase):
         self.parent, self.phase = parent, phase
 
-    def __call__(self, section_map, control, u, integration_points, *, rake=None):
+    def prepare(self, section_map, control, integration_points, *, rake=None):
         source = self.parent._section_interpolator(control["v"])
+        parent = prepare_section_camber(
+            section_map.parent, source, integration_points,
+            rake=self.parent.rake_control,
+        )
+        return _PreparedRestrictedCamber(section_map, parent, self.phase)
+
+    def __call__(self, section_map, control, u, integration_points, *, rake=None):
+        return self.prepare(section_map, control, integration_points, rake=rake)(u)
+
+
+class _PreparedRestrictedCamber:
+    """One translated query domain over a prepared authoritative main camber."""
+
+    def __init__(self, section_map, parent, phase):
+        self.section_map, self.parent, self.phase = section_map, parent, phase
+
+    def _main_values(self, u):
+        section_map = self.section_map
         values = (
             section_map.main_prime_start + section_map.prime_length * np.asarray(u)
         ) / section_map.parent.prime_length
+        return values
+
+    def points(self, u):
+        beta, theta = self.parent.points(self._main_values(u))
+        return beta, theta + self.phase
+
+    def angle(self, u):
+        return self.parent.angle(self._main_values(u))
+
+    def __call__(self, u):
+        section_map = self.section_map
+        values = self._main_values(u)
         # Rake anchoring needs the actual main trailing point even if an
         # arbitrary display grid ends elsewhere or includes cut continuations.
         augmented = np.r_[values, 1.0]
-        beta, theta, details = section_camber(
-            section_map.parent,
-            source,
-            augmented,
-            integration_points,
-            rake=self.parent.rake_control,
-        )
+        beta, theta, details = self.parent(augmented)
         beta, theta = beta[:-1], theta[:-1] + self.phase
         details = dict(details)
         details.update(
@@ -158,12 +183,14 @@ class SplitterControls:
         control = self.parent._section_interpolator(v)
         control["thickness"] = self.thickness(v)["thickness"]
         section_map = self.mapping.section(v)
-        beta, _, _ = self.camber(
-            section_map,
-            control,
-            np.array([0.0, 1.0]),
-            self.parent.config["numerics"]["integration_points"],
-        )
+        # Only the angle endpoints are needed for thickness metrics. Preparing
+        # and placing an entire parent integral here would repeat the work
+        # performed once by _build_section immediately afterwards.
+        values = (
+            section_map.main_prime_start
+            + section_map.prime_length * np.array([0.0, 1.0])
+        ) / section_map.parent.prime_length
+        beta = metal_angle(values, control["camberline"])
         control["camberline"]["inlet_metal_angle_deg"] = float(np.rad2deg(beta[0]))
         control["camberline"]["outlet_metal_angle_deg"] = float(np.rad2deg(beta[-1]))
         return control

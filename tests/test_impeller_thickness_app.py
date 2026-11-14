@@ -129,24 +129,24 @@ def test_thickness_plot_and_profile_use_the_selected_python_law(config, family):
 
     candidate = thickness_controls.select_family(config, family)
     geometry = build_impeller(candidate)
-    figures = plots.build_figures(geometry, display_points=201, include_stacking=False)
-    for trace, section in zip(
-        figures["thickness"].data, (geometry.sections[0], geometry.sections[-1])
+    scenes = plots.build_scenes(geometry, display_points=201)
+    for curve, section in zip(
+        scenes["thickness"]["curves"], (geometry.sections[0], geometry.sections[-1])
     ):
         expected = full_thickness(
-            np.asarray(trace.x),
+            np.asarray(curve["coordinates"]["m_prime_normalized"]),
             section.parameters["thickness"],
             **thickness_context(section.mapping, section.parameters)
         )
         # Mapping xi to mprime and back introduces roundoff near square-root tips.
-        np.testing.assert_allclose(trace.y, 1000 * expected, rtol=1e-10, atol=1e-9)
+        np.testing.assert_allclose(curve["y"], 1000 * expected, rtol=1e-10, atol=1e-9)
         if section.parameters["thickness"].get("family", "denton") == "denton":
-            assert trace.y[-1] == 0
+            assert curve["y"][-1] == 0
         else:
-            assert trace.y[-1] > 0
+            assert curve["y"][-1] > 0
     if family != "denton":
-        profile = figures["profiles"].data[0]
-        x, y = np.asarray(profile.x), np.asarray(profile.y)
+        profile = np.asarray(scenes["profiles"]["curves"]["section"]["conformal"])
+        x, y = profile[:, 0] / scenes["profiles"]["chord"]["conformal"], profile[:, 1]
         vertical = (
             (np.abs(x[:-1] - 1) < 1e-12)
             & (np.abs(x[1:] - 1) < 1e-12)

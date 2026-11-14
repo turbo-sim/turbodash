@@ -1079,7 +1079,6 @@ def _placement_controls(config):
                         clearable=False,
                         searchable=False,
                     ),
-                    html.Div(id="impeller-stacking-help", hidden=True),
                 ],
                 className="impeller-select-field",
             ),
@@ -1192,7 +1191,6 @@ def _thickness_panel(config):
             ],
             className="impeller-select-field",
         ),
-        html.Div(id="impeller-thickness-description", hidden=True),
         *_section_fields(config, "thickness", names),
         _naca_wedge_controls(config),
     ]

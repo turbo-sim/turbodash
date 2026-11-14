@@ -2,9 +2,9 @@
 
 The current standalone documentation is in [docs](docs/README.md). This file retains the original derivations, measurements and superseded design alternatives.
 
-**Current mode support:** only `free` and `trailing_edge` remain supported. The `preserve_le` mode, its feasibility preparation and the corresponding runnable example have been removed. Their derivations and measured results below are historical context for the original implementation; the archived YAML is rejected explicitly. See the [README](README.md#explicit-exit-rake-control) for the current API.
+**Current mode support:** only `free` and `trailing_edge` remain supported. The `preserve_le` mode, its feasibility preparation and the corresponding runnable example have been removed. Their derivations and measured results below are historical context for the original implementation; the archived YAML is rejected explicitly. See the [3D construction note](docs/blade_construction.md) for the current API.
 
-Implemented geometry model, 2026-11-10. This note describes `turbodash.geometry.impeller`, the [accepted geometry brief](impeller-geometry-answers.json), and the [meanline-derived example](examples/reversible_impeller.yaml). The [README](README.md) gives runnable commands, the [implementation plan](impeller_implementation_plan.md) records scope and architecture, and [next steps](next_steps.md) identifies remaining work. Mesh generation is deferred.
+Implemented geometry model, 2026-11-10. This historical note records the original derivations for `turbodash.geometry.impeller`, the [accepted geometry brief](impeller-geometry-answers.json), and the [meanline-derived example](examples/reversible_impeller.yaml). The [workflow README](README.md) gives current commands, and the [standalone geometry notes](docs/README.md) define the current parametrizations.
 
 The reusable implementation is in [`turbodash/geometry/impeller`](../../turbodash/geometry/impeller/). Case inputs, scripts and this note live in `development/impeller`; MastersThesis can import the package. The model constructs shrouded main blades with independent hub/shroud controls, optional intermediate controls, rounded edges at both ends, explicit thickness offsets and direct exit-rake control. It uses the maintained Turbodash scalar section laws and NumPy/SciPy. Core geometry requires neither nurbspy nor TurboMoC.
 

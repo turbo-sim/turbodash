@@ -6,6 +6,17 @@ Run the production suite from the repository root:
 python -B -m pytest tests -q -ra
 ```
 
+The impeller workbench has a self-hosted browser regression:
+
+```powershell
+python -B tests/browser_impeller_workbench.py --software-rendering
+```
+
+It starts and closes its own temporary server and browser, verifies Python-backed
+editing and release-only rebuilding, and writes JSON/screenshots under ignored
+`development/impeller/output/workbench_checks/`. It does not control an existing
+app session.
+
 `test_optimization_api.py` contains the API contracts and real axial/radial
 checks formerly kept with the first development example. The input cases now
 live in `demos/optimization/`. Generic solver and KKT mathematics tests belong

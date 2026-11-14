@@ -1,5 +1,6 @@
 """Smooth wall curves with internal control points derived from engineering inputs."""
 
+from functools import lru_cache
 from math import comb
 
 import numpy as np
@@ -9,13 +10,27 @@ from scipy.interpolate import BSpline, PchipInterpolator
 from .parameters import WallShape, unit_interval
 
 
+@lru_cache(maxsize=32)
+def _bernstein_constants(degree):
+    """Small read-only integer arrays, independent of every geometry input."""
+    powers = np.arange(degree + 1)
+    coefficients = np.array([comb(degree, int(k)) for k in powers])
+    complement = degree - powers
+    for values in (powers, coefficients, complement):
+        values.setflags(write=False)
+    return powers, coefficients, complement
+
+
 def _bezier(control, u):
     degree = len(control) - 1
-    powers = np.arange(degree + 1)
+    powers, coefficients, complement = (
+        _bernstein_constants(degree) if degree < 32
+        else _bernstein_constants.__wrapped__(degree)
+    )
     basis = (
-        np.array([comb(degree, int(k)) for k in powers])
+        coefficients
         * u[..., None] ** powers
-        * (1 - u[..., None]) ** (degree - powers)
+        * (1 - u[..., None]) ** complement
     )
     return basis @ control
 

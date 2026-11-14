@@ -359,8 +359,8 @@ def _folded_integral_table(points, segments, count):
     return PchipInterpolator(x[keep], y[keep], extrapolate=False)
 
 
-def integrated_tangent(u, camber, count=2001):
-    """Integrate tan(beta) dxi on a uniform Bezier-parameter grid.
+def prepare_integrated_tangent(camber, count=2001):
+    """Prepare the established non-turning integral for repeated queries.
 
     The change of variable dxi=X'(t)dt resolves narrow horizontal reaches
     without a dense sequence of inverse evaluations. The historical turning
@@ -379,7 +379,7 @@ def integrated_tangent(u, camber, count=2001):
         integral = cumulative_simpson(
             np.tan(metal_angle(grid, camber)), x=grid, initial=0.0
         )
-        return PchipInterpolator(grid, integral)(u)
+        return PchipInterpolator(grid, integral)
     if family_of(camber) == "turning":
         raise ValueError(
             "The legacy turning integral is evaluated by the existing rake path."
@@ -393,4 +393,9 @@ def integrated_tangent(u, camber, count=2001):
             "The angle integration grid requires an integer count of at least 3."
         )
     points = tuple(control_points(camber).ravel())
-    return _integral_table(points, int(count))(u)
+    return _integral_table(points, int(count))
+
+
+def integrated_tangent(u, camber, count=2001):
+    """Evaluate the unchanged integral of tan(beta) against conformal distance."""
+    return prepare_integrated_tangent(camber, count)(u)

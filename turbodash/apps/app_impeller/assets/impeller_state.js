@@ -3,39 +3,6 @@
 (function () {
   'use strict';
   const clone = value => JSON.parse(JSON.stringify(value));
-  function coordinateFigure(figure, kind) {
-    if(!figure) return window.dash_clientside.no_update;
-    const kinds={
-      m_prime:{label:'m′',title:'Conformal distance m′ = ∫ dm/r [−]'},
-      m:{label:'m [mm]',title:'Meridional distance m from LE [mm]'},
-      m_prime_normalized:{label:'m′/m′tot',title:'Normalized conformal distance m′/m′tot [−]'},
-      m_normalized:{label:'m/mtot',title:'Normalized meridional distance m/mtot [−]'}
-    };
-    kind=Object.hasOwn(kinds,kind) ? kind:'m_prime_normalized';
-    const result=clone(figure), selected=window.__impellerProfileSection || 'hub';
-    for(const trace of result.data || []) {
-      if(!trace.meta?.coordinates?.[kind]) continue;
-      trace.x=trace.meta.coordinates[kind];trace.meta.x_kind=kind;
-      if(trace.meta.kind==='profile' && trace.meta.section)
-        trace.visible=trace.meta.section.toLowerCase()===selected;
-      const label=kinds[kind].label;
-      const quantity=trace.meta.kind==='angle' ? 'β=%{y:.3f}°'
-        : trace.meta.kind==='thickness' ? 't=%{y:.4f} mm':'θ=%{y:.4f} rad';
-      trace.hovertemplate=(trace.name || '')+'<br>'+label+'=%{x:.4f}<br>'+quantity+'<extra></extra>';
-    }
-    result.layout ||= {};
-    result.layout.xaxis ||= {};
-    result.layout.xaxis.title={text:kinds[kind].title};
-    result.layout.meta={...(result.layout.meta || {}),coordinate_kind:kind};
-    result.layout.uirevision=(figure.layout?.uirevision || 'impeller')+'-'+kind;
-    if(result.layout.meta.coordinate_equal_scale) {
-      result.layout.yaxis ||= {};
-      result.layout.uirevision+='-'+selected;
-      result.layout.yaxis.scaleanchor=kind==='m_prime' ? 'x':null;
-      result.layout.yaxis.scaleratio=1;
-    }
-    return result;
-  }
   function get(config, path) {
     if(path==='disk.backface_center_depth_m') return Object.hasOwn(config.disk || {},'backface_center_depth_m')
       ? config.disk.backface_center_depth_m : config.disk?.back_thickness_m ?? Math.max(config.dimensions.outlet_width,.05*config.dimensions.outlet_radius);
@@ -104,10 +71,6 @@
       value=config.dimensions[path.includes('.inlet_') ? 'inlet_flow_angle_deg':'outlet_flow_angle_deg'];
     return value==null ? null : value*displayScale(config,path,spec);
   }
-  const help = {
-    trailing_edge:'Zero rake aligns the trailing edges. The original turning laws are retained; leading-edge lean is an outcome.',
-    free:'Leading-edge stacking and turning laws are prescribed. Exit rake is an outcome.'
-  };
   const familyOf = config => config.meridional_family || 'smooth_bezier';
   const activeSection = () => window.__impellerSection==='shroud' ? 'shroud':'hub';
   const sectionControl = (config,section=activeSection()) => config.sections?.[section==='shroud' ? config.sections.length-1:0];
@@ -146,15 +109,41 @@
       && sectionControl(config,sectionOfPath(path))?.thickness?.specification==='normalized' ? 1:spec.scale;
   }
   const thicknessKey = config => JSON.stringify((config.sections || []).map(section=>section.thickness));
-  const thicknessDescriptions = {
-    denton:'Modified Denton with independent shoulder thicknesses, edge rounding and fullness. Both rounded tips close to zero thickness.',
-    naca:'Modified NACA with leading edge radius, maximum thickness and its location, trailing edge thickness and a rounded or cut-off trailing edge. The original Modified NACA wedge angle is available in advanced controls.'
-  };
+  // Presentation-only visibility never publishes geometry input properties.
+  // Cache desired state, not pending Dash writes: rapid A/B/A selections apply
+  // immediately, and remounted sidebar nodes inherit the latest family.
+  const visibility = new Map();
+  let visibilityObserver;
+  function applyVisibility(id, display) {
+    const previous=visibility.get(id);
+    visibility.set(id,display);
+    if(typeof document==='undefined') {
+      if(previous!==display) window.dash_clientside.set_props(id,{style:{display}});
+      return;
+    }
+    const node=document.getElementById?.(id);
+    if(node && node.style.display!==display) node.style.display=display;
+    if(!visibilityObserver && typeof MutationObserver!=='undefined' && document.body) {
+      visibilityObserver=new MutationObserver(records=>{
+        // Plot handle and axis redraws do not remount sidebar controls.
+        if(!records.some(record=>[...(record.addedNodes||[])].some(node=>
+          node.nodeType===1 && (node.matches?.('.impeller-sidebar')
+            || node.querySelector?.('.impeller-sidebar') || node.closest?.('.impeller-sidebar'))))) return;
+        for(const [key,value] of visibility) {
+          const mounted=document.getElementById(key);
+          if(mounted && mounted.style.display!==value) mounted.style.display=value;
+        }
+        syncSectionPresentation();
+      });
+      visibilityObserver.observe(document.body,{childList:true,subtree:true});
+    }
+  }
   function syncSectionPresentation() {
     if(typeof document==='undefined') return;
     const section=activeSection();
     document.querySelectorAll?.('[data-control-section]').forEach(node=>{
-      node.style.display=node.dataset.controlSection===section ? '':'none';
+      const display=node.dataset.controlSection===section ? '':'none';
+      if(node.style.display!==display) node.style.display=display;
     });
   }
   function syncThicknessFamilyControls(config,specs) {
@@ -170,8 +159,7 @@
     }
     window.__impellerFieldSpecs=specs || window.__impellerFieldSpecs || {};
     for(const [path,spec] of Object.entries(window.__impellerFieldSpecs)) if(spec.thickness_families)
-      dc.set_props('impeller-thickness-field-'+path.replaceAll('.','-'),{style:{display:spec.thickness_families.includes(thicknessFamilyOf(config,sectionOfPath(path))) ? 'block':'none'}});
-    dc.set_props('impeller-thickness-description',{children:thicknessDescriptions[family]});
+      applyVisibility('impeller-thickness-field-'+path.replaceAll('.','-'),spec.thickness_families.includes(thicknessFamilyOf(config,sectionOfPath(path))) ? 'block':'none');
     const shownFamily=selectedFamilyValue(config,'thickness');
     if(window.__impellerThicknessFamilyView!==shownFamily) dc.set_props('impeller-thickness-family',{value:shownFamily});
     window.__impellerThicknessFamilyView=shownFamily;
@@ -179,8 +167,8 @@
       || sectionControl(config)?.thickness?.specification || 'dimensional';
     if(window.__impellerThicknessSpecificationView!==specification) dc.set_props('impeller-thickness-specification',{value:specification});
     window.__impellerThicknessSpecificationView=specification;
-    dc.set_props('impeller-naca-trailing-edge-controls',{style:{display:family==='naca' ? 'block':'none'}});
-    dc.set_props('impeller-naca-wedge-controls',{style:{display:family==='naca' ? 'block':'none'}});
+    applyVisibility('impeller-naca-trailing-edge-controls',family==='naca' ? 'block':'none');
+    applyVisibility('impeller-naca-wedge-controls',family==='naca' ? 'block':'none');
     const edgeKey='edge:all',edge=choices[edgeKey]?.value
       || sectionControl(config,'hub')?.thickness?.trailing_edge_shape || 'cut_off';
     if(window.__impellerTrailingEdgeView!==edge) dc.set_props('impeller-naca-trailing-edge-shape',{value:edge});
@@ -194,7 +182,8 @@
       const isTrailing=path.endsWith('.trailing_edge_thickness_m');
       const isNaca=thicknessFamilyOf(config,sectionOfPath(path))==='naca';
       const fieldLabel=isTrailing ? (isNaca ? 'Trailing edge thickness':'Trailing edge shoulder thickness'):label.dataset.fieldLabel;
-      label.textContent=fieldLabel+' ['+(normalized ? 'ratio':label.dataset.fieldUnit)+']';
+      const text=fieldLabel+' ['+(normalized ? 'ratio':label.dataset.fieldUnit)+']';
+      if(label.textContent!==text) label.textContent=text;
       if(isTrailing) label.dataset.tooltip=isNaca
         ? ((sectionControl(config,sectionOfPath(path))?.thickness?.trailing_edge_shape==='rounded')
           ? 'Full normal thickness at the body/circular-cap connection. The cap closes to zero width at its tip. A zero wedge angle gives a semicircle in the conformal plane.'
@@ -220,11 +209,13 @@
     const family=angleFamilyOf(config),dc=window.dash_clientside;
     window.__impellerFieldSpecs=specs || window.__impellerFieldSpecs || {};
     for(const [path,spec] of Object.entries(window.__impellerFieldSpecs)) if(spec.angle_family)
-      dc.set_props('impeller-angle-field-'+path.replaceAll('.','-'),{style:{display:spec.angle_family===angleFamilyOf(config,sectionOfPath(path)) ? 'block':'none'}});
+      applyVisibility('impeller-angle-field-'+path.replaceAll('.','-'),spec.angle_family===angleFamilyOf(config,sectionOfPath(path)) ? 'block':'none');
     const shownFamily=selectedFamilyValue(config,'angle');
     if(window.__impellerMetalAngleFamilyView!==shownFamily) dc.set_props('impeller-metal-angle-family',{value:shownFamily});
-    dc.set_props('impeller-angle-interpolation',{disabled:family!=='turning'});
-    dc.set_props('impeller-turning-interpolation-controls',{style:{display:family==='turning' ? 'block':'none'}});
+    if(window.__impellerInterpolationDisabled!==(family!=='turning'))
+      dc.set_props('impeller-angle-interpolation',{disabled:family!=='turning'});
+    window.__impellerInterpolationDisabled=family!=='turning';
+    applyVisibility('impeller-turning-interpolation-controls',family==='turning' ? 'block':'none');
     const interpolation=sectionControl(config)?.camberline?.interpolation || 'angle';
     if(window.__impellerInterpolationView!==interpolation) dc.set_props('impeller-angle-interpolation',{value:interpolation});
     window.__impellerInterpolationView=interpolation;
@@ -242,7 +233,6 @@
       config:merged,base_revision:revision,metal_angle_edit:true,notice:'',nonce:Date.now()}});
     return true;
   };
-  window.__impellerCommitMetalAngle = (candidate,revision,source)=>window.__impellerCommitAngleEdit(candidate,source);
 
   const wallKey = config => JSON.stringify({meridional_family:familyOf(config),dimensions:config.dimensions,
     hub:config.hub,shroud:config.shroud,
@@ -355,10 +345,10 @@
     const family=familyOf(config), dc=window.dash_clientside;
     if(reset) window.__impellerFamilySequence=(window.__impellerFamilySequence || 0)+1;
     for(const wall of ['hub','shroud']) {
-      dc.set_props('impeller-'+wall+'-wall-controls',{style:{display:family==='ellipse' ? 'none':'block'}});
-      dc.set_props('impeller-'+wall+'-bow-controls',{style:{display:family==='smooth_bezier' ? 'block':'none'}});
+      applyVisibility('impeller-'+wall+'-wall-controls',family==='ellipse' ? 'none':'block');
+      applyVisibility('impeller-'+wall+'-bow-controls',family==='smooth_bezier' ? 'block':'none');
     }
-    dc.set_props('impeller-wall-paired-controls',{style:{display:family==='ellipse' ? 'none':'block'}});
+    applyVisibility('impeller-wall-paired-controls',family==='ellipse' ? 'none':'block');
     if(typeof document!=='undefined') document.querySelectorAll?.('.impeller-paired-row[data-wall-family]').forEach(row=>{row.style.display=row.dataset.wallFamily===family ? '':'none';});
     if(window.__impellerFamilyView!==family) dc.set_props('impeller-meridional-family',{value:family});
     window.__impellerFamilyView=family;
@@ -368,7 +358,7 @@
     const enabled=!!config.construction?.splitters,dc=window.dash_clientside;
     if(window.__impellerSplittersView!==enabled)
       dc.set_props('impeller-include-splitters',{value:enabled ? ['enabled']:[]});
-    dc.set_props('impeller-splitter-length-controls',{style:{display:enabled ? 'block':'none'}});
+    applyVisibility('impeller-splitter-length-controls',enabled ? 'block':'none');
     window.__impellerSplittersView=enabled;
   }
   // Preview values are painted without publishing Dash input properties. This
@@ -444,10 +434,10 @@
   window.__impellerSelectSection = function(section) {
     section=section==='shroud' ? 'shroud':'hub';
     const changed=window.__impellerSection!==section,dc=window.dash_clientside;
-    window.__impellerSection=section;window.__impellerProfileSection=section;
+    window.__impellerSection=section;
     if(window.__impellerSelectedSectionView!==section) {
       window.__impellerSelectedSectionView=section;
-      for(const id of ['impeller-angle-section','impeller-thickness-section','impeller-profile-section']) dc.set_props(id,{value:section});
+      for(const id of ['impeller-angle-section','impeller-thickness-section']) dc.set_props(id,{value:section});
     }
     const config=window.__impellerDraftState?.config || window.__impellerAccepted?.config;
     if(config) {syncAngleFamilyControls(config,window.__impellerFieldSpecs);syncThicknessFamilyControls(config,window.__impellerFieldSpecs);}
@@ -518,9 +508,8 @@
   }
   window.dash_clientside = Object.assign({}, window.dash_clientside, {
     impeller: {
-      coordinates: function(profiles,angles,thickness,section) {
-        const next={profiles,angles,thickness};
-        window.__impellerProfileSection=section==='shroud' ? 'shroud':'hub';
+      coordinates: function(angles,thickness) {
+        const next={angles,thickness};
         window.__impellerCoordinates=next;
         window.__impellerGeometryPlots?.setOptions({coordinates:{angles,thickness},section:activeSection()});
         return {...next,section:activeSection()};
@@ -558,15 +547,15 @@
         dc.set_props('impeller-config-replacement',{data:{splitter_change:enabled,splitter_sequence:sequence}});
         return {enabled,sequence};
       },
-      selectSection: function(angle,thickness,profile) {
+      selectSection: function(angle,thickness) {
         const dc=window.dash_clientside,triggered=dc.callback_context?.triggered_id;
-        const value=triggered==='impeller-thickness-section' ? thickness:triggered==='impeller-profile-section' ? profile:angle;
+        const value=triggered==='impeller-thickness-section' ? thickness:angle;
         const section=value==='shroud' ? 'shroud':'hub';
         return window.__impellerSelectSection(section);
       },
       edit: function(numbers,sliders,mode,interpolation,reset,replacement,
                      draft,revision,baseline,specs,numberIds,sliderIds,wallRevision) {
-        const dc=window.dash_clientside, unchanged=Array(3).fill(dc.no_update);
+        const dc=window.dash_clientside, unchanged=Array(8).fill(dc.no_update);
         const triggered=dc.callback_context.triggered_id;
         if(!triggered) return unchanged;
         // set_props can queue counterpart notifications before Dash's State
@@ -697,13 +686,6 @@
         window.__impellerDraftRevision=currentRevision;
         window.__impellerDraftState={config:next,revision:currentRevision,wallRevision:currentWallRevision};
         if(changedWall) window.__turbodashWallRevision=currentWallRevision;
-        dc.set_props('impeller-status',{children:'Updating geometry…'});
-        dc.set_props('impeller-error',{children:''});
-        dc.set_props('impeller-yaml-download-button',{disabled:true});
-        dc.set_props('impeller-stl-download-button',{disabled:true});
-        dc.set_props('impeller-stl-status',{children:window.__impellerStlBusy
-          ? 'Design changed. The in-progress STL will be discarded; export again when ready.'
-          : 'Updating geometry before STL export…'});
         window.__impellerFieldSpecs=specs;
         syncControls(draft,next,specs,numberIds,sliderIds,numbers,sliders,edited,bulk,forcedValues);
         window.dispatchEvent?.(new CustomEvent('impeller-metal-angle-draft',{detail:{
@@ -716,23 +698,24 @@
         if(mode!==next.rake.mode) dc.set_props('impeller-rake-mode',{value:next.rake.mode});
         if(interpolation!==sectionControl(next).camberline.interpolation)
           dc.set_props('impeller-angle-interpolation',{value:sectionControl(next).camberline.interpolation});
-        if(bulk || next.rake.mode!==draft.rake.mode)
-          dc.set_props('impeller-stacking-help',{children:help[next.rake.mode]});
         if(notice!==dc.no_update) dc.set_props('wall-notice',{children:notice});
-        return [next,currentRevision,changedWall ? currentWallRevision:dc.no_update];
+        // Ordinary callback outputs publish one transaction instead of five
+        // separate Dash layout updates for status/export controls.
+        return [next,currentRevision,changedWall ? currentWallRevision:dc.no_update,
+          'Updating geometry…','',true,true,window.__impellerStlBusy
+            ? 'Design changed. The in-progress STL will be discarded; export again when ready.'
+            : 'Updating geometry before STL export…'];
       },
       accept: function(packet,revision,specs) {
         if(specs) window.__impellerFieldSpecs=specs;
-        const dc=window.dash_clientside,skip=Array(9).fill(dc.no_update);
+        const dc=window.dash_clientside,skip=Array(8).fill(dc.no_update);
         if(!packet || packet.revision!==revision
           || (window.__impellerDraftRevision!==undefined && packet.revision!==window.__impellerDraftRevision)) return skip;
         if(!packet.valid) {
           window.dispatchEvent?.(new CustomEvent('impeller-metal-angle-rejected',{detail:packet}));
-          dc.set_props('impeller-stl-download-button',{disabled:true});
-          if(!window.__impellerStlBusy) dc.set_props('impeller-stl-status',{
-            children:'Fix the invalid inputs before exporting STL.'});
-          return [dc.no_update,dc.no_update,dc.no_update,dc.no_update,dc.no_update,
-            dc.no_update,'Invalid draft — showing last valid geometry',packet.error,true];
+          return [dc.no_update,dc.no_update,dc.no_update,
+            'Invalid draft — showing last valid geometry',packet.error,true,true,
+            window.__impellerStlBusy ? dc.no_update:'Fix the invalid inputs before exporting STL.'];
         }
         const accepted={config:packet.config,revision:packet.revision,fingerprint:packet.fingerprint};
         syncAngleFamilyControls(packet.config,window.__impellerFieldSpecs);
@@ -745,16 +728,11 @@
           wall_revision:window.__turbodashWallRevision || 0,revision:packet.revision}});
         previewStatus('Updating 3D preview…');
         const blocked=!!window.__impellerWallPending || !!window.__impellerWallRejected;
-        dc.set_props('impeller-stl-download-button',{disabled:!!window.__impellerStlBusy || blocked});
-        if(!window.__impellerStlBusy) dc.set_props('impeller-stl-status',{
-          children:''});
-        window.__impellerFigures=packet.figures;
         window.dispatchEvent?.(new CustomEvent('impeller-metal-angle-accepted',{detail:accepted}));
-        const coordinates=window.__impellerCoordinates || {};
-        return [packet.figures.angles,packet.figures.thickness,packet.figures.profiles,packet.meridional,
-          packet.metrics,accepted,window.__impellerWallPending ? 'Updating wall geometry…'
+        return [{plots:packet.plots,meridional:packet.meridional,revision:packet.revision,fingerprint:packet.fingerprint},packet.metrics,accepted,window.__impellerWallPending ? 'Updating wall geometry…'
             : window.__impellerWallRejected ? 'Wall edit rejected — showing last valid geometry':'Geometry up to date',
-          packet.warnings.join(' '),blocked];
+          packet.warnings.join(' '),blocked,!!window.__impellerStlBusy || blocked,
+          window.__impellerStlBusy ? dc.no_update:''];
       },
       requestPreview: function(accepted) {
         const dc=window.dash_clientside;
@@ -764,14 +742,16 @@
           return dc.no_update;
         const sequence=(window.__impellerPreviewSequence || 0)+1;
         window.__impellerPreviewSequence=sequence;
-        // Let engineering graphs paint and coalesce brief editing bursts before
-        // doing the independently bounded 3D preview work.
-        return new Promise(resolve=>setTimeout(()=>{
+        // Start committed 3D work after the next paint. Pointer previews never
+        // publish accepted designs, and superseded commits remain coalesced.
+        const afterPaint=typeof requestAnimationFrame==='function' ? requestAnimationFrame
+          : callback=>setTimeout(callback,0);
+        return new Promise(resolve=>afterPaint(()=>{
           const current=window.__impellerAccepted || accepted;
           resolve(sequence===window.__impellerPreviewSequence
             && accepted.revision===current.revision && accepted.fingerprint===current.fingerprint
             ? accepted:dc.no_update);
-        },100));
+        }));
       },
       acceptPreview: function(packet,accepted) {
         const dc=window.dash_clientside,latest=window.__impellerAccepted || accepted;

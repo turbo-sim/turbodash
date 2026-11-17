@@ -1,0 +1,18 @@
+{
+  "label": "Synthetic impulse-like hub to reaction-like tip",
+  "chord_hub_mm": 60,
+  "chord_tip_mm": 120,
+  "radius_hub_mm": 250,
+  "radius_tip_mm": 550,
+  "sweep_mm": 15,
+  "hub_angles_deg": [
+    -65,
+    65
+  ],
+  "tip_angles_deg": [
+    -10,
+    70
+  ],
+  "blade_count": 24,
+  "note": "Geometric stress test; reaction is not an aerodynamic solution or a prescribed reaction coefficient."
+}

@@ -91,3 +91,9 @@ ENV/
 **/results*/
 **/figures/
 **/figures*/
+
+# Reproducible mesh-study outputs and the oversized standalone benchmark.
+/development/meshing_controls/spanwise_deformation_benchmark.html
+/development/meshing_controls/**/*.msh
+/development/meshing_controls/**/*.cgns
+/development/meshing_controls/splitter_3d/data/*.npz

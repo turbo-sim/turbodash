@@ -1,0 +1,152 @@
+{
+  "format_version": 1,
+  "description": "Final accepted meshes using curvature-aware maximum-growth controls and shared surface-quality selection.",
+  "plot_coordinates": "mprime=-q_y/Rref; theta=-q_x/Rref",
+  "native_units": "reference-chart millimetres",
+  "cases": {
+    "impulse": {
+      "source_case_sha256": "7aaa557a545a466ab7a19f9ee54d568e5e554b78bafd5c5a2a23460feadae8c2",
+      "provider": "blade",
+      "levels": [
+        {
+          "level": 0,
+          "cells": 4143,
+          "effective_refinement": null,
+          "actual_growth": 1.2,
+          "requested_maximum_growth": 1.2,
+          "selected_algorithm": 6,
+          "file_sha256": {
+            "report.json": "fa4753f261c61574d0004841a6210a928f6a679a5203325f3a655ef4bd9ec452",
+            "section.npz": "a36a79be0aa606bc9251d1f19c91801bc0b26224f4b02e81ee4f568c529e39c0",
+            "cell_data.npz": "086a7c10660ca74aab0b73a44a69d734c71959cd5e9284820e092dab35e1b605",
+            "passage.msh": "9ad4c6ed8c65297d7d50994ba987ed66739efc164fd5597935b18233263333a9"
+          }
+        },
+        {
+          "level": 1,
+          "cells": 8032,
+          "effective_refinement": 1.392369121048487,
+          "actual_growth": 1.1863516872641446,
+          "requested_maximum_growth": 1.2,
+          "selected_algorithm": 6,
+          "file_sha256": {
+            "report.json": "e46fa75a256d1f3029ed26bf71241fdcd858a61cb8de9bbc56b888e244a734b5",
+            "section.npz": "e2505bfd8f281fd341e46c2af163f13c697d3346d713fa3dbc21492af292a959",
+            "cell_data.npz": "8acbf69523b7d6894e9df1b66d39340ea3ace1aad15cfa7c64554dc2ffae5254",
+            "passage.msh": "bbfb585cd4cafdbd99a5d8afbfb48b27408ca115c15eb3d12f811852f46b72ab"
+          }
+        },
+        {
+          "level": 2,
+          "cells": 16070,
+          "effective_refinement": 1.4144776463246747,
+          "actual_growth": 1.112770002050911,
+          "requested_maximum_growth": 1.2,
+          "selected_algorithm": 5,
+          "file_sha256": {
+            "report.json": "2f9fa4a09a55b28da3eefdbc4779ff295c3c4d90dc175b90973af4b21d055117",
+            "section.npz": "3d7499e5641c2469322f4ccbae4f3d7e68b5496f5f074ee6333b952dd46c653c",
+            "cell_data.npz": "8b1cdc87868adf3012231715980ce3d86fefc5cd5ab7dd8f64cf3506c184a85b",
+            "passage.msh": "1927655fbf3c2da7ac108a466f42c2b57d5676fef3c77966b01228bc7c44accc"
+          }
+        }
+      ]
+    },
+    "reaction": {
+      "source_case_sha256": "1758ba3555e5dd60d5311be00ce712c6f65a970c7f94bc84f618cd989c0b950a",
+      "provider": "blade",
+      "levels": [
+        {
+          "level": 0,
+          "cells": 3591,
+          "effective_refinement": null,
+          "actual_growth": 1.2,
+          "requested_maximum_growth": 1.2,
+          "selected_algorithm": 6,
+          "file_sha256": {
+            "report.json": "ad1918bc45afe8832f7400823dd1589eab47da15188e482ca25cb36e8db25e46",
+            "section.npz": "32aefeb6638ebac3ba19674499ce05c6c504562e7f1f81aace0480427ff15bff",
+            "cell_data.npz": "88b75471f7a4be381c2ebc12a8b92d5dc13c6d9d40cc848a256617cbfe032692",
+            "passage.msh": "7f6ef1902c546c5cf202a3a82eb65b6909af94c78ff5d584aaf970bf2c9fd780"
+          }
+        },
+        {
+          "level": 1,
+          "cells": 7092,
+          "effective_refinement": 1.4053246398460377,
+          "actual_growth": 1.18273848542233,
+          "requested_maximum_growth": 1.2,
+          "selected_algorithm": 5,
+          "file_sha256": {
+            "report.json": "560aa50f2949f39f13d3647c916afd06a25fcf16b2bc1e4aafa8280f2ded2b17",
+            "section.npz": "5090189bc13d9be8e152b4dbb1b0e38a8c41697b5bffbfbe690fdf7925b7ea26",
+            "cell_data.npz": "34a94d8e912a45a45a1e98224fdff59090710f69d6d9836bced3b5a0dffb56a7",
+            "passage.msh": "e2b501712d8239ad229b7ef62f1850d3c9a2658d8cf8eb78235e8878af719f48"
+          }
+        },
+        {
+          "level": 2,
+          "cells": 13591,
+          "effective_refinement": 1.3843354574561924,
+          "actual_growth": 1.118438600851443,
+          "requested_maximum_growth": 1.2,
+          "selected_algorithm": 6,
+          "file_sha256": {
+            "report.json": "b769f2310b69097fdd522a71a2590a94071e4b115435809f5142281c7c5971dc",
+            "section.npz": "b1b61c19b6decd48c5e6f54eb0413ba357872af9739c140f7974d90c6be9f7d7",
+            "cell_data.npz": "b704cc935eab316684da147fcd31b63375c58a93fc10222f35b345821b199ce9",
+            "passage.msh": "cc59820183831282790d31d6f47249955f797a972994dd9ea20ccfb0e587a7dc"
+          }
+        }
+      ]
+    },
+    "impeller": {
+      "source_case_sha256": "980c265affade277d54ae1416a7af1dd9cae870f719ee1ff4a755336404296a1",
+      "provider": "impeller",
+      "levels": [
+        {
+          "level": 0,
+          "cells": 3661,
+          "effective_refinement": null,
+          "actual_growth": 1.2,
+          "requested_maximum_growth": 1.2,
+          "selected_algorithm": 5,
+          "file_sha256": {
+            "report.json": "1ce16b30f156be4f141ec27b60e17430c1aed221aa92779af796f00efb888bba",
+            "section.npz": "9d5a25288c37b8f2e7fb00b0645803524046ade9998d2b4da4cf00857fda881e",
+            "cell_data.npz": "4980926cf6f2093a8ad4ef9b42d1d26a91855da01f179b8e71cc8939660dde96",
+            "passage.msh": "2ecb4391825830535ef45582816e796698c074c333b3f0b750832817d92767f5"
+          }
+        },
+        {
+          "level": 1,
+          "cells": 7237,
+          "effective_refinement": 1.4059809031128605,
+          "actual_growth": 1.18273848542233,
+          "requested_maximum_growth": 1.2,
+          "selected_algorithm": 6,
+          "file_sha256": {
+            "report.json": "4e107283bb791c4e11fdc4330c2f441fd48abb5e1ffb51e1597af9fd362e162b",
+            "section.npz": "583c3e18b2d242e35ae695c01e34f2f70f85b9f86a5928ab903078a569d11c22",
+            "cell_data.npz": "1c7ce0999b629de802d217882e08306bdac1e339f4a76fa64447ad982714abee",
+            "passage.msh": "2efbf317dfaadaa19d8c35feaa0dd86b88993da4398b80607d2d147a26713414"
+          }
+        },
+        {
+          "level": 2,
+          "cells": 14218,
+          "effective_refinement": 1.4016512498966638,
+          "actual_growth": 1.115534812228116,
+          "requested_maximum_growth": 1.2,
+          "selected_algorithm": 5,
+          "file_sha256": {
+            "report.json": "4c6f659846ec5614314a937a57186d9a748e4dc6378b7627830b6c7eec2eac4e",
+            "section.npz": "b4ae634de6ef4228089544de53be40d9a49178f54579f32c89fde339b2bb7e61",
+            "cell_data.npz": "076f407bea0751a5fd9639d72171d0425a38e6d1ed695fb838b5ad90fb6f3576",
+            "passage.msh": "f9ec3ef00678fd2684f92423ea35d5f0f331d90c229f0ab411441318b9611a63"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "policy": "three-input-multiwall-curvature-growth-v3",
+  "note": "Same geometry and coarse user inputs; original target-1.4 refinement family. Counts change when wall sampling policy improves.",
+  "levels": [
+    {
+      "label": "Coarse",
+      "cells": 8670,
+      "minimum_scaled_jacobian": 0.12411150809260385,
+      "maximum_skewness": 0.884173410498339,
+      "interface_by_wall": {
+        "main_blade": {
+          "p95": 2.1014974216218003,
+          "max": 2.782063929456336,
+          "exit_aspect_p95": 8.640670673755238,
+          "core_skew_p95": 0.8183711063389242
+        },
+        "splitter": {
+          "p95": 1.9308100558363182,
+          "max": 2.5119489357273395,
+          "exit_aspect_p95": 8.695513481409229,
+          "core_skew_p95": 0.7547058560851114
+        }
+      }
+    },
+    {
+      "label": "Medium",
+      "cells": 16460,
+      "minimum_scaled_jacobian": 0.10029453420070178,
+      "maximum_skewness": 0.8961687227132583,
+      "interface_by_wall": {
+        "main_blade": {
+          "p95": 2.420003722723305,
+          "max": 4.004573811771752,
+          "exit_aspect_p95": 8.67824535143757,
+          "core_skew_p95": 0.8083133510440947
+        },
+        "splitter": {
+          "p95": 2.2564152091200964,
+          "max": 2.440538038638733,
+          "exit_aspect_p95": 8.717440040647928,
+          "core_skew_p95": 0.8044086530844896
+        }
+      }
+    },
+    {
+      "label": "Fine",
+      "cells": 33349,
+      "minimum_scaled_jacobian": 0.09819450881047076,
+      "maximum_skewness": 0.8810335903480018,
+      "interface_by_wall": {
+        "main_blade": {
+          "p95": 2.5212265150389315,
+          "max": 3.7962916141037835,
+          "exit_aspect_p95": 8.880967435347923,
+          "core_skew_p95": 0.7906332760955493
+        },
+        "splitter": {
+          "p95": 2.539255039803352,
+          "max": 3.296484188373179,
+          "exit_aspect_p95": 8.819468810184853,
+          "core_skew_p95": 0.7844993777852751
+        }
+      }
+    }
+  ],
+  "geometry_fingerprint": "5452f89ffb7deecc28ba34ee9c09873f9945b8a49c7dc04e7af756f0fb3b3863",
+  "coarse_inputs": {
+    "target_size": 25.612827874870543,
+    "first_height": 0.20490262299896433,
+    "growth_ratio": 1.2
+  }
+}

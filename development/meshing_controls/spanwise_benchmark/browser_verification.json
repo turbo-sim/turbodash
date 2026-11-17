@@ -1,0 +1,650 @@
+{
+  "report_sha256": "211026fa694d61a7bded0be226ad409a8c83c6648a4a064bf46d7eaa08cbace7",
+  "native": [
+    {
+      "case": "steam_twist",
+      "method": "elastic",
+      "nodes": 21533,
+      "cells": 21109
+    },
+    {
+      "case": "steam_twist",
+      "method": "harmonic",
+      "nodes": 21533,
+      "cells": 21109
+    },
+    {
+      "case": "steam_twist",
+      "method": "elastic_uniform",
+      "nodes": 21533,
+      "cells": 21109
+    },
+    {
+      "case": "steam_twist",
+      "method": "biharmonic",
+      "nodes": 21533,
+      "cells": 21109
+    },
+    {
+      "case": "steam_twist",
+      "method": "rbf_tps",
+      "nodes": 21533,
+      "cells": 21109
+    },
+    {
+      "case": "steam_twist",
+      "method": "rbf_wendland",
+      "nodes": 21533,
+      "cells": 21109
+    },
+    {
+      "case": "impeller_splitter",
+      "method": "elastic",
+      "nodes": 21878,
+      "cells": 21157
+    },
+    {
+      "case": "impeller_splitter",
+      "method": "harmonic",
+      "nodes": 21878,
+      "cells": 21157
+    },
+    {
+      "case": "impeller_splitter",
+      "method": "elastic_uniform",
+      "nodes": 21878,
+      "cells": 21157
+    },
+    {
+      "case": "impeller_splitter",
+      "method": "biharmonic",
+      "nodes": 21878,
+      "cells": 21157
+    },
+    {
+      "case": "impeller_splitter",
+      "method": "rbf_tps",
+      "nodes": 21878,
+      "cells": 21157
+    },
+    {
+      "case": "impeller_splitter",
+      "method": "rbf_wendland",
+      "nodes": 21878,
+      "cells": 21157
+    }
+  ],
+  "layouts": [
+    {
+      "name": "desktop",
+      "initial_ready_seconds": 11.043227100002696,
+      "cases": {
+        "steam_twist": {
+          "ready_panes": 6,
+          "gpu": [
+            {
+              "name": "elastic",
+              "error": 1.4900731815092882e-08,
+              "triangles": 42204,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            },
+            {
+              "name": "harmonic",
+              "error": 1.4900676970075466e-08,
+              "triangles": 42204,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            },
+            {
+              "name": "elastic_uniform",
+              "error": 1.4899766531684122e-08,
+              "triangles": 42204,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            },
+            {
+              "name": "biharmonic",
+              "error": 1.4900697731246026e-08,
+              "triangles": 42204,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            },
+            {
+              "name": "rbf_tps",
+              "error": 1.4896537503528151e-08,
+              "triangles": 42204,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            },
+            {
+              "name": "rbf_wendland",
+              "error": 1.4890936705924673e-08,
+              "triangles": 42204,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            }
+          ],
+          "height": 2252,
+          "picked_cell": 11086
+        },
+        "impeller_splitter": {
+          "ready_panes": 6,
+          "gpu": [
+            {
+              "name": "elastic",
+              "error": 2.9800937828561302e-08,
+              "triangles": 42308,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            },
+            {
+              "name": "harmonic",
+              "error": 2.9800345191510758e-08,
+              "triangles": 42308,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            },
+            {
+              "name": "elastic_uniform",
+              "error": 2.979703972449954e-08,
+              "triangles": 42308,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            },
+            {
+              "name": "biharmonic",
+              "error": 2.9801900502945955e-08,
+              "triangles": 42308,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            },
+            {
+              "name": "rbf_tps",
+              "error": 2.9798804201952578e-08,
+              "triangles": 42308,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            },
+            {
+              "name": "rbf_wendland",
+              "error": 2.9802082579521993e-08,
+              "triangles": 42308,
+              "canvas": [
+                719,
+                470
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 1
+            }
+          ],
+          "height": 2300,
+          "picked_cell": 13224
+        }
+      },
+      "errors": [],
+      "external_requests": []
+    },
+    {
+      "name": "hidpi",
+      "initial_ready_seconds": 10.931957399996463,
+      "cases": {
+        "steam_twist": {
+          "ready_panes": 6,
+          "gpu": [
+            {
+              "name": "elastic",
+              "error": 1.4900731815092882e-08,
+              "triangles": 42204,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "harmonic",
+              "error": 1.4900676970075466e-08,
+              "triangles": 42204,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "elastic_uniform",
+              "error": 1.4899766531684122e-08,
+              "triangles": 42204,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "biharmonic",
+              "error": 1.4900697731246026e-08,
+              "triangles": 42204,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "rbf_tps",
+              "error": 1.4896537503528151e-08,
+              "triangles": 42204,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "rbf_wendland",
+              "error": 1.4890936705924673e-08,
+              "triangles": 42204,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            }
+          ],
+          "height": 2252,
+          "picked_cell": 11086
+        },
+        "impeller_splitter": {
+          "ready_panes": 6,
+          "gpu": [
+            {
+              "name": "elastic",
+              "error": 2.9800937828561302e-08,
+              "triangles": 42308,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "harmonic",
+              "error": 2.9800345191510758e-08,
+              "triangles": 42308,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "elastic_uniform",
+              "error": 2.979703972449954e-08,
+              "triangles": 42308,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "biharmonic",
+              "error": 2.9801900502945955e-08,
+              "triangles": 42308,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "rbf_tps",
+              "error": 2.9798804201952578e-08,
+              "triangles": 42308,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "rbf_wendland",
+              "error": 2.9802082579521993e-08,
+              "triangles": 42308,
+              "canvas": [
+                1438,
+                940
+              ],
+              "css": [
+                719,
+                470
+              ],
+              "dpr": 2
+            }
+          ],
+          "height": 2300,
+          "picked_cell": 13224
+        }
+      },
+      "errors": [],
+      "external_requests": []
+    },
+    {
+      "name": "mobile",
+      "initial_ready_seconds": 11.142153599997982,
+      "cases": {
+        "steam_twist": {
+          "ready_panes": 6,
+          "gpu": [
+            {
+              "name": "elastic",
+              "error": 1.4900731815092882e-08,
+              "triangles": 42204,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "harmonic",
+              "error": 1.4900676970075466e-08,
+              "triangles": 42204,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "elastic_uniform",
+              "error": 1.4899766531684122e-08,
+              "triangles": 42204,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "biharmonic",
+              "error": 1.4900697731246026e-08,
+              "triangles": 42204,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "rbf_tps",
+              "error": 1.4896537503528151e-08,
+              "triangles": 42204,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "rbf_wendland",
+              "error": 1.4890936705924673e-08,
+              "triangles": 42204,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            }
+          ],
+          "height": 5040,
+          "picked_cell": 11086
+        },
+        "impeller_splitter": {
+          "ready_panes": 6,
+          "gpu": [
+            {
+              "name": "elastic",
+              "error": 2.9800937828561302e-08,
+              "triangles": 42308,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "harmonic",
+              "error": 2.9800345191510758e-08,
+              "triangles": 42308,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "elastic_uniform",
+              "error": 2.979703972449954e-08,
+              "triangles": 42308,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "biharmonic",
+              "error": 2.9801900502945955e-08,
+              "triangles": 42308,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "rbf_tps",
+              "error": 2.9798804201952578e-08,
+              "triangles": 42308,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            },
+            {
+              "name": "rbf_wendland",
+              "error": 2.9802082579521993e-08,
+              "triangles": 42308,
+              "canvas": [
+                604,
+                940
+              ],
+              "css": [
+                302,
+                470
+              ],
+              "dpr": 2
+            }
+          ],
+          "height": 5081,
+          "picked_cell": 13224
+        }
+      },
+      "errors": [],
+      "external_requests": []
+    }
+  ],
+  "all_checks_passed": true
+}

@@ -1,0 +1,17 @@
+{
+  "output": "C:\\Users\\roagr\\git_projects\\turbodash\\development\\meshing_controls\\spanwise_deformation_benchmark.html",
+  "sha256": "211026fa694d61a7bded0be226ad409a8c83c6648a4a064bf46d7eaa08cbace7",
+  "bytes": 221106159,
+  "cases": [
+    "steam_twist",
+    "impeller_splitter"
+  ],
+  "methods": [
+    "elastic",
+    "harmonic",
+    "elastic_uniform",
+    "biharmonic",
+    "rbf_tps",
+    "rbf_wendland"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "steam_twist": {
+    "fully_prescribed_reference_cells": 6029,
+    "fixed_pair_volume_ratio_floor": 5.256255134135867,
+    "fixed_cell_max_edge_aspect_ratio": 36848.747934829495,
+    "fixed_cell_minimum_signed_inverse_condition": 8.031386223670328e-05
+  },
+  "impeller_splitter": {
+    "fully_prescribed_reference_cells": 5248,
+    "fixed_pair_volume_ratio_floor": 3.337804170334195,
+    "fixed_cell_max_edge_aspect_ratio": 494.0566151312391,
+    "fixed_cell_minimum_signed_inverse_condition": 0.005560552478246301
+  }
+}

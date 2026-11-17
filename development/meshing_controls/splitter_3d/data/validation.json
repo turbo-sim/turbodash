@@ -1,0 +1,30 @@
+{
+  "min_determinant_jacobian": 0.0004061139756685082,
+  "min_sicn": 0.003499187260864556,
+  "periodic_node_pairs": 3655,
+  "max_periodic_error_mm": 2.5421149729252077e-13,
+  "boundary_names": [
+    "main_blade",
+    "splitter",
+    "inlet",
+    "outlet",
+    "periodic_left",
+    "periodic_right",
+    "hub",
+    "shroud"
+  ],
+  "all_jacobians_positive": true,
+  "named_patches": [
+    "main_blade",
+    "splitter",
+    "periodic_left",
+    "periodic_right",
+    "inlet",
+    "outlet",
+    "hub",
+    "shroud"
+  ],
+  "maximum_native_coordinate_adjustment_mm": 2.5421149729252077e-13,
+  "maximum_wall_cad_error_mm": 2.428351918216984e-13,
+  "maximum_prescribed_collar_error_mm": 0.0
+}

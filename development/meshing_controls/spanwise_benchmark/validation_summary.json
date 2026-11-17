@@ -1,0 +1,58 @@
+{
+  "verified_utc": "2026-11-15T11:26:23.437669+00:00",
+  "report_sha256": "211026fa694d61a7bded0be226ad409a8c83c6648a4a064bf46d7eaa08cbace7",
+  "report_bytes": 221106159,
+  "pytest": {
+    "passed": 33,
+    "command": ".venv/Scripts/python.exe -m pytest -p no:cacheprovider development/meshing_controls/spanwise_benchmark/test_benchmark.py tests/test_splitter_span_deformation.py tests/test_impeller_documentation.py",
+    "production_test_files_modified": false
+  },
+  "cases": {
+    "steam_twist": {
+      "methods": 6,
+      "valid": 6,
+      "volume_cells_per_method": 337744,
+      "stations": 17
+    },
+    "impeller_splitter": {
+      "methods": 6,
+      "valid": 5,
+      "volume_cells_per_method": 338512,
+      "stations": 17
+    }
+  },
+  "browser": {
+    "layouts": [
+      "desktop",
+      "hidpi",
+      "mobile"
+    ],
+    "native_vs_embedded_arrays_exact": true,
+    "gpu_buffers_verified": true,
+    "cell_pointer_picking_verified": true,
+    "zoom_and_orbit_verified": true,
+    "no_external_requests": true,
+    "no_javascript_errors": true
+  },
+  "visual_review": [
+    "desktop introduction and results table",
+    "desktop 3D contexts for both geometries",
+    "desktop inflation/core detail",
+    "mobile inflation/core detail",
+    "mobile turbine 3D context"
+  ],
+  "scamesh_files_modified": false,
+  "app_splitter_integration": false,
+  "removed_studies": [
+    "span_deformation_study",
+    "global_deformation_study",
+    "potential_reference_study"
+  ],
+  "limitations": [
+    "Two cases at one frozen in-plane mesh resolution; 17 stations",
+    "Complete collars prescribed identically; fixed-region quality limits remain",
+    "Section-based residual operators; assembled physical 3D quality measured",
+    "Shared-workstation timings, excluding common geometry/quality/export cost",
+    "Dense RBF implementations, including compact kernel"
+  ]
+}

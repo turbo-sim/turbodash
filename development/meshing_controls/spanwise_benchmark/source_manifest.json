@@ -1,0 +1,360 @@
+{
+  "hash_algorithm": "SHA-256",
+  "path_base": "TurboDash repository root",
+  "frozen_2d_inputs": true,
+  "section_graph_preserved": true,
+  "files": {
+    "development/meshing_controls/spanwise_benchmark/assets/context3d.js": {
+      "bytes": 5384,
+      "sha256": "15404774185d4bd090e30f20290f656be3e95143cba1325cc0d324489bf6d5cd"
+    },
+    "development/meshing_controls/spanwise_benchmark/assets/report.css": {
+      "bytes": 4338,
+      "sha256": "380b36a4e13669fd9310ea63461def143de0f66c8688f1cc5275889322180f70"
+    },
+    "development/meshing_controls/spanwise_benchmark/assets/report.js": {
+      "bytes": 21984,
+      "sha256": "dc0d72b15b35651eb0dd545392b5a57bed6518ab4d84daa083b48a379614a641"
+    },
+    "development/meshing_controls/spanwise_benchmark/browser_check.py": {
+      "bytes": 10022,
+      "sha256": "ae7b111204e2af00125aefd92e09b13f12c206c18e2d6aa8356131c0306c5d44"
+    },
+    "development/meshing_controls/spanwise_benchmark/cases.py": {
+      "bytes": 6779,
+      "sha256": "3473681448889d6814d3c8d24968441e8de676fdbda760697212d7c5f8900090"
+    },
+    "development/meshing_controls/spanwise_benchmark/cleanup_manifest.json": {
+      "bytes": 507,
+      "sha256": "c272cc2c448da26fb338409fe215e39c7d86b51d106b4d49a12dfc70f4f8967c"
+    },
+    "development/meshing_controls/spanwise_benchmark/findings.json": {
+      "bytes": 2039,
+      "sha256": "1d7f675f402287021edc3bfa52c60abf9b624f2b6877b7297028ec3a0a60c33f"
+    },
+    "development/meshing_controls/spanwise_benchmark/input_limits.json": {
+      "bytes": 537,
+      "sha256": "8b52008df90439051214d54bff33b95ce1048c744a8508dfab2d3ea686f7a343"
+    },
+    "development/meshing_controls/spanwise_benchmark/inputs/impeller_splitter/prepared_targets.npz": {
+      "bytes": 11265566,
+      "sha256": "09efea5b22bf27364f9ac70f7dfb2f9c22f251a6711a4dd90236456e6a26e3b6"
+    },
+    "development/meshing_controls/spanwise_benchmark/inputs/impeller_splitter/report.json": {
+      "bytes": 73460,
+      "sha256": "fbb8bb2db2e3e1d9775b58abb8f7c22cc3c898ad63328c8bec3a203e8b481bf9"
+    },
+    "development/meshing_controls/spanwise_benchmark/inputs/impeller_splitter/section.npz": {
+      "bytes": 514196,
+      "sha256": "75f4fe93eaf2c2e317f76706e73b712695244c4aeceb4290934f6104c367c495"
+    },
+    "development/meshing_controls/spanwise_benchmark/inputs/impeller_splitter/source_case.yaml": {
+      "bytes": 6937,
+      "sha256": "2f33202530d6fc9da7950636edf0e75548d774e7f332d7e43363a72241ef9ecd"
+    },
+    "development/meshing_controls/spanwise_benchmark/inputs/steam_twist/geometry.json": {
+      "bytes": 413,
+      "sha256": "265fbc0503701d032e1c865382c5422acd3f181ab396c26ac80ff924d607bfe6"
+    },
+    "development/meshing_controls/spanwise_benchmark/inputs/steam_twist/prepared_targets.npz": {
+      "bytes": 11084741,
+      "sha256": "d4f669b3a031e1cfb50182102b81bcfef133aae5562df95784330df670ec2a41"
+    },
+    "development/meshing_controls/spanwise_benchmark/inputs/steam_twist/report.json": {
+      "bytes": 47149,
+      "sha256": "7f22c33d8e1ce5c780b21b6301b4b9e8f38732c5d737892b005ed3519319872a"
+    },
+    "development/meshing_controls/spanwise_benchmark/inputs/steam_twist/section.npz": {
+      "bytes": 499067,
+      "sha256": "7c3120251aa8bfa7327967f52b344259e856bfa91ec31e7ca7a2282e79aa98da"
+    },
+    "development/meshing_controls/spanwise_benchmark/methods.py": {
+      "bytes": 5647,
+      "sha256": "8e9d2b9227d1ec343f6b895698c04abe10b6d62a1f4a1a6af55026fe03c56c67"
+    },
+    "development/meshing_controls/spanwise_benchmark/metrics.py": {
+      "bytes": 3050,
+      "sha256": "ec1b9b59992a50a69c9c07d0616d8659801a2c3ff72e42e554a43c4594698442"
+    },
+    "development/meshing_controls/spanwise_benchmark/packing.py": {
+      "bytes": 4730,
+      "sha256": "1d923d4b876ecd0be95f6103b8b672a3ee48bacf2d50c1c06f4902650423fe46"
+    },
+    "development/meshing_controls/spanwise_benchmark/README.md": {
+      "bytes": 7763,
+      "sha256": "4e6ba59664e057f8e67e89ad0de06bab211d83dc6932145a06e8d8cdd2bb5811"
+    },
+    "development/meshing_controls/spanwise_benchmark/report.py": {
+      "bytes": 18225,
+      "sha256": "6cc93282e18c67baa839852b58bc1aeac8ee988a526b7f850fce11dd6d2fd9cf"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/biharmonic/algorithm.json": {
+      "bytes": 377,
+      "sha256": "2d31d8e5257321c2bafcd6ab3dd68278de8f475a3f7a507085fe3ba9919d7369"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/biharmonic/mesh.npz": {
+      "bytes": 36273030,
+      "sha256": "98e485344b7409b7bcb3520f7231116e3c5a56dd7b13a0e0eada5a1c4bc238bd"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/biharmonic/summary.json": {
+      "bytes": 1973,
+      "sha256": "a70c5f028a46ebd42f9a9fdc876009607c594336c6d9d5b27132552d488da840"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/biharmonic/timings.json": {
+      "bytes": 694,
+      "sha256": "dc6f99e197ffd4c1abf319562f43a5703f4204cd62d13ee2bef7184d7c82cba8"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/biharmonic/volume.json": {
+      "bytes": 24468,
+      "sha256": "fcbb0afad0243ca95279498913e101675c202d16ca4bb97c08e3cd19f7fd3a68"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/elastic/algorithm.json": {
+      "bytes": 699,
+      "sha256": "4d77f9a62347ca683f6b352d1f89e2ec37bcd4f54bc8b0e2fe95af320bcca061"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/elastic/mesh.npz": {
+      "bytes": 36270856,
+      "sha256": "8327d4c20c81c264944e0ddf39614c586dac0897947686b5028dfa70207b6feb"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/elastic/summary.json": {
+      "bytes": 1981,
+      "sha256": "0b2e1ea558992116066ad1c97a854e08b133b53edcc0844b39dd9ddad938c130"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/elastic/timings.json": {
+      "bytes": 693,
+      "sha256": "cb76a57536b78c2b7621a037f28914f6a1c599ca9f387d3abdd23c117345cb10"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/elastic/volume.json": {
+      "bytes": 24393,
+      "sha256": "2cd9a8e02701ffb247ae137c01286c8860afe6a66dc675235322c9776f544b5b"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/elastic_uniform/algorithm.json": {
+      "bytes": 694,
+      "sha256": "57058cbfaf9115bb4d69a9ff95ae344dea3d28561a21a99830813d469f60db29"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/elastic_uniform/mesh.npz": {
+      "bytes": 36270840,
+      "sha256": "931281b711f716211c50b53881f6f6f08148ae95af5abaa1dac39029fb28e2ff"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/elastic_uniform/summary.json": {
+      "bytes": 1991,
+      "sha256": "8d88853af39d9aab2ebaf677d638d21b5f861b08e319ec71c22cd3076e658a29"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/elastic_uniform/timings.json": {
+      "bytes": 694,
+      "sha256": "abdc64b0c8d81f817f7063fac91cd38506908c68c1f82acc792246f93bfae029"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/elastic_uniform/volume.json": {
+      "bytes": 24397,
+      "sha256": "744dc519344e494a27fd4991b2b98d641761d29cc224a1833554b3592d0e09d3"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/harmonic/algorithm.json": {
+      "bytes": 340,
+      "sha256": "0858602d2e43d09bea8e12747265fb28b46587e50d150433fdc80d6584d10dcf"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/harmonic/mesh.npz": {
+      "bytes": 36265848,
+      "sha256": "fd2b7bc6bd906d140b96681feba3a149ce4b87b5b177ce10d750ccd6e6329e00"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/harmonic/summary.json": {
+      "bytes": 1971,
+      "sha256": "51d35b5a77516b40fd179e29c081a0c3f514a0c8b3cc85cd56b96d73ceedeee6"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/harmonic/timings.json": {
+      "bytes": 701,
+      "sha256": "47f879698d2f347c285606b4397f3bf7ac9b0db5d01405cda1c2387b3df3dbd7"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/harmonic/volume.json": {
+      "bytes": 24438,
+      "sha256": "64bd7db7659c63c5b428cb91010540ea48f55a367c29008d405adddd6b8acf7b"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/rbf_tps/algorithm.json": {
+      "bytes": 549,
+      "sha256": "711dd9a9757241e3e92c9b0609aeab18c5d874c2255629f365c4d1a30535ba31"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/rbf_tps/mesh.npz": {
+      "bytes": 36267341,
+      "sha256": "ad5c235fecfbf2df0837f7812d6628b69a2e1379590965f02782c3a945e0822c"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/rbf_tps/summary.json": {
+      "bytes": 1967,
+      "sha256": "e6b4378360f8a8ab86b4f4765cf3eb6f50085d518c9c0d60eebfe69b16b43b67"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/rbf_tps/timings.json": {
+      "bytes": 688,
+      "sha256": "de50776258e3fd325a8cbe8a7b09eed70d4cf5efba2ca1ac776ea58078453cfe"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/rbf_tps/volume.json": {
+      "bytes": 24425,
+      "sha256": "cc836f35dc0a96c0d5683c1a53309368e760eeb0baa4d5330ee17b88e6ab9b6e"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/rbf_wendland/algorithm.json": {
+      "bytes": 553,
+      "sha256": "9abd5038a8dcbd20c9fe9a3c81ab5cef460a2286242bcf92bc23b9e548a91663"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/rbf_wendland/mesh.npz": {
+      "bytes": 36287612,
+      "sha256": "922091c286b7e089ddd190c26006408eacf39a235267f2dcae653157b4e080e8"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/rbf_wendland/summary.json": {
+      "bytes": 1975,
+      "sha256": "e01f8d644798cf9194261c9ef50cb6328e69eed5a0d3cd4e708df430fd991f1b"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/rbf_wendland/timings.json": {
+      "bytes": 689,
+      "sha256": "f3bfd3cd526de866f2a8514c84d16d55b909f626f5492f0b6cbaeb3ffd09fdc3"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/impeller_splitter/rbf_wendland/volume.json": {
+      "bytes": 24449,
+      "sha256": "0babf997bd1dddf82d7e4617a905ffba50fe4da5aad8a79366fda07464b08394"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/biharmonic/algorithm.json": {
+      "bytes": 377,
+      "sha256": "451bd8dcf6a8855a7c881d94e66a83c5f95b7bedadcee973f21932f07599523e"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/biharmonic/mesh.npz": {
+      "bytes": 36204749,
+      "sha256": "5890e0564c70609a9897570d02e575ffe20c5c27c765e83e9c476ff9ba868cd8"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/biharmonic/summary.json": {
+      "bytes": 1962,
+      "sha256": "f516652da4f824fd85d79a6718c12dcdc614cfa42a721fc012306a598741857e"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/biharmonic/timings.json": {
+      "bytes": 693,
+      "sha256": "3864242f8073f3a6ba8a78268c83dc81724f54f8df4e080762fad3d1678bf68f"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/biharmonic/volume.json": {
+      "bytes": 24229,
+      "sha256": "afc3762f59ef5cda1015bd6bca0f727d9c93632fc09c62d93da9862e88528f14"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/elastic/algorithm.json": {
+      "bytes": 698,
+      "sha256": "0807f14a3c1d02dc4c956d7c99b88cc36e4c35a6a51df981ba1b4e1f8959b1ff"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/elastic/mesh.npz": {
+      "bytes": 36201693,
+      "sha256": "ce43c1d07c29bfe7e821951dbecc7b7f6dc513f7ecb68125c2e311319e89f636"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/elastic/summary.json": {
+      "bytes": 1974,
+      "sha256": "b869c9f823a3bb8d88643814fa6f81f9b59d4cd304018c99fb2e352bf1b482da"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/elastic/timings.json": {
+      "bytes": 689,
+      "sha256": "b9c8b55b5748dea973cff4d1254e71bb04449e4e2d8b47d9828c497dc145f130"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/elastic/volume.json": {
+      "bytes": 24219,
+      "sha256": "ba690ef5af704f6d43887a4d04af1866a9d33fc89038349c967f595c06841a6a"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/elastic_uniform/algorithm.json": {
+      "bytes": 692,
+      "sha256": "dcc4cd4b04ac8a9c890bf8d52a2d45934ceb2904f7dcbcdb43a4e7cee5930ef4"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/elastic_uniform/mesh.npz": {
+      "bytes": 36200953,
+      "sha256": "d5443c71ea91ad7932e03382c18b7d0fecf3e60aa219ee0a53779f43ffd85c9f"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/elastic_uniform/summary.json": {
+      "bytes": 1989,
+      "sha256": "44d27a9ea95c8d13f22a6b7d50af8e6fca7c72a1f4f43b9c47dd720b03d0da34"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/elastic_uniform/timings.json": {
+      "bytes": 693,
+      "sha256": "070a895a237d91a4f93375623bbe1b6eb042fb61418c35e0d3084a07363e0bd3"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/elastic_uniform/volume.json": {
+      "bytes": 24231,
+      "sha256": "ef7bf414a604570cdf5d3801cd72b3143dcbb9943e96b2c1f017077b410de6e7"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/harmonic/algorithm.json": {
+      "bytes": 340,
+      "sha256": "f6e46aacdde26f0bb892d9c00c43bfa45a2b978a3eb140202317e93816b7b869"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/harmonic/mesh.npz": {
+      "bytes": 36197672,
+      "sha256": "5d5350d02b58e1ad577d6ea8e584853a7ce76553e5499cd0bcdc4b4421773539"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/harmonic/summary.json": {
+      "bytes": 1962,
+      "sha256": "014b3bfc0390daf92cf5d2457e775b6afc0e18b96526c61e297d7887ddb8c7c9"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/harmonic/timings.json": {
+      "bytes": 699,
+      "sha256": "3b1896a66dc8026798fe5c0dde22e04166ac4940891e0be15e80e6ede63fa607"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/harmonic/volume.json": {
+      "bytes": 24251,
+      "sha256": "7abda2c9d434ee47e7480feb8871e5beaf040b9cabfdd8efe631da2cfeabea60"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/rbf_tps/algorithm.json": {
+      "bytes": 539,
+      "sha256": "343b2168d64a0cef424c0ddfff9a3ba5486f51b2f8f0fd6d3c7739e0aec8c2a8"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/rbf_tps/mesh.npz": {
+      "bytes": 36218377,
+      "sha256": "5f25ca56d93ca72625ed9b7de0667af5d11fc0a00d72fbc0e49b23c334e9c783"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/rbf_tps/summary.json": {
+      "bytes": 1967,
+      "sha256": "2f90400970c8949f8a0aed090905e5d16977d9c7614a0a55eee9ec43ccd05a72"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/rbf_tps/timings.json": {
+      "bytes": 693,
+      "sha256": "8c1a168306c4300dbb3d94cd615a646472a23bbadc583fb415d504d927b063cf"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/rbf_tps/volume.json": {
+      "bytes": 24217,
+      "sha256": "4cd28b9e34edbee92746559436dd5820b7f5cf3f7c0c25a81c99e1d89c7149e2"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/rbf_wendland/algorithm.json": {
+      "bytes": 543,
+      "sha256": "7dd128a3788f597778b345a05bffd1e66ada181a7f9df8f53c3c429a4f2915a3"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/rbf_wendland/mesh.npz": {
+      "bytes": 36227237,
+      "sha256": "c21f53cf6269f80be6703f5db68e798b8390ec737e38f585902d7a4c5690e130"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/rbf_wendland/summary.json": {
+      "bytes": 1972,
+      "sha256": "3da0809814e0837483a2fd1e021ee68117f7a3ddbfe133caf7057c342fec8abc"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/rbf_wendland/timings.json": {
+      "bytes": 690,
+      "sha256": "7ad7c870166bbe912557674a0514bb335593c8907dc1cf2291bb243e8e8e83c3"
+    },
+    "development/meshing_controls/spanwise_benchmark/results/steam_twist/rbf_wendland/volume.json": {
+      "bytes": 24240,
+      "sha256": "3d2951993647bbae03a8377be4212b5a043886844fec5b6de7266a00c716d9d3"
+    },
+    "development/meshing_controls/spanwise_benchmark/retime.py": {
+      "bytes": 2377,
+      "sha256": "e6bc83b1ac56a756248e113687f2c2d781976af85f9da17596ab3b0f21f0cd88"
+    },
+    "development/meshing_controls/spanwise_benchmark/run_benchmark.py": {
+      "bytes": 8952,
+      "sha256": "210b9b17c3c92b5fcf48abf281b7b701b67d52b7c17903fc2a33cc7cd839a353"
+    },
+    "development/meshing_controls/spanwise_benchmark/runtime.json": {
+      "bytes": 326,
+      "sha256": "f8ee83b42416670dc11e5bbdba62d4996c3630362c3572e9d3cc8e2d410095de"
+    },
+    "development/meshing_controls/spanwise_benchmark/test_benchmark.py": {
+      "bytes": 3176,
+      "sha256": "bec08ce4ea1dfbb2f8a076f44ac90e503750cb6741b445068204e5aa75861413"
+    },
+    "development/meshing_controls/splitter_3d/run_prototype.py": {
+      "bytes": 19490,
+      "sha256": "a041bee643c64a9a7d9a94ba7558d12f58a3539f2b4a55d4e55dddbadb12ffc4"
+    },
+    "turbodash/meshing/meridional.py": {
+      "bytes": 13773,
+      "sha256": "8d358f380a2472ce5d30e18498c5dcab7abeb0c1595d0099768fed48f79cd189"
+    },
+    "turbodash/meshing/residual_elasticity.py": {
+      "bytes": 2505,
+      "sha256": "ddbea8ecbee787cf36db415de1957632db003f27941a86983980128688c09a3a"
+    }
+  }
+}

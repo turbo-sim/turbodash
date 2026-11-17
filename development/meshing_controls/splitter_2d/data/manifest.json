@@ -1,0 +1,240 @@
+{
+  "source_sha256": "980c265affade277d54ae1416a7af1dd9cae870f719ee1ff4a755336404296a1",
+  "report": "C:\\Users\\roagr\\git_projects\\turbodash\\development\\meshing_controls\\impeller_main_blade_splitter_midspan.html",
+  "geometry": {
+    "reference_radius_mm": 198.06184181850332,
+    "pitch_mm": 62.22296272134737,
+    "units": "mm",
+    "midspan_correspondence_max_error_mm": {
+      "main_blade": 1.4210854715202004e-13,
+      "splitter": 2.0200391073673733e-10
+    },
+    "placement": {
+      "domain_shift_pitch": -0.23925607304756866,
+      "occupied_pitch_fraction": 0.6429839394754799,
+      "sampled_pitchwise_margin_mm": 11.107298512469754,
+      "periodicity": "one main-blade pitch",
+      "wall_names": [
+        "main_blade",
+        "splitter"
+      ],
+      "splitter_phase_applied_once": true,
+      "shared_meridional_origin": true
+    }
+  },
+  "refinement_policy": "Scale target size and first height together; keep maximum growth fixed. Start at the requested linear refinement, then use measured cell counts in a bounded power-law/bracket search (at most five attempts per level, 3% effective-ratio tolerance).",
+  "requested_refinement": 1.4,
+  "attempts": [
+    {
+      "level": 0,
+      "attempt": 1,
+      "resolution_scale": 1.0,
+      "cells": 13031,
+      "effective_refinement": null,
+      "valid": true
+    },
+    {
+      "level": 1,
+      "attempt": 1,
+      "resolution_scale": 1.4,
+      "cells": 20004,
+      "effective_refinement": 1.2389949907950002,
+      "valid": true
+    },
+    {
+      "level": 1,
+      "attempt": 2,
+      "resolution_scale": 1.6960353415447125,
+      "cells": 28295,
+      "effective_refinement": 1.4735537321870003,
+      "valid": true
+    },
+    {
+      "level": 1,
+      "attempt": 3,
+      "resolution_scale": 1.6026222418306133,
+      "cells": 23219,
+      "effective_refinement": 1.3348512833786488,
+      "valid": true
+    },
+    {
+      "level": 1,
+      "attempt": 4,
+      "resolution_scale": 1.6469900202317995,
+      "cells": 24830,
+      "effective_refinement": 1.380382635280375,
+      "valid": true
+    },
+    {
+      "level": 2,
+      "attempt": 1,
+      "resolution_scale": 2.305786028324519,
+      "cells": 41945,
+      "effective_refinement": 1.2997257990199078,
+      "valid": true
+    },
+    {
+      "level": 2,
+      "attempt": 2,
+      "resolution_scale": 2.5641898172362545,
+      "cells": 52090,
+      "effective_refinement": 1.4484010098381044,
+      "valid": true
+    },
+    {
+      "level": 2,
+      "attempt": 3,
+      "resolution_scale": 2.480125590416893,
+      "cells": 50533,
+      "effective_refinement": 1.4265900188056624,
+      "valid": true
+    }
+  ],
+  "levels": [
+    {
+      "label": "Coarse",
+      "resolution_scale": 1.0,
+      "effective_refinement": null,
+      "target_size_mm": 25.612827874870543,
+      "first_height_mm": 0.20490262299896433,
+      "validation": {
+        "minimum_scaled_jacobian": 0.3230390596703032,
+        "connected_fluid_regions": 1,
+        "euler_characteristic": -1,
+        "expected_euler_characteristic": -1,
+        "periodic_node_pairs": 215,
+        "periodic_max_error_mm": 5.859285502108464e-14,
+        "maximum_relative_first_height_error": 1.8902586285340917e-05,
+        "wall_inflation_coverage": {
+          "main_blade": 1.0,
+          "splitter": 1.0
+        },
+        "concave_cells": 0,
+        "passed": true,
+        "refinement_within_target_tolerance": true,
+        "transition_quality": {
+          "measured": {
+            "exit_aspect_proxy_p95": 2.0549055338337783,
+            "interface_core_skewness_p95": 0.5293084327077895,
+            "interface_area_ratio_p95": 1.6731353956111656,
+            "minimum_scaled_jacobian": 0.3230390596703032,
+            "maximum_skewness": 0.6019260449205714
+          },
+          "review_targets": {
+            "minimum_scaled_jacobian_at_least": 0.2,
+            "maximum_skewness_at_most": 0.75,
+            "exit_aspect_proxy_p95_at_most": 2.5,
+            "interface_area_ratio_p95_at_most": 2.0
+          },
+          "passed": true,
+          "note": "Exit shape proxy is shared edge length squared / last inflation cell area; fan/merged membership remains reconstructed."
+        }
+      },
+      "timing_seconds": 12.707056100014597,
+      "cells": 13031
+    },
+    {
+      "label": "Medium",
+      "resolution_scale": 1.6469900202317995,
+      "effective_refinement": 1.380382635280375,
+      "target_size_mm": 15.551295126406266,
+      "first_height_mm": 0.12441036101125014,
+      "validation": {
+        "minimum_scaled_jacobian": 0.3200170945964984,
+        "connected_fluid_regions": 1,
+        "euler_characteristic": -1,
+        "expected_euler_characteristic": -1,
+        "periodic_node_pairs": 263,
+        "periodic_max_error_mm": 5.859285502108464e-14,
+        "maximum_relative_first_height_error": 7.131066128596153e-06,
+        "wall_inflation_coverage": {
+          "main_blade": 1.0,
+          "splitter": 1.0
+        },
+        "concave_cells": 0,
+        "passed": true,
+        "refinement_within_target_tolerance": true,
+        "transition_quality": {
+          "measured": {
+            "exit_aspect_proxy_p95": 2.0746771115904634,
+            "interface_core_skewness_p95": 0.494633705490839,
+            "interface_area_ratio_p95": 1.7317955043458646,
+            "minimum_scaled_jacobian": 0.3200170945964984,
+            "maximum_skewness": 0.6114183766714989
+          },
+          "review_targets": {
+            "minimum_scaled_jacobian_at_least": 0.2,
+            "maximum_skewness_at_most": 0.75,
+            "exit_aspect_proxy_p95_at_most": 2.5,
+            "interface_area_ratio_p95_at_most": 2.0
+          },
+          "passed": true,
+          "note": "Exit shape proxy is shared edge length squared / last inflation cell area; fan/merged membership remains reconstructed."
+        }
+      },
+      "timing_seconds": 25.115942000003997,
+      "cells": 24830
+    },
+    {
+      "label": "Fine",
+      "resolution_scale": 2.480125590416893,
+      "effective_refinement": 1.4265900188056624,
+      "target_size_mm": 10.327230191018348,
+      "first_height_mm": 0.08261784152814679,
+      "validation": {
+        "minimum_scaled_jacobian": 0.20540829909835617,
+        "connected_fluid_regions": 1,
+        "euler_characteristic": -1,
+        "expected_euler_characteristic": -1,
+        "periodic_node_pairs": 311,
+        "periodic_max_error_mm": 7.105427357601002e-14,
+        "maximum_relative_first_height_error": 3.1548348328191977e-06,
+        "wall_inflation_coverage": {
+          "main_blade": 1.0,
+          "splitter": 1.0
+        },
+        "concave_cells": 0,
+        "passed": true,
+        "refinement_within_target_tolerance": true,
+        "transition_quality": {
+          "measured": {
+            "exit_aspect_proxy_p95": 2.0886715560954587,
+            "interface_core_skewness_p95": 0.520331811000409,
+            "interface_area_ratio_p95": 1.7474017888638667,
+            "minimum_scaled_jacobian": 0.20540829909835617,
+            "maximum_skewness": 0.6652153370447665
+          },
+          "review_targets": {
+            "minimum_scaled_jacobian_at_least": 0.2,
+            "maximum_skewness_at_most": 0.75,
+            "exit_aspect_proxy_p95_at_most": 2.5,
+            "interface_area_ratio_p95_at_most": 2.0
+          },
+          "passed": true,
+          "note": "Exit shape proxy is shared edge length squared / last inflation cell area; fan/merged membership remains reconstructed."
+        }
+      },
+      "timing_seconds": 38.19710119999945,
+      "cells": 50533
+    }
+  ],
+  "report_sha256": "afaebcdd8c5788d3d05d2391717fa32507e6e04f64da76c821e2be52bb6f1033",
+  "file_sha256": {
+    "geometry/main_blade.stl": "c6e777e8000dfbbaaf23fdcf58f538b7e152de89263b6ef8148079d39ab22487",
+    "geometry/splitter.stl": "74ca872d72ef7ec5f99492568920d531254269c416edef546b1be6bb463d91a8",
+    "geometry/surfaces.npz": "39ac1798538cde630e0fe51cd4f5a30adf041f2d82b740e543b23a8c93d50c4b",
+    "level_0/cell_data.npz": "f24649cd9b5f12708f827ca6e0d86164b24db12c4d81bb3bb44d248591e0939b",
+    "level_0/passage.msh": "f3d8a9a18b23c73b06b364a825419e8352baa1b67dc5539f2732fec5321dd7d5",
+    "level_0/report.json": "395232eec1b3c8f931dd13c951c7f7db5c0c2937e2cee1d7f7953900b399ebdb",
+    "level_0/section.npz": "5f4b681b0a1b531ef9575b41b12b25ebd8d545e8868a42ef88576174203083a6",
+    "level_1/cell_data.npz": "8c7f72370e3ef8298ff05ac75e99d68926daa3475192c80b9577a7085cfed29b",
+    "level_1/passage.msh": "f9963b78141421bbc7653a846a95b5aca55855ae18583d69fdb722ab2fa97677",
+    "level_1/report.json": "82e28e4d9359e6a3a58605f8850aff9e4d336e80c194c847cac33fb5ad4b5d54",
+    "level_1/section.npz": "a5a80d1f1a4141e5be25f0784145b963b0fe3557df74060deb3a209ede8eb7f1",
+    "level_2/cell_data.npz": "e8317baf6f288ff3a33127a3f6d252bb5c69fd93ed9b9866d047512be4bcd08d",
+    "level_2/passage.msh": "8e6cdf740563a9aa982755c5f4e8d97dbc1c8aed63c28f3926c2e285b376b2b4",
+    "level_2/report.json": "31f375d62cad30433260d5dbfefe1f3410f119c3bb2cc750c2f78cab23913aa7",
+    "level_2/section.npz": "2e45fcf4b8a6221f7701db645e0ece8d495c77acc302dc7b05edcfe1b28ff9bb",
+    "source_case.yaml": "2f33202530d6fc9da7950636edf0e75548d774e7f332d7e43363a72241ef9ecd"
+  }
+}

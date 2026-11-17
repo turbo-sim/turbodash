@@ -94,6 +94,8 @@ def create_app(initial_config=None):
         dcc.Store(id="wall-commit"),
         dcc.Store(id="impeller-stl-request"),
         dcc.Store(id="impeller-stl-result"),
+        dcc.Store(id="impeller-turbogrid-request"),
+        dcc.Store(id="impeller-turbogrid-result"),
     ]
     app.layout = layout.build_layout(
         config,
@@ -378,6 +380,40 @@ def create_app(initial_config=None):
         ClientsideFunction(namespace="impeller", function_name="completeStl"),
         Output("impeller-stl-download", "data"),
         Input("impeller-stl-result", "data"),
+        State("impeller-accepted", "data"),
+        State("impeller-revision", "data"),
+        prevent_initial_call=True,
+    )
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="impellerTurboGrid", function_name="disabled"),
+        Output("impeller-turbogrid-download-button", "disabled"),
+        Input("impeller-accepted", "data"),
+        Input("impeller-revision", "data"),
+    )
+    app.clientside_callback(
+        ClientsideFunction(namespace="impellerTurboGrid", function_name="request"),
+        Output("impeller-turbogrid-request", "data"),
+        Input("impeller-turbogrid-download-button", "n_clicks"),
+        State("impeller-accepted", "data"),
+        State("impeller-revision", "data"),
+        prevent_initial_call=True,
+    )
+
+    @app.callback(
+        Output("impeller-turbogrid-result", "data"),
+        Input("impeller-turbogrid-request", "data"),
+        prevent_initial_call=True,
+    )
+    def export_turbogrid(request):
+        if not request:
+            raise PreventUpdate
+        return model.turbogrid_export_packet(request)
+
+    app.clientside_callback(
+        ClientsideFunction(namespace="impellerTurboGrid", function_name="complete"),
+        Output("impeller-turbogrid-download", "data"),
+        Input("impeller-turbogrid-result", "data"),
         State("impeller-accepted", "data"),
         State("impeller-revision", "data"),
         prevent_initial_call=True,

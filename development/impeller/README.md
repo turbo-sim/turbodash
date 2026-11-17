@@ -86,6 +86,10 @@ The [example provenance](examples/README.md), [approved geometry brief](impeller
 
 ## Python API and exports
 
+**Download TurboGrid ZIP**, beside **Download full STL** in the geometry view, exports the current design for meshing in Ansys TurboGrid. The ZIP contains `BladeGen.inf`, `hub.curve`, `shroud.curve` and `profile.curve`, together with the source YAML and metadata. Main blades and enabled splitters form one repeating blade set, with the main blade count defining the pitch. The curves use millimetres and an X rotation axis, matching the turbine export convention. The coordinate conversion is $(X,Y,Z)=1000(z,x,y)$ from the app's metre coordinates.
+
+The export evaluates eleven sections from 1% to 99% span and preserves each section's angle, thickness and rake. Hub and shroud follow the full curved channel with tangent extensions of 10% of each wall's length, with a 2 mm minimum at either end. Extract the ZIP and select **File → Load TurboGrid Init File** to load `BladeGen.inf`. Set the inlet/outlet locations, tip clearance, topology and mesh resolution in TurboGrid. The file layout follows the documented BladeGen import format and the official Ansys tandem-blade example. [Ansys import documentation](https://ansyshelp.ansys.com/public/Views/Secured/corp/v251/en/tg_user/i235014657565407836423.html), [Ansys tandem-blade example](https://ansyshelp.ansys.com/public/Views/Secured/corp/v242/en/tg_tutr/i5634535.html)
+
 Use YAML saved from the app to reproduce an edited design:
 
 ```python

@@ -345,3 +345,42 @@ def stl_export_packet(request):
         RuntimeError,
     ) as error:
         return {**packet, "valid": False, "error": str(error)}
+
+
+def turbogrid_export_packet(request):
+    """Export the accepted geometry and return its identity with every result."""
+    from turbodash.io.turbogrid_impeller import export_impeller_turbogrid_zip
+
+    packet = {
+        name: request.get(name) for name in ("request_id", "revision", "fingerprint")
+    }
+    try:
+        config = normalize_config(request["config"])
+        if config_fingerprint(config) != packet["fingerprint"]:
+            raise ValueError(
+                "The accepted geometry changed; rebuild before exporting TurboGrid."
+            )
+        geometry = validate_config(config)
+        if geometry.fingerprint != packet["fingerprint"]:
+            raise ValueError("Resolve the geometry controls before exporting TurboGrid.")
+        archive = export_impeller_turbogrid_zip(geometry)
+        return {
+            **packet,
+            "valid": True,
+            "download": {
+                "content": base64.b64encode(archive).decode("ascii"),
+                "filename": f"impeller_turbogrid_{geometry.fingerprint[:12]}.zip",
+                "type": "application/zip",
+                "base64": True,
+            },
+        }
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        OverflowError,
+        OSError,
+        RuntimeError,
+    ) as error:
+        return {**packet, "valid": False, "error": str(error)}

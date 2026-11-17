@@ -147,6 +147,7 @@ def build_layout(
             *(stores or []),
             dcc.Download(id="impeller-yaml-download"),
             dcc.Download(id="impeller-stl-download"),
+            dcc.Download(id="impeller-turbogrid-download"),
             html.Div(id="impeller-tooltip", role="tooltip", style={"display": "none"}),
             html.Header(
                 [
@@ -279,6 +280,19 @@ def build_layout(
                                             html.Div(
                                                 "",
                                                 id="impeller-stl-status",
+                                                role="status",
+                                                className="impeller-operation-status",
+                                            ),
+                                            html.Button(
+                                                "Download TurboGrid ZIP",
+                                                id="impeller-turbogrid-download-button",
+                                                disabled=True,
+                                                type="button",
+                                                title="Export blade, optional splitter, hub and shroud curves for meshing in Ansys TurboGrid.",
+                                            ),
+                                            html.Div(
+                                                "",
+                                                id="impeller-turbogrid-status",
                                                 role="status",
                                                 className="impeller-operation-status",
                                             ),

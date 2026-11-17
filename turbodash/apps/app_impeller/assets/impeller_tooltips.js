@@ -42,6 +42,7 @@
     const current=accepted && accepted.revision===(window.__impellerDraftRevision ?? accepted.revision);
     dc.set_props('impeller-yaml-download-button',{disabled:pending || !current || !!event.detail?.error});
     dc.set_props('impeller-stl-download-button',{disabled:pending || !current || !!window.__impellerStlBusy || !!event.detail?.error});
+    dc.set_props('impeller-turbogrid-download-button',{disabled:pending || !current || !!window.__impellerTurboGridBusy || !!event.detail?.error});
     if(pending) dc.set_props('impeller-status',{children:'Updating wall geometry…'});
     else if(event.detail?.error) dc.set_props('impeller-status',{children:'Wall edit rejected — showing last valid geometry'});
     else if(current) dc.set_props('impeller-status',{children:'Geometry up to date'});

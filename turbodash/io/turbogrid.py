@@ -23,9 +23,12 @@ def _profile_curve(sections, row):
             f"{angle_label}_out={section['angle_out_deg']:.6f}\n"
         )
         points = section["points"]
-        trailing_index = int(np.argmax(points[:, 0]))
+        leading_index = section.get("leading_index", 0)
+        trailing_index = section.get("trailing_index")
+        if trailing_index is None:
+            trailing_index = int(np.argmax(points[:, 0]))
         for point_index, (axial, radial_y, radial_z) in enumerate(points):
-            marker = " le" if point_index == 0 else " te" if point_index == trailing_index else ""
+            marker = " le" if point_index == leading_index else " te" if point_index == trailing_index else ""
             stream.write(
                 f"{1000.0 * axial:.12e} {1000.0 * radial_y:.12e} "
                 f"{1000.0 * radial_z:.12e}{marker}\n"
@@ -185,7 +188,11 @@ def build_turbogrid_files(
 
 def export_turbogrid_zip(results, **options):
     """Return ZIP bytes suitable for a Dash download, without temporary files."""
-    files = build_turbogrid_files(results, **options)
+    return _zip_files(build_turbogrid_files(results, **options))
+
+
+def _zip_files(files):
+    """Package the text import files without touching the filesystem."""
     buffer = BytesIO()
     with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
         for filename, contents in files.items():

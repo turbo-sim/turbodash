@@ -30,13 +30,15 @@ CACHE_ROOT = Path(tempfile.gettempdir()) / "turbodash_mesh_jobs"
 RETENTION_SECONDS = 24 * 60 * 60
 JOB_TIMEOUT_SECONDS = 30 * 60
 MAX_ACTIVE_JOBS = 2
+IMPELLER_MESH_REVISION = "meridional-cgns-v3"
 _PROCESSES = {}
 
 
 def fingerprint(results, stage_index=0, row="stator", options=None):
     """Identify the complete solved design and requested mesh settings."""
     payload = json.dumps(
-        [results, stage_index, row, options or {}], sort_keys=True,
+        [results, stage_index, row, options or {}]
+        + ([IMPELLER_MESH_REVISION] if row == "impeller" else []), sort_keys=True,
         separators=(",", ":"), default=json_default,
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -61,7 +63,16 @@ def _write_json(path, value):
 def _read_mapping(path):
     """Treat malformed cache records as unavailable artifacts, not server errors."""
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        for attempt in range(21):
+            try:
+                value = json.loads(path.read_text(encoding="utf-8"))
+                break
+            except PermissionError:
+                # Atomic publication can briefly deny readers on Windows.
+                # Match the writer's retry window without hiding bad records.
+                if attempt == 20:
+                    raise
+                time.sleep(0.05)
     except (OSError, ValueError) as exc:
         raise ValueError("Mesh artifacts are unavailable. Generate a new mesh.") from exc
     if not isinstance(value, dict):
@@ -124,6 +135,8 @@ def _cleanup():
     root = CACHE_ROOT.resolve()
     if not root.exists():
         return
+    from turbodash.meshing.reference_cache import cleanup as cleanup_references
+    cleanup_references(root / "_impeller_references", retention_seconds=RETENTION_SECONDS)
     for item in root.iterdir():
         if not re.fullmatch(r"[a-f0-9]{32}", item.name) or not item.is_dir():
             continue
@@ -384,6 +397,7 @@ def _run_worker(request_path):
                 folder,
                 options=request["options"],
                 progress=progress,
+                reference_cache=CACHE_ROOT / "_impeller_references",
             )
         else:
             from turbodash.meshing.turbomoc import generate_mesh

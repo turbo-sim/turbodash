@@ -138,7 +138,10 @@ def build_layout(
     *,
     stores=None,
     meshing_layout=None,
+    meshing_controls=None,
 ):
+    geometry_controls = sidebar(config)
+    geometry_controls.id = "impeller-geometry-controls"
     return html.Div(
         [
             *(stores or []),
@@ -175,7 +178,8 @@ def build_layout(
             ),
             html.Div(
                 [
-                    sidebar(config),
+                    geometry_controls,
+                    *([meshing_controls] if meshing_controls is not None else []),
                     html.Main(
                         [
                             html.Div(
@@ -186,7 +190,10 @@ def build_layout(
                                                 "CENTRIFUGAL IMPELLER",
                                                 className="impeller-eyebrow",
                                             ),
-                                            html.H1("Shape the channel and blade"),
+                                            html.H1(
+                                                "Shape the channel and blade",
+                                                id="impeller-workbench-title",
+                                            ),
                                         ]
                                     ),
                                     html.Div(
@@ -202,9 +209,6 @@ def build_layout(
                                 id="impeller-error",
                                 role="alert",
                                 className="impeller-error",
-                            ),
-                            html.Div(
-                                id="impeller-metrics", className="impeller-metrics"
                             ),
                             dcc.Tabs(
                                 id="impeller-workbench-tab",

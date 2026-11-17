@@ -40,6 +40,9 @@ def test_splitter_controls_are_global_and_length_appears_only_when_enabled():
         assert len(inputs) == 1
         assert inputs[0].disabled is not enabled
         assert inputs[0].value == 0.7
+        total = next(item for item in components
+                     if getattr(item, "id", None) == "impeller-exit-blade-count")
+        assert total.children == str(config["blade_count"] * (2 if enabled else 1))
 
 
 def test_blade_view_initial_count_includes_main_and_splitter_blades():

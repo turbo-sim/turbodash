@@ -1,8 +1,10 @@
 .impeller-meshing { min-width: 0; }
-.impeller-workbench-tabs { margin: 6px 0 18px; border-bottom: 1px solid #cfdee5; }
-.impeller-workbench-tabs .tab { flex: 0 1 200px !important; height: 42px; box-sizing: border-box; padding: 11px 22px !important; border: 0 !important; border-bottom: 2px solid transparent !important; color: #607b8b !important; background: transparent !important; font-size: 13px; font-weight: 600; }
-.impeller-workbench-tabs .tab:hover { color: #176b89 !important; background: #f2f7f9 !important; }
-.impeller-workbench-tabs .tab--selected { border-bottom-color: #176b89 !important; color: #176b89 !important; background: #edf5f7 !important; }
+.impeller-workbench-tabs { display: flex !important; flex-direction: row !important; gap: 6px; width: 420px; max-width: 100%; margin: 6px 0 20px; padding: 5px; border: 1px solid #bdcfd9; border-radius: 9px; background: #e2ebf0; }
+.impeller-workbench-tabs .tab { display: flex; align-items: center; justify-content: center; flex: 1 1 0 !important; min-width: 0; height: 44px; box-sizing: border-box; padding: 10px 22px !important; border: 1px solid #bdcfd9 !important; border-radius: 6px; color: #345563 !important; background: #fff !important; font-size: 15px; font-weight: 650; cursor: pointer; }
+.impeller-workbench-tabs .tab:hover { color: #125770 !important; background: #f0f8fb !important; border-color: #72a0b4 !important; }
+.impeller-workbench-tabs .tab--selected { border-color: #176b89 !important; color: #fff !important; background: #176b89 !important; box-shadow: 0 2px 4px #17374624; }
+.impeller-workbench-tabs .tab--selected:hover { background: #125770 !important; color: #fff !important; }
+.impeller-workbench-tabs .tab:focus-visible { outline: 2px solid #176b89; outline-offset: 2px; }
 .impeller-mesh-settings { padding: 18px 22px; margin-bottom: 18px; }
 .impeller-mesh-settings .impeller-heading { margin-bottom: 18px; }
 .impeller-mesh-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; }
@@ -66,6 +68,54 @@
 }
 
 @media (max-width: 600px) {
-  .impeller-workbench-tabs { display: flex !important; flex-direction: row !important; height: 42px; }
+  .impeller-workbench-tabs { width: 100%; }
   .impeller-workbench-tabs .tab { flex: 1 1 0 !important; min-width: 0; }
+}
+
+/* Match the geometry inspector: fixed task navigation and actions, scrolling fields. */
+#impeller-meshing-controls {
+  display: flex; flex-direction: column; height: calc(100vh - 54px);
+  position: sticky; top: 0; align-self: flex-start; padding: 0; margin: 0;
+  overflow: hidden; background: #eef3f5;
+}
+.impeller-mesh-sidebar-top { flex: 0 0 auto; padding: 14px 12px 10px; border-bottom: 1px solid #ccd8df; }
+.impeller-mesh-sidebar-top h2 { font-size: 16px; margin: 0 2px 10px; letter-spacing: -.2px; }
+.impeller-mesh-section-tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2px; padding: 3px; border: 1px solid #cad8df; border-radius: 6px; background: #e2eaee; }
+.impeller-mesh-section-tabs label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 33px; padding: 5px 3px; margin: 0; border-radius: 4px; color: #536c79; font: 600 11px 'Segoe UI',sans-serif; cursor: pointer; white-space: nowrap; }
+.impeller-mesh-section-tabs input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.impeller-mesh-section-tabs label:has(input:checked) { background: white; color: #176b89; box-shadow: 0 1px 3px #17374619; }
+.impeller-mesh-section-tabs label:has(input:focus-visible) { outline: 2px solid #176b89; outline-offset: 1px; }
+.impeller-mesh-sidebar-content { flex: 1 1 auto; min-height: 0; padding: 12px 12px 18px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.impeller-mesh-control-group { margin: 0 0 10px; border: 1px solid #cbd8df; border-radius: 6px; background: white; }
+.impeller-mesh-control-group > summary { padding: 10px 11px; font-size: 12px; font-weight: 600; color: #345563; cursor: pointer; background: #f8fbfc; border-radius: 6px; }
+.impeller-mesh-control-group[open] > summary { border-bottom: 1px solid #dce5ea; border-radius: 6px 6px 0 0; }
+.impeller-mesh-group-body { padding: 2px 10px; }
+#impeller-meshing-controls .impeller-mesh-field { display: grid; grid-template-columns: minmax(0,1fr) 91px; align-items: center; gap: 8px; padding: 8px 0; }
+#impeller-meshing-controls .impeller-mesh-field > label { font-size: 12px; font-weight: 400; line-height: 1.4; margin: 0; }
+#impeller-meshing-controls .impeller-mesh-field > input { height: 31px; padding: 4px 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+#impeller-meshing-controls .impeller-mesh-field:has(.dash-dropdown) { display: block; }
+#impeller-meshing-controls .impeller-mesh-field:has(.dash-dropdown) > label { margin-bottom: 7px; }
+#impeller-meshing-controls .Select-menu-outer { z-index: 20; }
+#impeller-mesh-deformation_method .Select-control { min-height: 48px; }
+#impeller-mesh-deformation_method .Select-value { display: flex; align-items: center; padding-right: 30px; white-space: normal; line-height: 18px; }
+#impeller-mesh-deformation_method .Select-value-label { white-space: normal; }
+#impeller-meshing-controls #impeller-mesh-shroud-settings { margin-top: 0; }
+.impeller-mesh-check { padding: 8px 0; font-size: 12px; line-height: 1.5; }
+.impeller-mesh-check label { display: flex !important; align-items: baseline; gap: 7px; margin: 0; cursor: pointer; }
+.impeller-mesh-check input { flex: 0 0 auto; margin: 0; accent-color: #176b89; }
+.impeller-mesh-advanced-toggle { width:100%; margin:2px 0 12px; padding:8px 10px; border:1px solid #c5d5de; border-radius:5px; background:#f8fbfc; color:#176b89; font:12px 'Segoe UI',sans-serif; cursor:pointer; }
+.impeller-mesh-advanced-toggle[aria-expanded=true] { background:#e3eff4; border-color:#a9c3d0; }
+.impeller-mesh-advanced-options[hidden] { display:none !important; }
+.impeller-mesh-sidebar-footer { flex: 0 0 auto; padding: 12px; border-top: 1px solid #ccd8df; background: #eef3f5; }
+.impeller-mesh-sidebar-footer .impeller-mesh-actions { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px; margin: 0 0 10px; }
+.impeller-mesh-sidebar-footer button { font-size: 12px; padding: 7px 10px; }
+#impeller-mesh-download-button { grid-column: 1 / -1; }
+.impeller-mesh-sidebar-footer #impeller-mesh-status-text { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.impeller-mesh-sidebar-footer #impeller-mesh-progress { margin-top: 8px; }
+.impeller-mesh-results { padding: 12px 16px; margin: 0 0 14px; }
+.impeller-mesh-results > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.impeller-mesh-results:has(.impeller-mesh-summary:empty) { display: none; }
+@media (max-width: 700px) {
+  #impeller-meshing-controls { flex: none; position: relative; height: auto; width: 100%; }
+  .impeller-mesh-sidebar-content { flex: 0 0 auto; max-height: min(60vh,500px); min-height: 180px; }
 }

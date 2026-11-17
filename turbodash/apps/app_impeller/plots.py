@@ -4,7 +4,6 @@ from numbers import Real
 from types import SimpleNamespace
 
 import numpy as np
-from dash import html
 from scipy.special import expit
 
 from turbodash.geometry.blade_parametrization.thickness_models import (
@@ -205,42 +204,6 @@ def angle_editor_metadata(geometry):
             **_coordinates(section, u * section.mapping.prime_length),
         }
     return {"sections": descriptors(geometry.config), "maps": maps}
-
-
-def metric_cards(geometry):
-    rake = geometry.diagnostics["rake"]
-    lean = np.degrees(geometry.sections[-1].theta[0] - geometry.sections[0].theta[0])
-    requested = rake["target_angle_deg"]
-    items = [
-        ("Main blades", str(geometry.blade_count), "One repeated blade family"),
-        (
-            "Exit rake",
-            "Free" if requested is None else f"{requested:g}°",
-            (
-                "Prescribed trailing-edge angle"
-                if requested is not None
-                else "Result of the section wraps"
-            ),
-        ),
-        (
-            "Leading-edge azimuth shift",
-            f"{lean:+.2f}°",
-            "Shroud relative to hub; not local lean",
-        ),
-        (
-            "Thickness residual",
-            f"{100*geometry.diagnostics['maximum_relative_thickness_error']:.4f}%",
-            "Maximum sampled paired-distance error",
-        ),
-    ]
-    return [
-        html.Div(
-            [html.Span(label), html.Strong(value)],
-            title=detail,
-            className="impeller-metric",
-        )
-        for label, value, detail in items
-    ]
 
 
 def _profile_span(span):

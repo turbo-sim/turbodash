@@ -100,7 +100,8 @@ def create_app(initial_config=None):
         wall_layout,
         viewer.viewer_layout(app),
         stores=stores,
-        meshing_layout=meshing_view.build_layout(config),
+        meshing_layout=meshing_view.build_layout(config, include_controls=False),
+        meshing_controls=meshing_view.build_sidebar(config),
     )
     meshing.register(app)
     numbers = {"type": "impeller-number", "path": ALL}
@@ -199,16 +200,17 @@ def create_app(initial_config=None):
 
     app.clientside_callback(
         """function(config, value) {
-            if (!config) return Array(4).fill(window.dash_clientside.no_update);
+            if (!config) return Array(5).fill(window.dash_clientside.no_update);
             const total = Math.max(1, Math.round(config.blade_count || 1))
               * (config.construction?.splitters ? 2 : 1);
             const shown = Math.min(total, Math.max(1, Math.round(value || 1)));
-            return [total, shown, total === 1, shown + ' of ' + total];
+            return [total, shown, total === 1, shown + ' of ' + total, String(total)];
         }""",
         Output("impeller-profile-blades", "max"),
         Output("impeller-profile-blades", "value"),
         Output("impeller-profile-blades", "disabled"),
         Output("impeller-profile-blades-value", "children"),
+        Output("impeller-exit-blade-count", "children"),
         Input("draft-config", "data"),
         State("impeller-profile-blades", "value"),
     )
@@ -235,7 +237,6 @@ def create_app(initial_config=None):
     app.clientside_callback(
         ClientsideFunction(namespace="impeller", function_name="accept"),
         Output("impeller-plot-data", "data"),
-        Output("impeller-metrics", "children"),
         Output("impeller-accepted", "data"),
         Output("impeller-status", "children"),
         Output("impeller-error", "children"),
@@ -395,7 +396,9 @@ def create_app(initial_config=None):
 <li><a href="/_impeller/docs/blade_construction.md">Construction of the 3D blades (Markdown)</a></li>
 <li><a href="/_impeller/docs/disk_backface_parametrization.md">Disk backface parametrization (Markdown)</a></li>
 <li><a href="/_impeller/docs/meshing.md">Passage mesh controls (Markdown)</a></li>
+<li><a href="/_impeller/docs/potential_assisted_meshing.md">Controlled generation and potential-assisted meshing (Markdown)</a></li>
 <li><a href="/_impeller/docs/endwall_inflation.md">Physical endwall inflation (Markdown)</a></li>
+<li><a href="/_impeller/docs/cutoff_trailing_edge_meshing.md">Cut-off trailing-edge meshing with images (Markdown)</a></li>
 <li><a href="/_impeller/README.md">Workflow and controls (Markdown)</a></li></ul>
 <p>Select a design menu, hub or shroud section, and its parametrization. Type descriptive inputs or drag linked handles in the Three.js plots. Peak thickness uses left-drag; maximum location uses right-drag or Alt-left-drag. Thickness can be specified in millimetres or ratios to meridional blade length. Python previews the edited curve during dragging; the rest of the geometry rebuilds after release. The blade view offers coordinate charts, Cartesian projections and a displayed-blade count.</p></body></html>""",
             mimetype="text/html",
@@ -414,6 +417,8 @@ def create_app(initial_config=None):
             "disk_backface_parametrization.md",
             "meshing.md",
             "endwall_inflation.md",
+            "cutoff_trailing_edge_meshing.md",
+            "potential_assisted_meshing.md",
         }:
             abort(404)
         path = model.DEFAULT_CASE.parents[1] / "docs" / filename

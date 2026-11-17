@@ -286,7 +286,7 @@ def test_default_app_selects_four_point_bezier():
     assert selector.value == "cubic_bezier"
 
 
-def test_task_inspector_keeps_main_blade_count_visible_before_categories(geometry):
+def test_task_inspector_keeps_blade_count_inside_its_category(geometry):
     sidebar = controls.sidebar(geometry.config)
     top = sidebar.children[0]
     assert top.className == "impeller-inspector-top"
@@ -297,15 +297,16 @@ def test_task_inspector_keeps_main_blade_count_visible_before_categories(geometr
         if isinstance(getattr(node, "id", None), dict)
         and node.id.get("type") == "impeller-number"
     ]
-    assert numeric_paths == ["blade_count", "construction.splitter_length_fraction"]
+    assert numeric_paths == []
     tab_buttons = [node for node in top_nodes if getattr(node, "role", None) == "tab"]
     assert [
         node.to_plotly_json()["props"]["data-inspector-tab"] for node in tab_buttons
-    ] == ["channel", "angles", "thickness", "row"]
+    ] == ["blades", "channel", "angles", "thickness", "row"]
     panels = [
         node for node in walk(sidebar) if getattr(node, "role", None) == "tabpanel"
     ]
     assert [node.id for node in panels] == [
+        "impeller-inspector-blades",
         "impeller-inspector-channel",
         "impeller-inspector-angles",
         "impeller-inspector-thickness",
@@ -314,8 +315,12 @@ def test_task_inspector_keeps_main_blade_count_visible_before_categories(geometr
     for panel, tab in zip(panels, tab_buttons):
         assert panel.to_plotly_json()["props"]["aria-labelledby"] == tab.id
         assert tab.to_plotly_json()["props"]["aria-controls"] == panel.id
-    assert panels[0].style["display"] == "block"
-    assert all(panel.style["display"] == "none" for panel in panels[1:])
+    for panel in panels:
+        assert panel.style["display"] == ("block" if panel.id.endswith("-channel") else "none")
+    blade_paths = [node.id["path"] for node in walk(panels[0])
+                   if isinstance(getattr(node, "id", None), dict)
+                   and node.id.get("type") == "impeller-number"]
+    assert blade_paths == ["blade_count", "construction.splitter_length_fraction"]
 
 
 def test_single_column_inspector_preserves_independent_hub_shroud_inputs(geometry):

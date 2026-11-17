@@ -426,7 +426,7 @@ for _path, _spec in FIELD_SPECS.items():
             )
 FIELD_SPECS["blade_count"][
     "help"
-] = "Number of equally spaced main blades in the full impeller row. The profile plot shows three adjacent blades with circumferential pitch 2π divided by this count."
+] = "Number of equally spaced full-length main blades. The splitter toggle halves this count with ceiling when enabled and doubles it when disabled, preserving even exit blade totals."
 FIELD_SPECS["rake.angle_deg"][
     "help"
 ] = "Prescribed trailing-edge rake from hub toward shroud. Zero aligns trailing-edge azimuths; a signed nonzero value sets their circumferential slope relative to the meridional trailing-edge direction."
@@ -1210,9 +1210,45 @@ def _row_panel(config):
     ]
 
 
+def _blade_row_panel(config):
+    splitters = config.get("construction", {}).get("splitters", False)
+    return [
+        _inspector_section(
+            "Blade count and splitters",
+            [
+                field("blade_count", config),
+                dcc.Checklist(
+                    id="impeller-include-splitters",
+                    options=[{"label": "Include splitter blades", "value": "enabled"}],
+                    value=["enabled"] if splitters else [],
+                    className="impeller-splitter-toggle",
+                    labelStyle={"display": "flex"},
+                ),
+                html.Div(
+                    field("construction.splitter_length_fraction", config),
+                    id="impeller-splitter-length-controls",
+                    style={"display": "block" if splitters else "none"},
+                ),
+                html.Div(
+                    [
+                        html.Span("Blades at exit"),
+                        html.Output(
+                            str(config["blade_count"] * (2 if splitters else 1)),
+                            id="impeller-exit-blade-count",
+                        ),
+                    ],
+                    className="impeller-exit-count",
+                    title="Main blades plus splitters. The splitter toggle preserves this total by halving or doubling the main blade count. Odd totals round up to the next even number when splitters are enabled.",
+                ),
+            ],
+        ),
+    ]
+
+
 def sidebar(config):
     """Single-column task inspector with independently selected blade sections."""
     tabs = (
+        ("blades", "Blade count and splitters"),
         ("channel", "Meridional channel shape"),
         ("angles", "Angle distribution"),
         ("thickness", "Thickness distribution"),
@@ -1240,38 +1276,6 @@ def sidebar(config):
                     html.Button("Reset example", id="impeller-reset", type="button"),
                 ],
                 className="td-blade-actions impeller-file-actions",
-            ),
-            html.Div(
-                [
-                    field("blade_count", config),
-                    dcc.Checklist(
-                        id="impeller-include-splitters",
-                        options=[
-                            {"label": "Include splitter blades", "value": "enabled"}
-                        ],
-                        value=(
-                            ["enabled"]
-                            if config.get("construction", {}).get("splitters", False)
-                            else []
-                        ),
-                        className="impeller-splitter-toggle",
-                        labelStyle={"display": "flex"},
-                    ),
-                    html.Div(
-                        field("construction.splitter_length_fraction", config),
-                        id="impeller-splitter-length-controls",
-                        style={
-                            "display": (
-                                "block"
-                                if config.get("construction", {}).get(
-                                    "splitters", False
-                                )
-                                else "none"
-                            )
-                        },
-                    ),
-                ],
-                className="impeller-primary-field",
             ),
             html.Div(
                 [
@@ -1327,6 +1331,7 @@ def sidebar(config):
             style={"display": "block" if name == "channel" else "none"},
         )
         for name, builder in (
+            ("blades", _blade_row_panel),
             ("channel", _channel_panel),
             ("angles", _angles_panel),
             ("thickness", _thickness_panel),

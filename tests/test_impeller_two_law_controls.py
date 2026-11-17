@@ -31,11 +31,24 @@ def test_only_two_angle_and_thickness_choices_are_offered():
         "denton",
     ]
     assert by_id["impeller-thickness-family"].value == "naca"
-    assert by_id["impeller-naca-trailing-edge-shape"].value == "cut_off"
+    assert by_id["impeller-naca-trailing-edge-shape"].value == "rounded"
     assert not any(
         spec.get("angle_family") == "cubic_bezier"
         for spec in controls.FIELD_SPECS.values()
     )
+
+
+def test_loading_a_cutoff_design_retains_its_finish(tmp_path):
+    import yaml
+
+    config = model.default_config()
+    for section in config["sections"]:
+        section["thickness"]["trailing_edge_shape"] = "cut_off"
+    saved = tmp_path / "cutoff.yaml"
+    saved.write_text(yaml.safe_dump(config), encoding="utf-8")
+    loaded = model.default_config(saved)
+    assert all(section["thickness"]["trailing_edge_shape"] == "cut_off"
+               for section in loaded["sections"])
 
 
 def test_naca_has_four_basic_numbers_and_an_advanced_wedge():

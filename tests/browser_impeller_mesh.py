@@ -61,7 +61,11 @@ def main():
     assert Path(app_module.__file__).resolve().is_relative_to(repo)
     assert mesh_jobs.CACHE_ROOT.resolve().is_relative_to(private_temp)
     output = {"repository": str(repo), "checks": [], "errors": [], "screenshots": [], "network": []}
-    app = app_module.create_app(model.default_config())
+    config = model.default_config()
+    # Exercise the cut-off cap treatment independently of the app's default.
+    for section in config["sections"]:
+        section["thickness"]["trailing_edge_shape"] = "cut_off"
+    app = app_module.create_app(config)
 
     class QuietHandler(WSGIRequestHandler):
         def log_request(self, *args, **kwargs):
@@ -145,6 +149,7 @@ def main():
             assert not any("plotly" in url.lower() and ".js" in url.lower() for url in output["network"])
             assert not page.locator("#impeller-mesh-blade_size_mm").count()
             assert not page.locator("#impeller-mesh-inflation_thickness_mm").count()
+            assert page.locator("#impeller-mesh-cutoff_resolution").input_value() == "8"
             check("new derived meshing controls; no Plotly scripts, graph elements or empty mesh contexts")
             page.locator("#impeller-mesh-generate").click()
             print("Waiting for the actual Gmsh reference mesh...", flush=True)
@@ -152,6 +157,10 @@ def main():
             folder = max(mesh_jobs.CACHE_ROOT.glob("*/identity.json"), key=lambda path: path.stat().st_mtime_ns).parent
             identity = json.loads((folder / "identity.json").read_text(encoding="utf-8"))
             section, design = load_section(folder)
+            feature = json.loads((folder / "reference_summary.json").read_text())["core_transition"]["cutoff_transition"]
+            assert feature["cap_elements"] >= 8
+            assert feature["first_ring_nodes_fixed"] and not feature["connectivity_changed"]
+            output["cutoff_transition"] = feature
             cells = sum(len(values) for values in section["cells"].values())
             record = page.evaluate("""()=>{
               const p=window.__impellerMeshPlots.plots.profile;

@@ -219,6 +219,8 @@ The [Denton study](../../blade_parametrization/parametrization_thickness/README.
 
 Each span-control section stores its law in `thickness.family`. Modified NACA uses `naca`; Modified Denton uses `denton`. NACA additionally stores `trailing_edge_shape: cut_off` or `rounded`. An omitted NACA edge shape means cut-off.
 
+The app startup/reset example explicitly selects `rounded` for all sections. Loading a saved design retains its specified finish and the legacy cut-off meaning of an omitted shape.
+
 ```yaml
 thickness:
   family: naca

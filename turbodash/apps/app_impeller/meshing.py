@@ -143,8 +143,27 @@ def register(app):
         Output("impeller-engineering-grid", "style"),
         Output("impeller-assembly-panel", "style"),
         Output("impeller-meshing-pane", "style"),
+        Output("impeller-geometry-controls", "style"),
+        Output("impeller-meshing-controls", "style"),
+        Output("impeller-workbench-title", "children"),
         Input("impeller-workbench-tab", "value"),
     )
+    app.clientside_callback(
+        ClientsideFunction(namespace="impellerMeshing", function_name="section"),
+        *[
+            Output(f"impeller-mesh-section-{key}", "style")
+            for key, _label in meshing_view.MESH_SECTIONS
+        ],
+        Input("impeller-mesh-section", "value"),
+    )
+    for section, _label in meshing_view.MESH_SECTIONS:
+        app.clientside_callback(
+            ClientsideFunction(namespace="impellerMeshing", function_name="advanced"),
+            Output(f"impeller-mesh-{section}-advanced", "hidden"),
+            Output(f"impeller-mesh-{section}-advanced-toggle", "children"),
+            Output(f"impeller-mesh-{section}-advanced-toggle", "aria-expanded"),
+            Input(f"impeller-mesh-{section}-advanced-toggle", "n_clicks"),
+        )
     app.clientside_callback(
         ClientsideFunction(namespace="impellerMeshing", function_name="request"),
         Output("impeller-mesh-request", "data"),

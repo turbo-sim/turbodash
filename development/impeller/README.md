@@ -16,24 +16,50 @@ Restart an already running server after updating the Python or browser assets. S
 
 ## Edit the geometry
 
-Main blade count and optional splitter controls sit above four design menus:
+The geometry inspector has five design menus:
 
+- **Blade count and splitters:** main blade count, optional splitters and their length fraction, plus the total number of blades at the exit. Enabling splitters halves the main count with ceiling; disabling splitters doubles it. This preserves even exit totals. Odd totals round up to the next even number when enabling splitters, since every main blade has one splitter. Loading a design retains its saved main count and splitter setting.
 - **Meridional channel shape:** inlet and outlet dimensions, hub and shroud curves, and the hub nose. Wall options are elliptic arcs, four-point Bezier, quintic Bezier, and the custom Bezier with bow.
 - **Angle distribution:** turning location/concentration or five-point Bezier. Hub and shroud share the family and retain independent numerical inputs.
-- **Thickness distribution:** Modified NACA or Modified Denton. NACA offers cut-off or circular rounded trailing edges. Thickness can use millimetres or ratios to local meridional blade length.
+- **Thickness distribution:** Modified NACA or Modified Denton. NACA offers cut-off or circular rounded trailing edges; the startup/reset example uses rounded edges. Loaded designs keep their specified finish. Thickness can use millimetres or ratios to local meridional blade length.
 - **Disk backface:** rim thickness, central backface depth and transition radius define the smooth derived profile.
 
 Plot handles highlight their corresponding sidebar inputs. Each mouse button controls one degree of freedom; right-drag or Alt-left-drag selects the alternate direction or angular adjustment. During a drag, Python previews the edited plot and updates its inputs. The other plots and 3D geometry rebuild after release. Bulging, folded and intersecting shapes remain editable; only mathematical-domain and numerical handling is retained.
 
 The engineering plots use Three.js with boxed axes, compact directional handles and grey hub/disk fill. The blade view shows one continuously selected span and supports conformal charts, local circumferential coordinates, Cartesian projections and a displayed-blade slider. The independent 3D update preserves camera and display choices while the engineering curves appear first.
 
-One splitter sits halfway between each pair of main blades. Its length fraction refers to local physical meridional blade length. Splitters inherit downstream camber and section laws; splitter meshing remains outside the current feature scope.
+One splitter sits halfway between each pair of main blades. Its length fraction refers to local physical meridional blade length. Splitters inherit downstream camber and section laws. The mesher follows this geometry setting and keeps separate main-blade and splitter wall patches.
 
 ## Mesh the passage
+
+Completed jobs provide **Download CGNS mesh ZIP**, containing `impeller.cgns` in metres alongside native mesh artifacts. The CGNS file preserves the blade, optional splitter, endwall, inlet, outlet and periodic patches. See the [CGNS download instructions](docs/meshing.md#cgns-download) for CFX-Pre and Fluent import and solver setup.
+
+The left inspector has **2D options** and **3D options**, each with a **Show advanced options** button. Hidden advanced values are retained. Reference algorithms and flow-domain extensions belong to 2D advanced options; deformation methods and explicit endwall inflation extent belong to 3D advanced options.
 
 The Meshing tab uses the [shared mesh-control resolver](../../turbodash/meshing/controls.py): target core element size, first blade-inflation height and maximum growth. Automatic defaults use the actual midspan chord and blade pitch. Blade spacing, curvature resolution and inflation extent are derived together. Separate physical hub/shroud first heights, maximum spanwise growth and a minimum cell-layer count control the volume sweep. Linked endwall settings are the default; advanced controls specify layer count or stack length instead of automatic core matching. The saved result reports the actual layer count, measured endwall spacing and achieved growth.
 
 The blade-to-blade and meridional mesh views use the same Three.js engineering renderer as the geometry plots. They display actual saved cell edges and projected mesh stations, with no Plotly figures. Changing view coordinates or camera does not regenerate the mesh. Three-dimensional inspection retains the existing VTK renderer. See [passage mesh controls](docs/meshing.md) for units, default equations and transition behavior.
+
+Spanwise deformation uses normalized physical meridional correspondence and a
+[shared method library](../../turbodash/meshing/deformation.py). The selector
+exposes harmonic, two elastic, graph-biharmonic and two radial-basis methods.
+Global thin-plate RBF is the recommended default after the rounded-edge
+integration check; sparse elasticity remains a faster alternative. Hover
+descriptions explain each method's tradeoffs. Physical endwall redistribution follows the
+deformation, and final 3D quality includes neighboring-volume ratios.
+
+The current 2D mesher uses the [ScaMesh adapter](docs/potential_assisted_meshing.md)
+for controlled generation and potential-assisted improvement. Its optimizer is
+developed separately in ScaMesh. The [spanwise benchmark](../meshing_controls/spanwise_benchmark/README.md)
+holds good 2D inputs fixed and compares deformation algorithms on the accepted
+meridional-correspondence baseline.
+
+The [splitter meshing handoff](splitter_meshing_handoff.md) records the integration
+requirements. The user has resumed the shared pipeline, defaults, endwall/cap
+combination and app-inspection work. The [CFD-readiness study](../meshing_controls/industrial_validation/README.md)
+now adds the rounded-edge refinement family, export audits, stage profiling and
+shared 2D-reference caching. Broader geometry qualification and target-solver
+convergence remain subsequent work.
 
 ## Parametrization notes and figures
 

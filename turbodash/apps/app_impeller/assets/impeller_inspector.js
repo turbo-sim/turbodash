@@ -1,7 +1,7 @@
 /* Presentational parameter inspector. Geometry remains in Python. */
 (function () {
   'use strict';
-  const panels=['channel','angles','thickness','row'];
+  const panels=['blades','channel','angles','thickness','row'];
   const sliderKey='turbodash.impeller.inspector.sliders';
   let sidebar=null,frame=null,flashTimer=null,activePath=null,held=false,highlightedField=null;
   const fields=()=>sidebar ? [...sidebar.querySelectorAll('[data-parameter]')]:[];
@@ -39,6 +39,7 @@
     if(persist) try {localStorage.setItem(sliderKey,String(!!show));} catch (_) {}
   }
   function panelFor(path) {
+    if(path==='blade_count' || path?.startsWith('construction.')) return 'blades';
     if(path?.includes('.camberline.')) return 'angles';
     if(path?.includes('.thickness.')) return 'thickness';
     if(path?.startsWith('rake.') || path?.includes('.stacking_offset_deg')) return 'angles';
@@ -53,7 +54,7 @@
     if(section==='hub' || section==='shroud') window.__impellerSelectSection?.(section);
     const field=fieldFor(path);
     if(!field) return;
-    if(path!=='blade_count' && !path.startsWith('construction.')) select(request?.panel || panelFor(path));
+    select(request?.panel || panelFor(path));
     for(let parent=field.parentElement;parent && parent!==sidebar;parent=parent.parentElement)
       if(parent.tagName==='DETAILS') parent.open=true;
     sidebar.querySelectorAll('.impeller-parameter-revealed').forEach(node=>node.classList.remove('impeller-parameter-revealed'));

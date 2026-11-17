@@ -64,6 +64,63 @@ def test_mesh_layout_uses_native_stores_and_compact_plot_actions():
     assert "impeller-mesh-domain_size_mm" not in identities
 
 
+def test_mesh_inputs_are_grouped_in_the_left_sidebar_and_mounted_once():
+    from collections import Counter
+    from dash import html
+    from turbodash.apps.app_impeller import layout
+    from turbodash.apps.app_impeller.model import default_config
+
+    def walk(component):
+        yield component
+        children = getattr(component, "children", None)
+        for child in children if isinstance(children, (list, tuple)) else [children]:
+            if child is not None and not isinstance(child, (str, int, float)):
+                yield from walk(child)
+
+    def ids(component):
+        return Counter(
+            item.id for item in walk(component)
+            if isinstance(getattr(item, "id", None), str)
+        )
+
+    controls = view.build_sidebar()
+    views = view.build_layout(include_controls=False)
+    app_layout = layout.build_layout(
+        default_config(), html.Div(), html.Div(),
+        meshing_controls=controls, meshing_layout=views,
+    )
+    workspace = app_layout.children[-1]
+    assert workspace.children[0].id == "impeller-geometry-controls"
+    assert workspace.children[1] is controls
+    assert controls.style == {"display": "none"}
+    all_ids, control_ids, view_ids = ids(app_layout), ids(controls), ids(views)
+    for key in view.OPTION_KEYS:
+        identity = f"impeller-mesh-{key}"
+        assert all_ids[identity] == control_ids[identity] == 1
+        assert view_ids[identity] == 0
+    panels = {item.id: ids(item) for item in walk(controls)
+              if getattr(item, "className", None) == "impeller-mesh-control-panel"}
+    expected = {
+        "reference": ("target_size_mm", "first_height_mm", "inflation_growth", "inlet_chords",
+                      "interspace_length_mm", "pinch_ratio", "diffuser_length_mm", "algorithm", "recombine"),
+        "spanwise": ("deformation_method", "span_layers", "endwall_hub_first_height_mm"),
+    }
+    for section, keys in expected.items():
+        for key in keys:
+            assert panels[f"impeller-mesh-section-{section}"][f"impeller-mesh-{key}"] == 1
+    assert set(panels) == {"impeller-mesh-section-reference", "impeller-mesh-section-spanwise"}
+    nodes = {item.id: item for item in walk(controls) if isinstance(getattr(item, "id", None), str)}
+    for section, _label in view.MESH_SECTIONS:
+        advanced = nodes[f"impeller-mesh-{section}-advanced"]
+        button = nodes[f"impeller-mesh-{section}-advanced-toggle"]
+        assert advanced.hidden is True
+        assert button.children == "Show advanced options"
+        assert button.to_plotly_json()["props"]["aria-controls"] == advanced.id
+    assert ids(nodes["impeller-mesh-reference-advanced"])["impeller-mesh-algorithm"] == 1
+    assert ids(nodes["impeller-mesh-spanwise-advanced"])["impeller-mesh-deformation_method"] == 1
+    assert view_ids["impeller-mesh-summary"] == view_ids["mesh-scene"] == 1
+
+
 @pytest.mark.parametrize("state", ["running", "failed"])
 def test_reference_plots_survive_volume_failure_and_do_not_require_volume_files(
     state, monkeypatch, tmp_path
@@ -330,6 +387,8 @@ const changed=[...selection];changed[1]='orthogonality';
 assert.strictEqual(ui.inspection(inspection,...args,...changed,16,[],null,'')[0].tag,undefined);
 vm.runInThisContext(fs.readFileSync(process.argv[2],'utf8'));
 const transactions=window.dash_clientside.impellerMeshing;
+assert.strictEqual(transactions.status({state:'complete'},true,accepted,2)[5],'Download CGNS mesh ZIP');
+assert.strictEqual(transactions.status({state:'failed',reference_available:true},true,accepted,2)[5],'Download 2D mesh ZIP');
 const request=transactions.requestDownload(1,handle,accepted,2,16,[]);
 assert.strictEqual(request.revision,2);
 const download={identity:'mesh1',geometry_fingerprint:'geo1',revision:2,option_values:[16,[]],download:{filename:'mesh.zip'}};

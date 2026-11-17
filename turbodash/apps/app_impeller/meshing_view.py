@@ -19,6 +19,7 @@ from turbodash.visualization import vtk
 from turbodash.visualization.vtk_assets import register_vtk_assets
 
 from .mesh_scenes import empty_scene, saved_scenes as mesh_scenes
+from turbodash.meshing.deformation import METHODS, DEFAULT_METHOD
 
 SETTINGS = (
     (
@@ -147,8 +148,9 @@ SETTINGS = (
         None,
         0,
         1000,
-        "Curvature sampling control. Blank derives a value from target size and actual blade "
-        "curvature; zero disables Gmsh curvature sizing.",
+        "Desired mesh elements per full circle of local curvature. Larger values request finer "
+        "resolution around curved edges. Blank derives a value from target size and blade "
+        "curvature; zero disables Gmsh curvature sizing. Blade boundary samples are separate CAD samples.",
     ),
     (
         "smoothing_steps",
@@ -173,15 +175,50 @@ SETTINGS = tuple(spec for spec in SETTINGS if spec[0] != "span_stretch") + tuple
     (f"endwall_{side}_{name}", label, default, low, high, description)
     for side, title in (("hub", "Hub"), ("shroud", "Shroud"))
     for name, label, default, low, high, description in (
-        ("first_height_mm", f"{title} first-layer height [mm]", None, 1e-8, None,
-         "Full physical first-layer thickness projected on the endwall normal. Blank uses one two-hundredth of the narrowest sampled column length."),
-        ("growth", f"{title} maximum growth ratio", 1.2, 1.001, None,
-         "Maximum adjacent layer-size change. Automatic matching may use smaller growth, including at the join to the core."),
-        ("layers", f"{title} inflation cell layers", 10, 2, 2000,
-         "Explicit number of growing endwall layers; total spanwise count includes these and the core."),
-        ("thickness_mm", f"{title} inflation stack thickness [mm]", None, 1e-8, None,
-         "Total extent along the local physical mesh column. The first layer uses a normal height; the full stack follows that column."),
+        (
+            "first_height_mm",
+            f"{title} first-layer height [mm]",
+            None,
+            1e-8,
+            None,
+            "Full physical first-layer thickness projected on the endwall normal. Blank uses one two-hundredth of the narrowest sampled column length.",
+        ),
+        (
+            "growth",
+            f"{title} maximum growth ratio",
+            1.2,
+            1.001,
+            None,
+            "Maximum adjacent layer-size change. Automatic matching may use smaller growth, including at the join to the core.",
+        ),
+        (
+            "layers",
+            f"{title} inflation cell layers",
+            10,
+            2,
+            2000,
+            "Explicit number of growing endwall layers; total spanwise count includes these and the core.",
+        ),
+        (
+            "thickness_mm",
+            f"{title} inflation stack thickness [mm]",
+            None,
+            1e-8,
+            None,
+            "Total extent along the local physical mesh column. The first layer uses a normal height; the full stack follows that column.",
+        ),
     )
+)
+SETTINGS += (
+    (
+        "cutoff_resolution",
+        "Elements across cut-off trailing edge",
+        8,
+        0,
+        64,
+        "Minimum elements along the straight trailing-edge cap. Zero disables the "
+        "local treatment. Rounded edges use curvature sizing.",
+    ),
 )
 OPTION_KEYS = tuple(item[0] for item in SETTINGS) + (
     "inflation_enabled",
@@ -189,7 +226,10 @@ OPTION_KEYS = tuple(item[0] for item in SETTINGS) + (
     "algorithm",
     "pinch_side",
     "core_quality_optimization",
-    "endwall_linked", "endwall_hub_mode", "endwall_shroud_mode",
+    "endwall_linked",
+    "endwall_hub_mode",
+    "endwall_shroud_mode",
+    "deformation_method",
 )
 
 
@@ -205,7 +245,9 @@ def options_from_values(values):
     if result.get("algorithm") == "auto":
         result.pop("algorithm")
     result["spanwise_distribution"] = "endwall"
-    result["endwall_linked"] = "enabled" in (result.get("endwall_linked", ["enabled"]) or [])
+    result["endwall_linked"] = "enabled" in (
+        result.get("endwall_linked", ["enabled"]) or []
+    )
     for side in ("hub", "shroud"):
         result.setdefault(f"endwall_{side}_mode", "auto")
     return result
@@ -213,17 +255,25 @@ def options_from_values(values):
 
 def _field(spec):
     key, label, value, minimum, maximum, description = spec
-    integer = key in {
-        "span_layers",
-        "profile_points",
-        "curvature_elements",
-        "smoothing_steps",
-        "recombination_algorithm",
-    } or key.endswith("_layers")
+    integer = (
+        key
+        in {
+            "span_layers",
+            "profile_points",
+            "curvature_elements",
+            "smoothing_steps",
+            "recombination_algorithm",
+        }
+        or key.endswith("_layers")
+        or key == "cutoff_resolution"
+    )
     return html.Div(
         [
             html.Label(
-                label, htmlFor=f"impeller-mesh-{key}", **{"data-tooltip": description}
+                label,
+                htmlFor=f"impeller-mesh-{key}",
+                title=description,
+                **{"data-tooltip": description},
             ),
             dcc.Input(
                 id=f"impeller-mesh-{key}",
@@ -236,7 +286,8 @@ def _field(spec):
                 placeholder="Automatic" if value is None else None,
             ),
         ],
-        id=f"impeller-mesh-field-{key}", className="impeller-mesh-field",
+        id=f"impeller-mesh-field-{key}",
+        className="impeller-mesh-field",
     )
 
 
@@ -244,13 +295,17 @@ def _select(key, label, options, value, description):
     return html.Div(
         [
             html.Label(
-                label, htmlFor=f"impeller-mesh-{key}", **{"data-tooltip": description}
+                label,
+                htmlFor=f"impeller-mesh-{key}",
+                title=description,
+                **{"data-tooltip": description},
             ),
             dcc.Dropdown(
                 id=f"impeller-mesh-{key}", options=options, value=value, clearable=False
             ),
         ],
         className="impeller-mesh-field",
+        title=description,
     )
 
 
@@ -259,190 +314,236 @@ def _fields(keys):
     return [_field(settings[key]) for key in keys]
 
 
-def build_layout(config=None):
-    """Return a persistent mesh pane; hiding the tab keeps its VTK camera."""
+MESH_SECTIONS = (
+    ("reference", "2D options"),
+    ("spanwise", "3D options"),
+)
+
+
+def _group(title, children):
+    return html.Details(
+        [html.Summary(title), html.Div(children, className="impeller-mesh-group-body")],
+        open=True,
+        className="impeller-mesh-control-group",
+    )
+
+
+def _check(key, label, enabled=True):
+    return dcc.Checklist(
+        id=f"impeller-mesh-{key}",
+        options=[{"label": label, "value": "enabled"}],
+        value=["enabled"] if enabled else [],
+        className="impeller-mesh-check",
+    )
+
+
+def _advanced(section, children):
     return html.Div(
         [
-            dcc.Store(id="impeller-mesh-job"),
-            dcc.Store(id="impeller-mesh-request"),
-            dcc.Store(id="impeller-mesh-status"),
-            dcc.Store(id="impeller-mesh-current", data=False),
-            dcc.Store(id="impeller-mesh-plot-result"),
-            dcc.Store(id="impeller-mesh-plot-key"),
-            dcc.Store(id="impeller-mesh-inspection-result"),
-            dcc.Store(id="impeller-mesh-profile-data", data=empty_scene()),
-            dcc.Store(id="impeller-mesh-meridional-data", data=empty_scene()),
-            dcc.Store(id="impeller-mesh-render-status"),
-            dcc.Interval(id="impeller-mesh-poll", interval=600, disabled=True),
-            dcc.Download(id="impeller-mesh-download"),
-            html.Section(
+            html.Button(
+                "Show advanced options",
+                id=f"impeller-mesh-{section}-advanced-toggle",
+                type="button",
+                n_clicks=0,
+                className="impeller-mesh-advanced-toggle",
+                **{
+                    "aria-expanded": "false",
+                    "aria-controls": f"impeller-mesh-{section}-advanced",
+                },
+            ),
+            html.Div(
+                children,
+                id=f"impeller-mesh-{section}-advanced",
+                hidden=True,
+                className="impeller-mesh-advanced-options",
+            ),
+        ]
+    )
+
+
+def build_sidebar(config=None):
+    """Keep every mesh input mounted in the task-based left inspector."""
+    reference_advanced = [
+        _group(
+            "Blade boundary resolution",
+            _fields(
+                (
+                    "surface_size_factor",
+                    "profile_points",
+                    "cutoff_resolution",
+                    "curvature_elements",
+                )
+            ),
+        ),
+        _group(
+            "Inflation-to-core transition",
+            _fields(
+                (
+                    "clearance_fraction",
+                    "outer_normal_aspect_limit",
+                )
+            ),
+        ),
+        _group(
+            "Reference mesh generation",
+            [
+                _select(
+                    "algorithm",
+                    "2D mesh algorithm",
+                    [
+                        {"label": "Automatic (Gmsh)", "value": "auto"},
+                        {"label": "Delaunay (5)", "value": 5},
+                        {"label": "Frontal-Delaunay (6)", "value": 6},
+                        {"label": "Frontal-Delaunay for quads (8)", "value": 8},
+                    ],
+                    "auto",
+                    "Automatic selects a suitable core algorithm; measured-quality comparison can improve that choice when enabled. An explicit selection fixes the Gmsh algorithm. Recombination is controlled separately.",
+                ),
+                _check(
+                    "core_quality_optimization",
+                    "Controlled generation and potential-assisted improvement",
+                ),
+                *_fields(("smoothing_steps",)),
+                _check("recombine", "Recombine triangles into quadrilaterals"),
+                *_fields(("recombination_algorithm",)),
+            ],
+        ),
+        _group("Inlet", _fields(("inlet_chords",))),
+        _group(
+            "Interspace and pinch",
+            [
+                *_fields(("interspace_length_mm", "pinch_ratio")),
+                _select(
+                    "pinch_side",
+                    "Pinch wall",
+                    [
+                        {"label": "Shroud moves; hub fixed", "value": "shroud"},
+                        {"label": "Both walls symmetrically", "value": "symmetric"},
+                        {"label": "Hub moves; shroud fixed", "value": "hub"},
+                    ],
+                    "shroud",
+                    "Choose which wall moves during the pinch. Both walls share the same radial interspace and diffuser lengths.",
+                ),
+            ],
+        ),
+        _group("Vaneless diffuser", _fields(("diffuser_length_mm",))),
+    ]
+    spanwise_advanced = [
+        _group(
+            "Spanwise deformation",
+            [
+                _select(
+                    "deformation_method",
+                    "Deformation method",
+                    [
+                        {
+                            "label": item.label
+                            + (" (recommended)" if key == DEFAULT_METHOD else ""),
+                            "value": key,
+                            "title": item.description,
+                        }
+                        for key, item in METHODS.items()
+                    ],
+                    DEFAULT_METHOD,
+                    METHODS[DEFAULT_METHOD].description
+                    + " All choices use the same meridional correspondence. Hover over a method for its tradeoffs.",
+                ),
+            ],
+        ),
+        _group(
+            "Endwall inflation extent",
+            [
+                html.Div(
+                    [
+                        _select(
+                            f"endwall_{side}_mode",
+                            title + " inflation extent",
+                            [
+                                {"label": "Automatic core matching", "value": "auto"},
+                                {"label": "Specify layer count", "value": "layers"},
+                                {
+                                    "label": "Specify stack thickness",
+                                    "value": "thickness",
+                                },
+                            ],
+                            "auto",
+                            "Choose one definition. The other quantities are derived and reported after meshing.",
+                        ),
+                        *_fields(
+                            (f"endwall_{side}_layers", f"endwall_{side}_thickness_mm")
+                        ),
+                    ],
+                    id=f"impeller-mesh-{side}-extent",
+                )
+                for side, title in (("hub", "Hub"), ("shroud", "Shroud"))
+            ],
+        ),
+    ]
+    panels = [
+        [
+            _group("Core resolution", _fields(("target_size_mm",))),
+            _group(
+                "Blade and splitter inflation",
+                [
+                    _check("inflation_enabled", "Generate wall inflation layers"),
+                    *_fields(("first_height_mm", "inflation_growth")),
+                ],
+            ),
+            _advanced("reference", reference_advanced),
+        ],
+        [
+            _group("Spanwise resolution", _fields(("span_layers",))),
+            _group(
+                "Hub and shroud inflation",
+                [
+                    _check("endwall_linked", "Use the same settings at hub and shroud"),
+                    *_fields(("endwall_hub_first_height_mm", "endwall_hub_growth")),
+                    html.Div(
+                        _fields(
+                            ("endwall_shroud_first_height_mm", "endwall_shroud_growth")
+                        ),
+                        id="impeller-mesh-shroud-settings",
+                        style={"display": "none"},
+                    ),
+                ],
+            ),
+            _advanced("spanwise", spanwise_advanced),
+        ],
+    ]
+    return html.Aside(
+        [
+            html.Div(
+                [
+                    html.H2("Meshing controls"),
+                    dcc.RadioItems(
+                        id="impeller-mesh-section",
+                        value="reference",
+                        options=[
+                            {"label": label, "value": key}
+                            for key, label in MESH_SECTIONS
+                        ],
+                        className="impeller-mesh-section-tabs",
+                    ),
+                ],
+                className="impeller-mesh-sidebar-top",
+            ),
+            html.Div(
                 [
                     html.Div(
-                        [
-                            html.Div(
-                                [
-                                    html.Div(
-                                        "PASSAGE MESH", className="impeller-eyebrow"
-                                    ),
-                                    html.H1("Mesh the impeller passage"),
-                                ]
-                            ),
-                        ],
-                        className="impeller-heading",
-                    ),
-                    html.Div(
-                        _fields(("target_size_mm",)),
-                        className="impeller-mesh-fields",
-                    ),
-                    html.Section(
-                        [
-                            html.H3("Blade inflation"),
-                            dcc.Checklist(
-                                id="impeller-mesh-inflation_enabled",
-                                options=[
-                                    {
-                                        "label": "Blade inflation layers",
-                                        "value": "enabled",
-                                    }
-                                ],
-                                value=["enabled"],
-                            ),
-                            html.Div(
-                                _fields(
-                                    (
-                                        "first_height_mm",
-                                        "inflation_growth",
-                                    )
-                                ),
-                                className="impeller-mesh-fields",
-                            ),
-                        ],
-                        className="impeller-mesh-setting-group",
-                    ),
-                    html.Section(
-                        [
-                            html.H3("Endwall inflation and spanwise mesh"),
-                            dcc.Checklist(id="impeller-mesh-endwall_linked",
-                                options=[{"label": "Use the same settings at hub and shroud", "value": "enabled"}],
-                                value=["enabled"]),
-                            html.Div(_fields(("span_layers", "endwall_hub_first_height_mm", "endwall_hub_growth")), className="impeller-mesh-fields"),
-                            html.Div(_fields(("endwall_shroud_first_height_mm", "endwall_shroud_growth")),
-                                     id="impeller-mesh-shroud-settings", className="impeller-mesh-fields", style={"display": "none"}),
-                            html.Details([
-                                html.Summary("Endwall inflation extent"),
-                                *[html.Div([
-                                    _select(f"endwall_{side}_mode", title + " inflation extent",
-                                            [{"label": "Automatic core matching", "value": "auto"},
-                                             {"label": "Specify layer count", "value": "layers"},
-                                             {"label": "Specify stack thickness", "value": "thickness"}], "auto",
-                                            "Choose one definition. The other quantities are derived and reported after meshing."),
-                                    *_fields((f"endwall_{side}_layers", f"endwall_{side}_thickness_mm")),
-                                ], id=f"impeller-mesh-{side}-extent", className="impeller-mesh-fields")
-                                  for side, title in (("hub", "Hub"), ("shroud", "Shroud"))]],
-                                className="impeller-mesh-advanced"),
-                        ],
-                        className="impeller-mesh-setting-group",
-                    ),
-                    html.Section(
-                        [
-                            html.H3("Interspace and vaneless diffuser"),
-                            html.Div(
-                                [
-                                    *_fields(
-                                        (
-                                            "interspace_length_mm",
-                                            "pinch_ratio",
-                                            "diffuser_length_mm",
-                                        )
-                                    ),
-                                    _select(
-                                        "pinch_side",
-                                        "Pinch wall",
-                                        [
-                                            {
-                                                "label": "Shroud moves; hub fixed",
-                                                "value": "shroud",
-                                            },
-                                            {
-                                                "label": "Both walls symmetrically",
-                                                "value": "symmetric",
-                                            },
-                                            {
-                                                "label": "Hub moves; shroud fixed",
-                                                "value": "hub",
-                                            },
-                                        ],
-                                        "shroud",
-                                        "Choose which wall moves during the pinch. By default, the shroud approaches the fixed hub. Both walls share the same radial interspace and diffuser lengths.",
-                                    ),
-                                ],
-                                className="impeller-mesh-fields",
-                            ),
-                        ],
-                        className="impeller-mesh-setting-group",
-                    ),
-                    html.Details(
-                        [
-                            html.Summary("Reference mesh algorithm and sampling"),
-                            html.Div(
-                                [
-                                    *_fields(
-                                        (
-                                            "profile_points",
-                                            "inlet_chords",
-                                            "surface_size_factor",
-                                            "clearance_fraction",
-                                            "outer_normal_aspect_limit",
-                                            "curvature_elements",
-                                            "smoothing_steps",
-                                            "recombination_algorithm",
-                                        )
-                                    ),
-                                    _select(
-                                        "algorithm",
-                                        "2D mesh algorithm",
-                                        [
-                                            {
-                                                "label": "Automatic (Gmsh)",
-                                                "value": "auto",
-                                            },
-                                            {
-                                                "label": "Delaunay (5)",
-                                                "value": 5,
-                                            },
-                                            {
-                                                "label": "Frontal-Delaunay (6)",
-                                                "value": 6,
-                                            },
-                                            {
-                                                "label": "Frontal-Delaunay for quads (8)",
-                                                "value": 8,
-                                            },
-                                        ],
-                                        "auto",
-                                        "Automatic selects a suitable core algorithm; measured-quality comparison can improve that choice when enabled. An explicit selection fixes the Gmsh algorithm. Recombination is controlled separately.",
-                                    ),
-                                ],
-                                className="impeller-mesh-fields",
-                            ),
-                            dcc.Checklist(
-                                id="impeller-mesh-core_quality_optimization",
-                                options=[{"label": "Compare core algorithms using measured mesh quality", "value": "enabled"}],
-                                value=["enabled"],
-                            ),
-                            dcc.Checklist(
-                                id="impeller-mesh-recombine",
-                                options=[
-                                    {
-                                        "label": "Recombine triangles into quadrilaterals",
-                                        "value": "enabled",
-                                    }
-                                ],
-                                value=["enabled"],
-                            ),
-                        ],
-                        className="impeller-mesh-advanced",
-                    ),
+                        children,
+                        id=f"impeller-mesh-section-{key}",
+                        style={} if index == 0 else {"display": "none"},
+                        className="impeller-mesh-control-panel",
+                        **{"role": "region", "aria-label": label},
+                    )
+                    for index, ((key, label), children) in enumerate(
+                        zip(MESH_SECTIONS, panels)
+                    )
+                ],
+                className="impeller-mesh-sidebar-content",
+            ),
+            html.Div(
+                [
                     html.Div(
                         [
                             html.Button(
@@ -458,18 +559,18 @@ def build_layout(config=None):
                                 disabled=True,
                             ),
                             html.Button(
-                                "Download mesh ZIP",
+                                "Download CGNS mesh ZIP",
                                 id="impeller-mesh-download-button",
                                 n_clicks=0,
                                 disabled=True,
                             ),
-                            html.Div(
-                                "Ready to generate a midspan reference mesh and 3D passage.",
-                                id="impeller-mesh-status-text",
-                                role="status",
-                            ),
                         ],
                         className="impeller-mesh-actions",
+                    ),
+                    html.Div(
+                        "Ready to generate a midspan reference mesh and 3D passage.",
+                        id="impeller-mesh-status-text",
+                        role="status",
                     ),
                     html.Progress(id="impeller-mesh-progress", value=0, max=100),
                     html.Div(
@@ -477,11 +578,41 @@ def build_layout(config=None):
                         role="alert",
                         className="impeller-error",
                     ),
+                ],
+                className="impeller-mesh-sidebar-footer",
+            ),
+        ],
+        id="impeller-meshing-controls",
+        className="td-sidebar td-blade-modeller impeller-sidebar impeller-mesh-settings",
+        style={"display": "none"},
+    )
+
+
+def build_layout(config=None, *, include_controls=True):
+    """Return a persistent mesh pane; hiding the tab keeps its VTK camera."""
+    return html.Div(
+        [
+            dcc.Store(id="impeller-mesh-job"),
+            dcc.Store(id="impeller-mesh-request"),
+            dcc.Store(id="impeller-mesh-status"),
+            dcc.Store(id="impeller-mesh-current", data=False),
+            dcc.Store(id="impeller-mesh-plot-result"),
+            dcc.Store(id="impeller-mesh-plot-key"),
+            dcc.Store(id="impeller-mesh-inspection-result"),
+            dcc.Store(id="impeller-mesh-profile-data", data=empty_scene()),
+            dcc.Store(id="impeller-mesh-meridional-data", data=empty_scene()),
+            dcc.Store(id="impeller-mesh-render-status"),
+            dcc.Interval(id="impeller-mesh-poll", interval=600, disabled=True),
+            dcc.Download(id="impeller-mesh-download"),
+            *([build_sidebar(config)] if include_controls else []),
+            html.Details(
+                [
+                    html.Summary("Mesh statistics"),
                     html.Pre(
                         id="impeller-mesh-summary", className="impeller-mesh-summary"
                     ),
                 ],
-                className="td-plot-group impeller-mesh-settings",
+                className="impeller-mesh-results td-plot-group",
             ),
             html.Div(
                 id="impeller-mesh-plot-message",
@@ -493,10 +624,21 @@ def build_layout(config=None):
                     html.Section(
                         [
                             html.Div(
-                                [html.H2("Meridional mesh"), html.Button("Fit", id="impeller-mesh-meridional-fit", type="button")],
+                                [
+                                    html.H2("Meridional mesh"),
+                                    html.Button(
+                                        "Fit",
+                                        id="impeller-mesh-meridional-fit",
+                                        type="button",
+                                    ),
+                                ],
                                 className="impeller-plot-heading",
                             ),
-                            html.Div(id="impeller-mesh-meridional", className="impeller-native-mesh-plot", style={"height": "440px"}),
+                            html.Div(
+                                id="impeller-mesh-meridional",
+                                className="impeller-native-mesh-plot",
+                                style={"height": "440px"},
+                            ),
                         ],
                         className="td-plot-group",
                     ),
@@ -505,14 +647,30 @@ def build_layout(config=None):
                             html.Div(
                                 [
                                     html.H2("Midspan blade-to-blade mesh"),
-                                    html.Button("Fit", id="impeller-mesh-profile-fit", type="button"),
+                                    html.Button(
+                                        "Fit",
+                                        id="impeller-mesh-profile-fit",
+                                        type="button",
+                                    ),
                                     dcc.Dropdown(
                                         id="impeller-mesh-coordinate",
                                         options=[
-                                            {"label": "Conformal distance", "value": "m_prime"},
-                                            {"label": "Meridional distance [mm]", "value": "m"},
-                                            {"label": "Normalized conformal distance", "value": "m_prime_normalized"},
-                                            {"label": "Normalized meridional distance", "value": "m_normalized"},
+                                            {
+                                                "label": "Conformal distance",
+                                                "value": "m_prime",
+                                            },
+                                            {
+                                                "label": "Meridional distance [mm]",
+                                                "value": "m",
+                                            },
+                                            {
+                                                "label": "Normalized conformal distance",
+                                                "value": "m_prime_normalized",
+                                            },
+                                            {
+                                                "label": "Normalized meridional distance",
+                                                "value": "m_normalized",
+                                            },
                                         ],
                                         value="m_prime_normalized",
                                         clearable=False,
@@ -522,7 +680,11 @@ def build_layout(config=None):
                                 ],
                                 className="impeller-plot-heading",
                             ),
-                            html.Div(id="impeller-mesh-profile", className="impeller-native-mesh-plot", style={"height": "440px"}),
+                            html.Div(
+                                id="impeller-mesh-profile",
+                                className="impeller-native-mesh-plot",
+                                style={"height": "440px"},
+                            ),
                         ],
                         className="td-plot-group",
                     ),
@@ -537,7 +699,9 @@ def build_layout(config=None):
                     vtk.vtk_panel(
                         "mesh",
                         message="Generate a mesh to inspect its surfaces and cells.",
-                        extra_controls=_inspection_controls_panel(workbench=True),
+                        extra_controls=_inspection_controls_panel(
+                            workbench=True, neighbor_expansion=True
+                        ),
                     ),
                 ],
                 className="td-plot-group impeller-mesh-viewer",
@@ -582,17 +746,42 @@ def summary_text(status):
     summary = (status or {}).get("summary") or manifest.get("summary", {})
     reference = manifest.get("reference_summary", {})
     counts = []
+    cutoff = reference.get("core_transition", {}).get("cutoff_transition")
+    if cutoff:
+        if "by_wall" in cutoff:
+            for name, cap in cutoff["by_wall"].items():
+                counts.append(
+                    f"{name.replace('_', ' ').title()} cap elements: {cap['cap_elements']}"
+                )
+        elif "features" in cutoff:
+            for name, cap in cutoff["features"].items():
+                counts.append(
+                    f"{name.replace('_', ' ').title()} cap elements: {cap['cap_elements']}"
+                )
+        else:
+            counts.append(f"Trailing-edge cap elements: {cutoff['cap_elements']}")
+    deformation = manifest.get("deformation", {})
+    if deformation.get("method"):
+        counts.append("Spanwise deformation: " + deformation["method"])
     endwall = summary.get("endwall_inflation", {})
     if endwall:
         counts.append(f"Spanwise cell layers: {endwall['total_layers']:,}")
         for side in ("hub", "shroud"):
-            height = endwall.get("first_cell_normal_height_mm", endwall["first_normal_height_mm"])[side]
-            counts.append(f"{side.title()} first normal height: {height['min']:.4g}–{height['max']:.4g} mm")
+            height = endwall.get(
+                "first_cell_normal_height_mm", endwall["first_normal_height_mm"]
+            )[side]
+            counts.append(
+                f"{side.title()} first normal height: {height['min']:.4g}–{height['max']:.4g} mm"
+            )
             region = endwall.get("regions", {}).get(side)
             if region:
                 layers, stack = region["layers"], region["stack_path_thickness_mm"]
-                counts.append(f"{side.title()} inflation: {layers['min']:.0f}–{layers['max']:.0f} layers, {stack['min']:.4g}–{stack['max']:.4g} mm along columns")
-        counts.append(f"Maximum measured spanwise edge ratio: {endwall['maximum_mesh_edge_height_ratio']:.4g}")
+                counts.append(
+                    f"{side.title()} inflation: {layers['min']:.0f}–{layers['max']:.0f} layers, {stack['min']:.4g}–{stack['max']:.4g} mm along columns"
+                )
+        counts.append(
+            f"Maximum measured spanwise edge ratio: {endwall['maximum_mesh_edge_height_ratio']:.4g}"
+        )
     for key, label in (
         ("section_nodes", "2D nodes"),
         ("section_cells", "2D cells"),
@@ -614,18 +803,24 @@ def summary_text(status):
         )
     boundary_counts = reference.get("boundary_counts", {})
     blade_samples = sum(
-        value for name, value in boundary_counts.items()
+        value
+        for name, value in boundary_counts.items()
         if "blade" in name or "splitter" in name
     )
     if blade_samples:
         counts.append(f"Blade boundary elements: {blade_samples:,}")
     resolved = manifest.get("metadata", {}).get("resolved_controls", {})
     requested = resolved.get("inputs", {})
-    for key, label in (("target_size", "Target core size"), ("first_height", "First inflation height")):
+    for key, label in (
+        ("target_size", "Target core size"),
+        ("first_height", "First inflation height"),
+    ):
         if key in requested:
             counts.append(f"{label}: {requested[key]:.4g} mm")
     if "effective_growth_ratio" in resolved:
-        counts.append(f"Effective inflation growth: {resolved['effective_growth_ratio']:.4g}")
+        counts.append(
+            f"Effective inflation growth: {resolved['effective_growth_ratio']:.4g}"
+        )
     nominal = resolved.get("nominal_profile", {})
     if "stack_thickness" in nominal:
         counts.append(f"Derived inflation stack: {nominal['stack_thickness']:.4g} mm")
@@ -649,6 +844,7 @@ def summary_text(status):
         ("skewness", "max", "Maximum skewness"),
         ("orthogonality", "min", "Minimum orthogonality"),
         ("aspect_ratio", "max", "Maximum edge aspect ratio"),
+        ("neighbor_volume_ratio", "max", "Maximum neighbor volume ratio"),
     ):
         if side in metrics.get(key, {}):
             counts.append(f"{label}: {metrics[key][side]:.4g}")
@@ -661,20 +857,35 @@ def register_inspection_callbacks(app, resolve_directory):
     """Register shared VTK controls plus read-only saved-artifact inspection."""
     register_vtk_assets(app)
     vtk.register_vtk_callbacks(app, panes=("mesh",))
+
     @app.callback(
         Output("impeller-mesh-shroud-settings", "style"),
         Output("impeller-mesh-shroud-extent", "style"),
-        *[Output(f"impeller-mesh-field-endwall_{side}_{field}", "style")
-          for side in ("hub", "shroud") for field in ("layers", "thickness_mm")],
+        *[
+            Output(f"impeller-mesh-field-endwall_{side}_{field}", "style")
+            for side in ("hub", "shroud")
+            for field in ("layers", "thickness_mm")
+        ],
         Input("impeller-mesh-endwall_linked", "value"),
         Input("impeller-mesh-endwall_hub_mode", "value"),
-        Input("impeller-mesh-endwall_shroud_mode", "value"))
+        Input("impeller-mesh-endwall_shroud_mode", "value"),
+    )
     def endwall_visibility(linked, hub, shroud):
         display = {"display": "none"} if "enabled" in (linked or []) else {}
-        return (display, display, *[{} if mode == desired else {"display": "none"}
-                for mode in (hub, shroud) for desired in ("layers", "thickness")])
+        return (
+            display,
+            display,
+            *[
+                {} if mode == desired else {"display": "none"}
+                for mode in (hub, shroud)
+                for desired in ("layers", "thickness")
+            ],
+        )
+
     app.clientside_callback(
-        ClientsideFunction(namespace="impellerMeshViews", function_name="renderMeshPlots"),
+        ClientsideFunction(
+            namespace="impellerMeshViews", function_name="renderMeshPlots"
+        ),
         Output("impeller-mesh-render-status", "data"),
         Input("impeller-mesh-profile-data", "data"),
         Input("impeller-mesh-meridional-data", "data"),
@@ -742,7 +953,16 @@ def register_inspection_callbacks(app, resolve_directory):
         State("impeller-mesh-plot-key", "data"),
         *option_states,
     )
-    def show_mesh(handle, status, current, coordinate, accepted, revision, previous_key=None, *values):
+    def show_mesh(
+        handle,
+        status,
+        current,
+        coordinate,
+        accepted,
+        revision,
+        previous_key=None,
+        *values,
+    ):
         if not handle:
             # The client already clears unavailable/stale plots on acceptance.
             raise PreventUpdate
@@ -767,20 +987,32 @@ def register_inspection_callbacks(app, resolve_directory):
             return packet, key
         try:
             profile, meridional = mesh_scenes(resolve_directory(handle), coordinate)
-            return packet | {
-                "profile": profile,
-                "meridional": meridional,
-                "message": " ".join(filter(None, (reference_message(status), meridional.get("error")))),
-                "summary": summary_text(status),
-            }, key
+            return (
+                packet
+                | {
+                    "profile": profile,
+                    "meridional": meridional,
+                    "message": " ".join(
+                        filter(
+                            None, (reference_message(status), meridional.get("error"))
+                        )
+                    ),
+                    "summary": summary_text(status),
+                },
+                key,
+            )
         except Exception as error:
             message = f"Could not display the saved 2D mesh: {error}"
-            return packet | {
-                "profile": empty_scene(),
-                "meridional": empty_scene(),
-                "message": message,
-                "summary": summary_text(status),
-            }, previous_key
+            return (
+                packet
+                | {
+                    "profile": empty_scene(),
+                    "meridional": empty_scene(),
+                    "message": message,
+                    "summary": summary_text(status),
+                },
+                previous_key,
+            )
 
     @app.callback(
         Output("mesh_axis", "disabled"),
@@ -814,7 +1046,7 @@ def register_inspection_callbacks(app, resolve_directory):
     def threshold_range(metric):
         return (
             (1, None, 10)
-            if metric == "aspect_ratio"
+            if metric in ("aspect_ratio", "neighbor_volume_ratio")
             else (0, 1, 0.2 if metric == "orthogonality" else 0.8)
         )
 
@@ -902,7 +1134,12 @@ def register_inspection_callbacks(app, resolve_directory):
             metadata = json.loads(
                 (Path(directory) / "geometry_metadata.json").read_text(encoding="utf-8")
             )
-            data = vtk.mesh_data(payload, geometry=context, metadata=metadata)
+            # A two-wall passage has substantially more real boundary cells
+            # than the turbine viewer's budget. Keep the complete dataset and
+            # bound display copies; never decimate saved mesh connectivity.
+            data = vtk.mesh_data(
+                payload, geometry=context, metadata=metadata, triangle_limit=1_000_000
+            )
             for row in data["rows"]:
                 row["label"] = "Impeller passage"
             details = payload.get("details", [])

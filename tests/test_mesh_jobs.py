@@ -146,6 +146,45 @@ def test_worker_failure_is_published(monkeypatch):
     assert "Invalid Jacobian" in status["message"]
 
 
+def test_status_read_retries_transient_windows_publication_lock(monkeypatch):
+    handle, folder = make_job()
+    original = Path.read_text
+    calls = []
+
+    def briefly_locked(path, *args, **kwargs):
+        if path == folder / "status.json":
+            calls.append(path)
+            if len(calls) < 3:
+                raise PermissionError("Temporary atomic-replace lock")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", briefly_locked)
+    monkeypatch.setattr(jobs.time, "sleep", lambda _: None)
+    assert jobs.job_status(handle)["state"] == "complete"
+    assert len(calls) == 3
+
+
+def test_impeller_worker_uses_the_shared_reference_cache(monkeypatch):
+    from turbodash.geometry.impeller import meshing
+
+    _, folder = make_job(state="running")
+    jobs._write_json(folder / "request.json", {
+        "results": {"case": "impeller"}, "row": "impeller", "options": {"span_layers": 32},
+    })
+    captured = {}
+
+    def generate(config, output, *, options, progress, reference_cache):
+        captured.update(config=config, output=output, options=options, cache=reference_cache)
+        progress("Reuse verified 2D reference mesh", .5)
+        return {"stage": "volume", "reference_available": True}
+
+    monkeypatch.setattr(meshing, "generate_mesh", generate)
+    jobs._run_worker(folder / "request.json")
+    assert captured == {"config": {"case": "impeller"}, "output": folder.resolve(),
+                        "options": {"span_layers": 32}, "cache": jobs.CACHE_ROOT / "_impeller_references"}
+    assert jobs.job_status({"id": "a" * 32, "fingerprint": "test-fingerprint"})["state"] == "complete"
+
+
 def test_dead_native_worker_is_reported_as_failed():
     handle, folder = make_job(state="running")
     process = subprocess.Popen(

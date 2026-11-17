@@ -625,6 +625,10 @@
               && replacement.splitter_sequence<(window.__impellerSplitterSequence || 0)) return unchanged;
             const enabled=replacement.splitter_change;
             if(!!next.construction?.splitters===enabled) return unchanged;
+            // Keep the trailing-edge population when switching between full
+            // blades and main/splitter pairs. Odd totals need one extra blade.
+            if(Number.isInteger(next.blade_count) && next.blade_count>0)
+              next.blade_count=enabled ? Math.ceil(next.blade_count/2):2*next.blade_count;
             next.construction ||= {shrouded:true,splitters:false};
             next.construction.splitters=enabled;
             window.__impellerSplitterChoice=null;
@@ -708,12 +712,12 @@
       },
       accept: function(packet,revision,specs) {
         if(specs) window.__impellerFieldSpecs=specs;
-        const dc=window.dash_clientside,skip=Array(8).fill(dc.no_update);
+        const dc=window.dash_clientside,skip=Array(7).fill(dc.no_update);
         if(!packet || packet.revision!==revision
           || (window.__impellerDraftRevision!==undefined && packet.revision!==window.__impellerDraftRevision)) return skip;
         if(!packet.valid) {
           window.dispatchEvent?.(new CustomEvent('impeller-metal-angle-rejected',{detail:packet}));
-          return [dc.no_update,dc.no_update,dc.no_update,
+          return [dc.no_update,dc.no_update,
             'Invalid draft — showing last valid geometry',packet.error,true,true,
             window.__impellerStlBusy ? dc.no_update:'Fix the invalid inputs before exporting STL.'];
         }
@@ -729,7 +733,7 @@
         previewStatus('Updating 3D preview…');
         const blocked=!!window.__impellerWallPending || !!window.__impellerWallRejected;
         window.dispatchEvent?.(new CustomEvent('impeller-metal-angle-accepted',{detail:accepted}));
-        return [{plots:packet.plots,meridional:packet.meridional,revision:packet.revision,fingerprint:packet.fingerprint},packet.metrics,accepted,window.__impellerWallPending ? 'Updating wall geometry…'
+        return [{plots:packet.plots,meridional:packet.meridional,revision:packet.revision,fingerprint:packet.fingerprint},accepted,window.__impellerWallPending ? 'Updating wall geometry…'
             : window.__impellerWallRejected ? 'Wall edit rejected — showing last valid geometry':'Geometry up to date',
           packet.warnings.join(' '),blocked,!!window.__impellerStlBusy || blocked,
           window.__impellerStlBusy ? dc.no_update:''];

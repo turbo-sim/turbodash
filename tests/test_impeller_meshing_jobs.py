@@ -212,13 +212,16 @@ def test_shared_worker_dispatches_impeller_without_turbine_adapter(
     path.write_text(json.dumps(request), encoding="utf-8")
     calls = []
 
-    def generate(config, folder, *, options, progress):
-        calls.append((config, folder, options))
+    def generate(config, folder, *, options, progress, reference_cache):
+        calls.append((config, folder, options, reference_cache))
         progress("Sweeping real sections", 0.5)
         return {"cells": 42, "backend": "impeller"}
 
     monkeypatch.setattr(backend, "generate_mesh", generate)
     mesh_jobs._run_worker(path)
-    assert calls == [(request["results"], tmp_path.resolve(), request["options"])]
+    assert calls == [(
+        request["results"], tmp_path.resolve(), request["options"],
+        mesh_jobs.CACHE_ROOT / "_impeller_references",
+    )]
     assert json.loads((tmp_path / "status.json").read_text())["state"] == "complete"
     assert json.loads((tmp_path / "manifest.json").read_text())["backend"] == "impeller"

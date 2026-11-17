@@ -59,18 +59,38 @@ assert.equal(result[0].blade_count,24);
 result=edit('impeller-config-replacement',toggle);
 assert.equal(result[0].construction.splitters,true);
 assert.equal(result[0].construction.splitter_length_fraction,.7);
-assert.equal(result[0].blade_count,24);assert.equal(result[1],2);
+assert.equal(result[0].blade_count,12);assert.equal(result[1],2);
 assert.equal(result[2],noUpdate,'splitters do not invalidate the wall editor');
-result=edit(numbers[0],null,[.61,24]);
+result=edit(numbers[0],null,[.61,12]);
 assert.equal(result[0].construction.splitter_length_fraction,.61);
-app.selectSplitters([]);result=edit('impeller-config-replacement',lastReplacement(),[.61,24]);
+app.selectSplitters([]);result=edit('impeller-config-replacement',lastReplacement(),[.61,12]);
 assert.equal(result[0].construction.splitters,false);
+assert.equal(result[0].blade_count,24);
 assert.equal(result[0].construction.splitter_length_fraction,.61);
 assert(updates.some(item=>item.id==='impeller-splitter-length-controls'&&item.props.style.display==='none'));
 app.selectSplitters(['enabled']);result=edit('impeller-config-replacement',lastReplacement(),[.61,24]);
 assert.equal(result[0].construction.splitters,true);
+assert.equal(result[0].blade_count,12);
 assert.equal(result[0].construction.splitter_length_fraction,.61);
 assert(updates.some(item=>typeof item.id==='object'&&item.id.path===paths[0]&&item.props.disabled===false));
+""")
+
+
+@pytest.mark.parametrize("count", [1, 5, 9, 20, 39])
+def test_splitter_toggle_preserves_even_exit_counts_and_rounds_odd_counts_up(count):
+    run_client(SPLITTER_SETUP + f"config.blade_count={count};" + r"""
+const original=config.blade_count,pairs=Math.ceil(original/2);
+app.selectSplitters(['enabled']);const toggle=lastReplacement();
+let result=edit('impeller-config-replacement',toggle,[.7,original]);
+assert.equal(result[0].blade_count,pairs);
+assert.equal(result[0].blade_count*2,original+original%2);
+// Duplicate notifications must not halve the count again.
+assert(edit('impeller-config-replacement',toggle,[.7,pairs]).every(value=>value===noUpdate));
+app.selectSplitters([]);result=edit('impeller-config-replacement',lastReplacement(),[.7,pairs]);
+assert.equal(result[0].blade_count,pairs*2);
+assert.equal(result[0].construction.splitters,false);
+app.selectSplitters(['enabled']);result=edit('impeller-config-replacement',lastReplacement(),[.7,pairs*2]);
+assert.equal(result[0].blade_count,pairs);
 """)
 
 
@@ -243,31 +263,31 @@ def test_deferred_preview_rejects_stale_revision_and_wrong_fingerprint():
   const packet=revision=>({valid:true,revision,fingerprint:'design-'+revision,config,plots,metrics:[],warnings:[]});
   window.__impellerDraftRevision=7;
   const accepted=app.accept(packet(7),7);
-  assert.equal(accepted.length,8);assert.equal(accepted[2].fingerprint,'design-7');
+  assert.equal(accepted.length,7);assert.equal(accepted[1].fingerprint,'design-7');
   assert(app.accept(packet(6),7).every(x=>x===noUpdate));
   const viewer={fingerprint:'design-7'};
-  assert.equal(app.acceptPreview({valid:true,revision:6,fingerprint:'design-6',viewer:{fingerprint:'design-6'}},accepted[2],7),noUpdate);
-  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'other',viewer},accepted[2],7),noUpdate);
-  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer:{fingerprint:'other'}},accepted[2],7),noUpdate);
-  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[2],7),viewer);
+  assert.equal(app.acceptPreview({valid:true,revision:6,fingerprint:'design-6',viewer:{fingerprint:'design-6'}},accepted[1],7),noUpdate);
+  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'other',viewer},accepted[1],7),noUpdate);
+  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer:{fingerprint:'other'}},accepted[1],7),noUpdate);
+  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[1],7),viewer);
   // An invalid newer draft retains accepted plots; finish their matching 3D.
-  const pending=app.requestPreview(accepted[2]);
+  const pending=app.requestPreview(accepted[1]);
   window.__impellerDraftRevision=8;
   const invalid=app.accept({valid:false,revision:8,error:'Invalid radius'},8);
-  assert.equal(invalid[2],noUpdate);
-  assert.equal(await pending,accepted[2]);
-  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[2]),viewer);
+  assert.equal(invalid[1],noUpdate);
+  assert.equal(await pending,accepted[1]);
+  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[1]),viewer);
   // Only a newer accepted configuration supersedes an accepted preview.
   window.__impellerDraftRevision=9;
-  const latest=app.accept(packet(9),9)[2];
+  const latest=app.accept(packet(9),9)[1];
   const superseded=app.requestPreview(latest);
   window.__impellerDraftRevision=10;
-  const newest=app.accept(packet(10),10)[2];
+  const newest=app.accept(packet(10),10)[1];
   const current=app.requestPreview(newest);
   // A late request callback for an old accepted input must not cancel current.
-  assert.equal(app.requestPreview(accepted[2]),noUpdate);
+  assert.equal(app.requestPreview(accepted[1]),noUpdate);
   assert.equal(await superseded,noUpdate);assert.equal(await current,newest);
-  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[2]),noUpdate);
+  assert.equal(app.acceptPreview({valid:true,revision:7,fingerprint:'design-7',viewer},accepted[1]),noUpdate);
   // A matching fingerprint still cannot bypass a stale accepted revision.
   assert.equal(app.acceptPreview({valid:true,revision:9,fingerprint:'design-10',viewer:{fingerprint:'design-10'}},newest),noUpdate);
 })().catch(error=>{console.error(error);process.exitCode=1});
@@ -289,7 +309,7 @@ assert.equal(window.__impellerDraftRevision,2);
 updates.length=0;app.coordinates('m','m_prime');
 assert.equal(options.length,2);assert(!updates.some(u=>u.props.figure));
 assert.equal(window.__impellerDraftRevision,2);
-window.__impellerWallPending=true;assert.equal(app.requestStl(1,result[2],2),noUpdate);
+window.__impellerWallPending=true;assert.equal(app.requestStl(1,result[1],2),noUpdate);
 """)
 
 

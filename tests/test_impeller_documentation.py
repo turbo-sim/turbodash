@@ -30,6 +30,8 @@ def client():
         "disk_backface_parametrization.md",
         "meshing.md",
         "endwall_inflation.md",
+        "cutoff_trailing_edge_meshing.md",
+        "potential_assisted_meshing.md",
     ],
 )
 def test_document_route_serves_the_canonical_note(client, filename):
@@ -50,14 +52,24 @@ def test_documentation_index_lists_all_geometry_notes(client):
         "disk_backface_parametrization.md",
         "meshing.md",
         "endwall_inflation.md",
+        "cutoff_trailing_edge_meshing.md",
+        "potential_assisted_meshing.md",
     ):
         assert f'href="/_impeller/docs/{filename}"' in response.text
     assert "impeller_geometry_theory.md" not in response.text
     assert client.get("/_impeller/README.md").status_code == 200
 
 
-def test_generated_figure_route_serves_svg_and_rejects_other_files(client):
-    response = client.get("/_impeller/parametrization_figures/metal_angle_families.svg")
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "metal_angle_families.svg",
+        "cutoff_mesh_comparison.svg",
+        "cutoff_mesh_area_ratios.svg",
+    ],
+)
+def test_generated_figure_route_serves_svg_and_rejects_other_files(client, filename):
+    response = client.get("/_impeller/parametrization_figures/" + filename)
     assert response.status_code == 200
     assert response.mimetype == "image/svg+xml"
     assert b"<svg" in response.data

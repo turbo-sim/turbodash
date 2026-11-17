@@ -51,9 +51,10 @@ def default_config(path=None):
         )
         for section in config["sections"]:
             section["camberline"]["family"] = "turning"
-        from .thickness_controls import select_family
+        from .thickness_controls import select_family, select_trailing_edge_shape
 
         config = select_family(config, "naca", "all")
+        config = select_trailing_edge_shape(config, "rounded")
     return promote_config(shared_section_families(config))
 
 
@@ -257,7 +258,6 @@ def evaluate(config, revision, *, include_viewer=True, scene_span=0.0):
             "config": geometry.config,
             "fingerprint": geometry.fingerprint,
             "plots": plots.build_scenes(geometry, display_points=601, span=scene_span),
-            "metrics": plots.metric_cards(geometry),
             "meridional": walls.overlay_data(geometry, geometry._app_disk, revision),
             "warnings": geometry.diagnostics["warnings"],
         }

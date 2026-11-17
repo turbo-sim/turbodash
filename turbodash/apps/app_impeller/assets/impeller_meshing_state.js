@@ -8,8 +8,19 @@
                 window.dispatchEvent(new Event('resize'));
             }, 80);
             return tab === 'meshing'
-                ? [{display: 'none'}, {display: 'none'}, {}]
-                : [{}, {}, {display: 'none'}];
+                ? [{display: 'none'}, {display: 'none'}, {}, {display: 'none'}, {},
+                    'Mesh the impeller passage']
+                : [{}, {}, {display: 'none'}, {}, {display: 'none'},
+                    'Shape the channel and blade'];
+        },
+        section: function (section) {
+            return ['reference', 'spanwise'].map(function (key) {
+                return key === section ? {} : {display: 'none'};
+            });
+        },
+        advanced: function (clicks) {
+            const show = !!(clicks % 2);
+            return [!show, show ? 'Hide advanced options' : 'Show advanced options', String(show)];
         },
         request: function (clicks, accepted, revision) {
             if (!clicks || !accepted || accepted.revision !== revision
@@ -49,7 +60,7 @@
             if (!valid) text += ' Waiting for valid current geometry.';
             return [text, status.fraction == null ? 0 : 100 * status.fraction,
                 running || !valid, !running, !(fresh && (status.state === 'complete' || reference)),
-                status.state === 'complete' ? 'Download 3D mesh ZIP' : 'Download 2D mesh ZIP'];
+                status.state === 'complete' ? 'Download CGNS mesh ZIP' : 'Download 2D mesh ZIP'];
         }
     });
 }());

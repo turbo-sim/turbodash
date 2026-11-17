@@ -8,7 +8,8 @@ import numpy as np
 from .quality import DEFINITIONS
 
 METRIC_LABELS = {"skewness": "Skewness", "orthogonality": "Orthogonality",
-                 "aspect_ratio": "Edge aspect ratio"}
+                 "aspect_ratio": "Edge aspect ratio", "neighbor_volume_ratio": "Neighbor volume ratio"}
+LOG_METRICS = ("aspect_ratio", "neighbor_volume_ratio")
 RENDER_CELL_LIMIT = 50_000
 DETAIL_LIMIT = 100
 
@@ -109,8 +110,10 @@ def _load_artifact(directory, volume_signature, summary_signature):
         grid = pv.UnstructuredGrid(np.concatenate(packed), np.concatenate(kinds), xyz)
         grid.cell_data["cell_id"] = ids
         for metric in METRIC_LABELS:
+            if metric == "neighbor_volume_ratio" and metric not in data:
+                continue  # Earlier saved meshes predate this diagnostic.
             values = np.asarray(data[metric], dtype=float)
-            minimum, maximum = (1, None) if metric == "aspect_ratio" else (0, 1)
+            minimum, maximum = (1, None) if metric in LOG_METRICS else (0, 1)
             if (values.shape != (len(ids),) or not np.isfinite(values).all()
                     or np.any(values < minimum)
                     or (maximum is not None and np.any(values > maximum))):
@@ -150,7 +153,7 @@ def inspection_info(directory):
             "layer_error": artifact["layer_error"],
             "metric_ranges": {name: [float(grid.cell_data[name].min()),
                                      float(grid.cell_data[name].max())]
-                              for name in METRIC_LABELS}}
+                              for name in METRIC_LABELS if name in grid.cell_data}}
 
 
 def _aspect_color_ceiling(maximum):
@@ -166,7 +169,7 @@ def _aspect_color_ceiling(maximum):
 def _colors(values, metric, maximum):
     if metric == "orthogonality":
         return 1 - values
-    if metric == "aspect_ratio":
+    if metric in LOG_METRICS:
         return np.clip(np.log(values) / np.log(maximum), 0, 1)
     return values
 
@@ -188,8 +191,8 @@ def inspect_mesh(directory, mode, axis="Z", fraction=0.5, metric="skewness", *,
         n = _integer(n, "Worst-cell count")
     elif mode == "threshold":
         threshold = _number(threshold, "Quality threshold",
-                            minimum=1 if metric == "aspect_ratio" else 0,
-                            maximum=None if metric == "aspect_ratio" else 1)
+                            minimum=1 if metric in LOG_METRICS else 0,
+                            maximum=None if metric in LOG_METRICS else 1)
     elif mode == "layer":
         layer = _integer(layer, "Span layer")
     elif mode == "slice":
@@ -212,9 +215,11 @@ def _inspect_cached(directory, volume_signature, summary_signature, mode, axis,
     """Derived display data are read-only by convention, bounded to two views."""
     artifact = _artifact(directory)
     grid = artifact["grid"]
+    if metric not in grid.cell_data:
+        raise ValueError(f"This saved mesh predates {METRIC_LABELS[metric].lower()}; regenerate it to inspect that field.")
     values, ids = grid.cell_data[metric], grid.cell_data["cell_id"]
     maximum = 1.0
-    if metric == "aspect_ratio":
+    if metric in LOG_METRICS:
         maximum = (_aspect_color_ceiling(float(values.max())) if aspect_max is None
                    else _number(aspect_max, "Aspect-ratio color maximum", minimum=1))
         if maximum <= 1:
@@ -239,8 +244,8 @@ def _inspect_cached(directory, volume_signature, summary_signature, mode, axis,
         note = f"{len(chosen):,} worst cells by {METRIC_LABELS[metric].lower()}."
     elif mode == "threshold":
         threshold = _number(threshold, "Quality threshold",
-                            minimum=1 if metric == "aspect_ratio" else 0,
-                            maximum=None if metric == "aspect_ratio" else 1)
+                            minimum=1 if metric in LOG_METRICS else 0,
+                            maximum=None if metric in LOG_METRICS else 1)
         chosen = np.flatnonzero(values <= threshold if metric == "orthogonality"
                                 else values >= threshold)
         relation = "<=" if metric == "orthogonality" else ">="
@@ -283,8 +288,8 @@ def _inspect_cached(directory, volume_signature, summary_signature, mode, axis,
     return {"surfaces": {"inspection": payload}, "mode": mode, "note": note,
             "metric": metric, "metric_label": METRIC_LABELS[metric],
             "definition": DEFINITIONS[metric],
-            "color_range": [1.0 if metric == "aspect_ratio" else 0.0, maximum],
-            "logarithmic": metric == "aspect_ratio", "selected_count": selected_count,
+            "color_range": [1.0 if metric in LOG_METRICS else 0.0, maximum],
+            "logarithmic": metric in LOG_METRICS, "selected_count": selected_count,
             "total_count": grid.n_cells, "layer_count": layer_count,
             "layer": selected_layer, "span_range": span_range,
             "details": details, "details_truncated": selected_count > DETAIL_LIMIT,

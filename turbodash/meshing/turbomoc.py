@@ -276,16 +276,18 @@ def preview_blade_row(results, stage_index=0, row="stator", *, options=None):
 
 
 def _mesh_configuration(options):
-    """Use the owned kernel's controls and validated mesh algorithms.
+    """Build base controls for the shared native kernel.
 
-    Frontal-Delaunay (6) avoids the invalid recombined inflation topology found
-    with algorithm 8 for the rotor example. Without inflation, retain the
-    quadrilateral-oriented algorithm 8. Both paths retain full mesh validation.
+    The row adapter retains its validated inflation fill algorithm explicitly;
+    quad-oriented generation can stall on the legacy rotor. Shared controlled
+    sizing and potential-assisted polishing still apply. Native opt-outs keep
+    the same base algorithm, and every path validates the final topology.
     """
     return {"mesh": {"numerics": {
         "terminal_output": False, "verbosity": 2,
         "blade_size": options["blade_size_mm"], "domain_size": options["domain_size_mm"],
         "curvature_elements": 30, "algorithm": 6 if options["inflation_enabled"] else 8, "recombine": True,
+        "generation_overrides": {"algorithm": 6 if options["inflation_enabled"] else 8},
         "recombination_algorithm": 1, "smoothing_steps": 5,
         "inflation_layers": {"enabled": options["inflation_enabled"],
                              "first_height": options["first_height_mm"],

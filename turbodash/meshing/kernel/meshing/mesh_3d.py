@@ -39,11 +39,18 @@ SURFACES = {name: tag for tag, name in enumerate(BOUNDARIES, 1)}
 
 def _wall_names(section, names=None):
     """Resolve separately named walls without merging their exported patches."""
-    result = tuple(names if names is not None else section.get("wall_names", ("blade",)))
-    if (not result or len(set(result)) != len(result)
-            or set(result) - section["boundaries"].keys()
-            or set(result) & set(BOUNDARIES[1:])):
-        raise ValueError("Wall names must identify distinct reference boundary patches.")
+    result = tuple(
+        names if names is not None else section.get("wall_names", ("blade",))
+    )
+    if (
+        not result
+        or len(set(result)) != len(result)
+        or set(result) - section["boundaries"].keys()
+        or set(result) & set(BOUNDARIES[1:])
+    ):
+        raise ValueError(
+            "Wall names must identify distinct reference boundary patches."
+        )
     return result
 
 
@@ -52,7 +59,9 @@ def _section_surfaces(section):
     walls = _wall_names(section)
     names = (*walls, *BOUNDARIES[1:])
     if set(section["boundaries"]) != set(names) - {"hub", "shroud"}:
-        raise ValueError("Reference boundaries must contain the named walls and four passage cuts.")
+        raise ValueError(
+            "Reference boundaries must contain the named walls and four passage cuts."
+        )
     return {name: tag for tag, name in enumerate(names, 1)}
 
 
@@ -63,11 +72,15 @@ def _model_surfaces():
         name = gmsh.model.getPhysicalName(dim, group)
         entities = gmsh.model.getEntitiesForPhysicalGroup(dim, group)
         if not name or name in result or len(entities) != 1:
-            raise ValueError("Swept surface patches require unique names and one surface entity each.")
+            raise ValueError(
+                "Swept surface patches require unique names and one surface entity each."
+            )
         result[name] = int(entities[0])
     required = set(BOUNDARIES[1:])
     if not required < result.keys():
-        raise ValueError("Expected passage cuts, hub/shroud and at least one named wall patch.")
+        raise ValueError(
+            "Expected passage cuts, hub/shroud and at least one named wall patch."
+        )
     return result
 
 
@@ -82,24 +95,35 @@ def generate_section(blade, curves, numerics, *, progress=None, wall_blades=None
     The staged workflow owns initialization, finalization and artifact files.
     Keep CAD, inflation, grading and extraction here so they have one owner.
     """
+
     def report(label, fraction=None):
         if progress:
             progress(label, fraction)
 
+    from .assisted import effective_numerics, optimize_surface
+
+    profile = msh2.calculate_inflation_profile(numerics["inflation_layers"])
+    numerics, generation_policy = effective_numerics(numerics, profile)
     report("Build reference CAD", 0.05)
     gmsh.model.add("conformal_reference_section")
-    blade_curves = (msh2.add_blade_boundary(blade, numerics["blade_size"])
-                    if wall_blades is None else {
-                        name: msh2.add_blade_boundary(profile, numerics["blade_size"])
-                        for name, profile in wall_blades.items()
-                    })
+    blade_curves = (
+        msh2.add_blade_boundary(blade, numerics["blade_size"])
+        if wall_blades is None
+        else {
+            name: msh2.add_blade_boundary(profile, numerics["blade_size"])
+            for name, profile in wall_blades.items()
+        }
+    )
     wall_names = list(msh2.wall_curve_groups(blade_curves))
     surface, boundaries = msh2.add_periodic_passage(
         curves, blade_curves, blade["pitch"], numerics["domain_size"]
     )
-    profile = msh2.calculate_inflation_profile(numerics["inflation_layers"])
     msh2.set_mesh_sizes(blade_curves, numerics, profile, blade["pitch"])
     msh2.add_inflation_layers(blade_curves, numerics)
+    from .cutoff import configure as configure_cutoff, apply as apply_cutoff
+
+    cutoff = configure_cutoff(blade, blade_curves, numerics, profile,
+                              wall_blades=wall_blades)
     msh2.configure_recombination(surface, numerics)
     report("Generate 1D mesh and match periodic nodes")
     gmsh.model.mesh.generate(1)
@@ -108,16 +132,54 @@ def generate_section(blade, curves, numerics, *, progress=None, wall_blades=None
     transition = msh2.configure_core_transition(
         blade_curves, numerics, profile, blade["pitch"], use_mesh=True
     )
+    transition["generation_policy"] = generation_policy
     report("Generate 2D reference mesh")
-    transition["surface_quality_optimization"] = msh2.generate_surface_mesh(
+    attempts = []
+    fan_counts = (
+        list(dict.fromkeys([cutoff["fan_elements"], 3, 5, 6, 8, 0]))
+        if cutoff is not None
+        else [None]
+    )
+    for fan in fan_counts:
+        if cutoff is not None:
+            from .cutoff import set_fans
+
+            set_fans(cutoff, fan)
+        try:
+            transition["surface_quality_optimization"] = msh2.generate_surface_mesh(
+                surface, boundaries, blade_curves, numerics, pitch=blade["pitch"]
+            )
+            # Validate topology even when automatic core comparison is disabled.
+            if cutoff is not None:
+                msh2.collect_fluid_mesh(surface, boundaries)
+            attempts.append(dict(fan_elements=fan, state="complete"))
+            break
+        except Exception as error:
+            attempts.append(dict(fan_elements=fan, state="failed", error=str(error)))
+            if fan == fan_counts[-1]:
+                raise
+            gmsh.model.mesh.clear([(2, surface)])
+    if cutoff is not None and profile["enabled"]:
+        report("Build cut-off cap transition patch", 0.8)
+        transition["cutoff_transition"] = apply_cutoff(
+            blade_curves, surface, boundaries, cutoff, profile
+        )
+        transition["cutoff_transition"]["meshing_attempts"] = attempts
+        transition["surface_quality_optimization"][
+            "measurement_stage"
+        ] = "before_cutoff_transition"
+    elif cutoff is not None:
+        transition["cutoff_transition"] = dict(policy="feature-sizing-only", **cutoff)
+    report("Improve core grading and orthogonality", 0.82)
+    transition["potential_assisted_optimization"] = optimize_surface(
         surface, boundaries, blade_curves, numerics, pitch=blade["pitch"]
     )
     report("Validate and extract reference topology", 0.85)
     msh2.check_periodic_conformity(boundaries)
     summary = msh2.mesh_statistics(surface, boundaries)
-    summary["selected_surface_algorithm"] = transition["surface_quality_optimization"].get(
-        "selected_algorithm", numerics["algorithm"]
-    )
+    summary["selected_surface_algorithm"] = transition[
+        "surface_quality_optimization"
+    ].get("selected_algorithm", numerics["algorithm"])
     xy, cells, edges, local = msh2.collect_fluid_mesh(surface, boundaries)
     slave, master, _ = msh2.collect_periodic_nodes(boundaries, local, xy)
     blocks = {}
@@ -142,6 +204,7 @@ def generate_section(blade, curves, numerics, *, progress=None, wall_blades=None
         "wall_names": wall_names,
         "surface_tag": surface,
         "boundary_curve_tags": boundaries,
+        "effective_numerics": numerics,
     }
 
 
@@ -214,7 +277,9 @@ class CoreDeformation:
         self.section = section
         self.wall_names = _wall_names(section, wall_names)
         xy = section["xy"]
-        wall_edges = np.concatenate([section["boundaries"][name] for name in self.wall_names])
+        wall_edges = np.concatenate(
+            [section["boundaries"][name] for name in self.wall_names]
+        )
         wall = np.unique(wall_edges)
         # Distance to sampled wall nodes estimates the protected layer stack.
         distance = cKDTree(xy[wall]).query(xy)[0]
@@ -241,7 +306,9 @@ class CoreDeformation:
         # collar estimate for curved walls/corners; convexity and volume
         # Jacobians are checked independently after each deformation.
         wall_points = xy[wall_edges]
-        half_max_edge = .5 * np.max(np.linalg.norm(wall_points[:, 1] - wall_points[:, 0], axis=1))
+        half_max_edge = 0.5 * np.max(
+            np.linalg.norm(wall_points[:, 1] - wall_points[:, 0], axis=1)
+        )
         required = np.hypot(thickness, half_max_edge) if thickness else 0.0
         clearance = float(np.min(distance[outer]))
         if protected_nodes is None and clearance <= required:
@@ -330,7 +397,8 @@ class CoreDeformation:
                     [
                         edges.ravel()
                         for name, edges in section["boundaries"].items()
-                        if name not in self.wall_names and name not in sliding_boundaries
+                        if name not in self.wall_names
+                        and name not in sliding_boundaries
                     ]
                 )
             )
@@ -356,7 +424,9 @@ class CoreDeformation:
             fixed, free, factor, coupling = self.tangential
             if factor is not None:
                 displacement = result[fixed, 0] - warped[fixed, 0]
-                result[free, 0] = warped[free, 0] + factor.solve(-coupling @ displacement)
+                result[free, 0] = warped[free, 0] + factor.solve(
+                    -coupling @ displacement
+                )
         return self._validate(result, pitch)
 
     def deform_prescribed(self, prescribed_xy, pitch):
@@ -654,13 +724,17 @@ def validate_volume(section, xyz_sections, meridional_channel):
         raise ValueError("Incomplete swept periodic node map.")
     xyz = xyz_sections.reshape(-1, 3)
     expected_transform = meridional_channel.periodic_transform()
-    transformed = xyz[master - 1] @ expected_transform[:3, :3].T + expected_transform[:3, 3]
+    transformed = (
+        xyz[master - 1] @ expected_transform[:3, :3].T + expected_transform[:3, 3]
+    )
     error = np.linalg.norm(xyz[slave - 1] - transformed, axis=1)
     if (
         not np.allclose(np.asarray(transform).reshape(4, 4), expected_transform)
         or max(error) > 1e-8 * meridional_channel.characteristic_length
     ):
-        raise ValueError("Periodic surfaces do not match the one-pitch rigid transform.")
+        raise ValueError(
+            "Periodic surfaces do not match the one-pitch rigid transform."
+        )
     exterior = {tag for _, tag in gmsh.model.getBoundary([(3, 1)], oriented=False)}
     if exterior != set(surfaces.values()):
         raise ValueError(
@@ -725,9 +799,7 @@ def boundary_types(overrides=None, *, boundary_names=BOUNDARIES):
             )
         for name, value in overrides.items():
             if name not in result:
-                raise ValueError(
-                    f"Unknown boundary {name!r}; expected one of {names}."
-                )
+                raise ValueError(f"Unknown boundary {name!r}; expected one of {names}.")
             if not isinstance(value, str) or value not in BC_TYPES:
                 raise ValueError(
                     f"Unsupported CGNS BC type {value!r}. Use on-disk names such as Null or BCWall."
@@ -907,7 +979,12 @@ def _audit_assembly_interfaces(coordinates_mm, boundaries, assembly):
     for name, interface in (assembly or {}).get("interfaces", {}).items():
         if name not in ("inlet", "outlet"):
             raise ValueError(f"Unknown assembly interface boundary: {name!r}.")
-        nodes = np.unique(np.concatenate([block.ravel() for block in boundaries[name].values()])) - 1
+        nodes = (
+            np.unique(
+                np.concatenate([block.ravel() for block in boundaries[name].values()])
+            )
+            - 1
+        )
         points = coordinates_mm[nodes]
         target = float(interface["coordinate_mm"])
         family = interface["geometry_type"]
@@ -916,7 +993,9 @@ def _audit_assembly_interfaces(coordinates_mm, boundaries, assembly):
         elif family == "radial":
             actual = np.linalg.norm(points[:, :2], axis=1)
         else:
-            raise ValueError("Shared interfaces require axial planes or radial cylinders.")
+            raise ValueError(
+                "Shared interfaces require axial planes or radial cylinders."
+            )
         tolerance = max(1e-7, abs(target) * 1e-9)
         error = float(np.max(np.abs(actual - target)))
         if not np.isfinite(target) or not np.isfinite(error) or error > tolerance:
@@ -924,9 +1003,14 @@ def _audit_assembly_interfaces(coordinates_mm, boundaries, assembly):
                 f"The {name} mesh does not lie on shared interface {interface['id']!r}: "
                 f"maximum error {error:.6g} mm (tolerance {tolerance:.6g} mm)."
             )
-        checks[name] = {"id": interface["id"], "coordinate_mm": target,
-                        "geometry_type": family, "nodes": len(nodes),
-                        "max_error_mm": error, "tolerance_mm": tolerance}
+        checks[name] = {
+            "id": interface["id"],
+            "coordinate_mm": target,
+            "geometry_type": family,
+            "nodes": len(nodes),
+            "max_error_mm": error,
+            "tolerance_mm": tolerance,
+        }
     return checks
 
 
@@ -954,16 +1038,16 @@ def export_cgns(path, settings, meridional_channel, *, assembly=None):
     names = tuple(surfaces)
     types = boundary_types(settings["boundary_types"], boundary_names=names)
     if set(groups) != set(names) | {"fluid_domain"}:
-        raise ValueError(
-            "Expected fluid_domain and exactly the named surface groups."
-        )
+        raise ValueError("Expected fluid_domain and exactly the named surface groups.")
     if groups["fluid_domain"][0] != 3 or any(groups[n][0] != 2 for n in names):
         raise ValueError("Physical groups have incorrect dimensions.")
     node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
     order = np.argsort(node_tags)
     node_tags = node_tags[order]
     transform = _assembly_transform(assembly, meridional_channel.is_linear)
-    coordinates_mm = coordinates.reshape(-1, 3)[order] @ transform[:3, :3].T + transform[:3, 3]
+    coordinates_mm = (
+        coordinates.reshape(-1, 3)[order] @ transform[:3, :3].T + transform[:3, 3]
+    )
     coordinates = coordinates_mm * settings["length_scale"]
     if len(node_tags) > np.iinfo(np.int32).max or not np.all(np.isfinite(coordinates)):
         raise ValueError(
@@ -1051,8 +1135,13 @@ def export_cgns(path, settings, meridional_channel, *, assembly=None):
             bc.add(AdfNode("AssemblyInterface", "Descriptor_t", json.dumps(interface)))
             patches[name]["assembly_interface"] = interface
     zone.add(zbc)
-    add_cgns_periodicity(zone, node_tags, meridional_channel, settings["length_scale"],
-                        assembly_transform=transform)
+    add_cgns_periodicity(
+        zone,
+        node_tags,
+        meridional_channel,
+        settings["length_scale"],
+        assembly_transform=transform,
+    )
     add_cgns_units(base)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_adf(str(path), root)
@@ -1088,8 +1177,8 @@ def export_cgns(path, settings, meridional_channel, *, assembly=None):
         "coordinate_basis": "assembly_cartesian" if assembly else "row_local_cartesian",
         "assembly": assembly,
         "periodic_pairing": "Conforming periodic_left/periodic_right patches; configure "
-                            + ("translational" if meridional_channel.is_linear else "rotational")
-                            + " pairing in Fluent.",
+        + ("translational" if meridional_channel.is_linear else "rotational")
+        + " pairing in Fluent.",
     }
 
 
@@ -1102,8 +1191,9 @@ def add_cgns_units(base):
     base.add(AdfNode("DimensionalUnits", "DimensionalUnits_t", units))
 
 
-def add_cgns_periodicity(zone, node_tags, meridional_channel, length_scale=1.0,
-                        *, assembly_transform=None):
+def add_cgns_periodicity(
+    zone, node_tags, meridional_channel, length_scale=1.0, *, assembly_transform=None
+):
     """Store reciprocal vertex maps and current-to-donor rigid transforms."""
     _, slave, master, _ = gmsh.model.mesh.getPeriodicNodes(
         2, _model_surfaces()["periodic_right"]
@@ -1239,23 +1329,44 @@ def emit(progress, label, fraction=None):
 
 
 def save_section(directory, section, design):
-    arrays = {"xy": section["xy"], "slave": section["slave"], "master": section["master"]}
+    arrays = {
+        "xy": section["xy"],
+        "slave": section["slave"],
+        "master": section["master"],
+    }
     arrays.update({f"cells_{k}": v for k, v in section["cells"].items()})
     arrays.update({f"boundary_{k}": v for k, v in section["boundaries"].items()})
     np.savez_compressed(directory / "reference_mesh.npz", **arrays)
-    metadata = {"profile": section["profile"], "transition": section["transition"],
-                "design": geo.design_data(design)}
-    (directory / "reference_definition.json").write_text(json.dumps(metadata), encoding="utf-8")
+    metadata = {
+        "profile": section["profile"],
+        "transition": section["transition"],
+        "wall_names": list(section.get("wall_names", ("blade",))),
+        "design": geo.design_data(design),
+    }
+    (directory / "reference_definition.json").write_text(
+        json.dumps(metadata), encoding="utf-8"
+    )
 
 
 def load_section(directory):
     directory = Path(directory)
     with np.load(directory / "reference_mesh.npz", allow_pickle=False) as arrays:
         section = {name: arrays[name] for name in ("xy", "slave", "master")}
-        section["cells"] = {int(name[6:]): arrays[name] for name in arrays.files if name.startswith("cells_")}
-        section["boundaries"] = {name[9:]: arrays[name] for name in arrays.files if name.startswith("boundary_")}
-    metadata = json.loads((directory / "reference_definition.json").read_text(encoding="utf-8"))
-    section.update(profile=metadata["profile"], transition=metadata["transition"])
+        section["cells"] = {
+            int(name[6:]): arrays[name]
+            for name in arrays.files
+            if name.startswith("cells_")
+        }
+        section["boundaries"] = {
+            name[9:]: arrays[name]
+            for name in arrays.files
+            if name.startswith("boundary_")
+        }
+    metadata = json.loads(
+        (directory / "reference_definition.json").read_text(encoding="utf-8")
+    )
+    section.update(profile=metadata["profile"], transition=metadata["transition"],
+                   wall_names=metadata.get("wall_names", ("blade",)))
     return section, geo.load_design(metadata["design"])
 
 
@@ -1269,25 +1380,44 @@ def reference_mesh(design, config, output_dir, *, progress=None):
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
     numerics = config["mesh"]["numerics"]
-    msh2.validate_mesh_settings(config["mesh"] | {"cgns": {"enabled": False}, "report": {"enabled": False}})
+    msh2.validate_mesh_settings(
+        config["mesh"] | {"cgns": {"enabled": False}, "report": {"enabled": False}}
+    )
     if gmsh.isInitialized():
         raise RuntimeError("A Gmsh session is already active.")
     start = perf_counter()
-    gmsh.initialize(["turbomoc_reference", "-v", str(max(4, numerics["verbosity"]))], readConfigFiles=False)
+    gmsh.initialize(
+        ["turbomoc_reference", "-v", str(max(4, numerics["verbosity"]))],
+        readConfigFiles=False,
+    )
     try:
         gmsh.option.setNumber("General.Terminal", int(numerics["terminal_output"]))
-        section = generate_section(design.blade, design.curves, numerics, progress=progress)
+        walls = getattr(design, "wall_blades", None)
+        section = generate_section(
+            design.blade, design.curves, numerics, progress=progress,
+            wall_blades=walls if walls and len(walls) > 1 else None
+        )
         summary = section.pop("summary")
         gmsh.write(str(directory / "reference_mesh.msh"))
         save_section(directory, section, design)
-        summary.update(section_nodes=len(section["xy"]),
-                       section_cells=sum(len(v) for v in section["cells"].values()),
-                       elapsed_s=perf_counter() - start, shift_mm=design.curves["shift_mm"],
-                       inflation_profile=section["profile"], core_transition=section["transition"])
-        summary["coordinate_basis"] = "linear_physical" if design.meridional_channel.is_linear else "annular_conformal"
+        summary.update(
+            section_nodes=len(section["xy"]),
+            section_cells=sum(len(v) for v in section["cells"].values()),
+            elapsed_s=perf_counter() - start,
+            shift_mm=design.curves["shift_mm"],
+            inflation_profile=section["profile"],
+            core_transition=section["transition"],
+        )
+        summary["coordinate_basis"] = (
+            "linear_physical"
+            if design.meridional_channel.is_linear
+            else "annular_conformal"
+        )
         if not design.meridional_channel.is_linear:
             summary["reference_radius_mm"] = design.meridional_channel.reference_radius
-        (directory / "reference_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        (directory / "reference_summary.json").write_text(
+            json.dumps(summary, indent=2), encoding="utf-8"
+        )
         emit(progress, "Reference mesh ready", 1.0)
         return summary
     finally:
@@ -1307,18 +1437,30 @@ def collect_volume_arrays():
     nodes, xyz = nodes[order], xyz.reshape(-1, 3)[order]
     kinds, tag_arrays, node_arrays = gmsh.model.mesh.getElements(3, 1)
     blocks, tags = {}, {}
-    for kind, ids, values in sorted(zip(kinds, tag_arrays, node_arrays), key=lambda item: item[0]):
+    for kind, ids, values in sorted(
+        zip(kinds, tag_arrays, node_arrays), key=lambda item: item[0]
+    ):
         kind = int(kind)
         blocks[kind] = np.searchsorted(nodes, values).reshape(-1, 8 if kind == 5 else 6)
         tags[kind] = ids
     surfaces = _model_surfaces()
-    _, slave, master, rotation = gmsh.model.mesh.getPeriodicNodes(2, surfaces["periodic_right"])
+    _, slave, master, rotation = gmsh.model.mesh.getPeriodicNodes(
+        2, surfaces["periodic_right"]
+    )
     _, _, right = gmsh.model.mesh.getElements(2, surfaces["periodic_right"])
-    return xyz, blocks, tags, {
-        "periodic_faces": {"right": np.searchsorted(nodes, np.concatenate(right)).reshape(-1, 4)},
-        "slave": np.searchsorted(nodes, slave), "master": np.searchsorted(nodes, master),
-        "periodic_transform": np.asarray(rotation).reshape(4, 4),
-    }
+    return (
+        xyz,
+        blocks,
+        tags,
+        {
+            "periodic_faces": {
+                "right": np.searchsorted(nodes, np.concatenate(right)).reshape(-1, 4)
+            },
+            "slave": np.searchsorted(nodes, slave),
+            "master": np.searchsorted(nodes, master),
+            "periodic_transform": np.asarray(rotation).reshape(4, 4),
+        },
+    )
 
 
 def volume_mesh(section, design, config, output_dir, *, progress=None):
@@ -1331,10 +1473,13 @@ def volume_mesh(section, design, config, output_dir, *, progress=None):
     if endwall_settings is not None:
         # This sampling represents geometry, independently of the requested
         # mesh-layer count. Physical redistribution below is local per column.
-        eta = np.linspace(0., 1., 65)
-        sections = getattr(getattr(design, "geometry", None), "config", {}).get("sections", [])
-        eta = np.unique(np.r_[eta, [s.get("v", 0.) for s in sections]])
+        eta = np.linspace(0.0, 1.0, 65)
+        sections = getattr(getattr(design, "geometry", None), "config", {}).get(
+            "sections", []
+        )
+        eta = np.unique(np.r_[eta, [s.get("v", 0.0) for s in sections]])
     start = perf_counter()
+    timings = {}
     deformation = None
     mapped = []
     for j, value in enumerate(eta):
@@ -1370,62 +1515,116 @@ def volume_mesh(section, design, config, output_dir, *, progress=None):
             )
         mapped.append(design.meridional_channel.map_points(q, float(value)))
     xyz_sections = np.asarray(mapped)
+    timings["span_mapping_s"] = perf_counter() - start
+    stage_started = perf_counter()
     endwall_report = None
     local_span = None
     if endwall_settings is not None:
         from turbodash.meshing.spanwise import redistribute
+
         emit(progress, "Resolve physical hub/shroud layers and core transitions", 0.58)
         xyz_sections, local_span, endwall_report = redistribute(
-            xyz_sections, eta, section["cells"], endwall_settings,
-            slave=section.get("slave"), master=section.get("master"),
-            periodic_transform=design.meridional_channel.periodic_transform())
-        eta = np.linspace(0., 1., len(xyz_sections))
-        np.savez_compressed(directory / "spanwise_grid.npz", xyz=xyz_sections, local_span=local_span)
-        (directory / "endwall_report.json").write_text(json.dumps(endwall_report, indent=2), encoding="utf-8")
+            xyz_sections,
+            eta,
+            section["cells"],
+            endwall_settings,
+            slave=section.get("slave"),
+            master=section.get("master"),
+            periodic_transform=design.meridional_channel.periodic_transform(),
+        )
+        eta = np.linspace(0.0, 1.0, len(xyz_sections))
+        np.savez_compressed(
+            directory / "spanwise_grid.npz", xyz=xyz_sections, local_span=local_span
+        )
+        (directory / "endwall_report.json").write_text(
+            json.dumps(endwall_report, indent=2), encoding="utf-8"
+        )
     if gmsh.isInitialized():
         raise RuntimeError("A Gmsh session is already active.")
+    timings["endwall_redistribution_and_save_s"] = perf_counter() - stage_started
     gmsh.initialize(["turbomoc_volume", "-v", "4"], readConfigFiles=False)
     try:
         gmsh.option.setNumber("General.Terminal", int(numerics["terminal_output"]))
         emit(progress, "Assemble volume topology")
+        stage_started = perf_counter()
         counts = assemble_volume(section, xyz_sections, design.meridional_channel)
+        timings["assemble_volume_s"] = perf_counter() - stage_started
         emit(progress, "Check Jacobians, boundary patches and periodicity", 0.65)
+        stage_started = perf_counter()
         validation = validate_volume(section, xyz_sections, design.meridional_channel)
+        timings["validate_volume_s"] = perf_counter() - stage_started
         emit(progress, "Calculate volume skewness, orthogonality and edge aspect ratio")
+        stage_started = perf_counter()
         xyz, blocks, tags, periodic = collect_volume_arrays()
-        report, metrics = analyze_volume(xyz, blocks, tags, **periodic)
-        arrays = {"xyz": xyz, **{f"cells_{k}": v for k, v in blocks.items()},
-                  **{f"tags_{k}": v for k, v in tags.items()}, **metrics}
+        native_volumes = np.concatenate([
+            gmsh.model.mesh.getElementQualities(tags[kind], "volume") for kind in blocks])
+        report, metrics = analyze_volume(xyz, blocks, tags, volumes=native_volumes, **periodic)
+        timings["collect_and_analyze_quality_s"] = perf_counter() - stage_started
+        stage_started = perf_counter()
+        arrays = {
+            "xyz": xyz,
+            **{f"cells_{k}": v for k, v in blocks.items()},
+            **{f"tags_{k}": v for k, v in tags.items()},
+            **metrics,
+        }
         np.savez_compressed(directory / "volume_data.npz", **arrays)
-        (directory / "mesh_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        (directory / "mesh_report.json").write_text(
+            json.dumps(report, indent=2), encoding="utf-8"
+        )
         gmsh.write(str(directory / "stator_mesh_3d.msh"))
+        timings["write_volume_and_reports_s"] = perf_counter() - stage_started
         emit(progress, "Extract browser boundary datasets", 0.9)
+        stage_started = perf_counter()
         # Extract before closing Gmsh: no reopening the volume solely to draw it.
         points, faces = collect_surface_mesh()
         surfaces = {}
         for name, arrays_for_surface in faces.items():
             used = np.unique(np.concatenate([a.ravel() for a in arrays_for_surface]))
-            polys = np.concatenate([np.column_stack((np.full(len(a), a.shape[1]),
-                                  np.searchsorted(used, a))).ravel() for a in arrays_for_surface])
-            surfaces[name] = {"points": points[used].ravel().tolist(), "polys": polys.tolist()}
-        (directory / "browser_surfaces.json").write_text(json.dumps(surfaces), encoding="utf-8")
+            polys = np.concatenate(
+                [
+                    np.column_stack(
+                        (np.full(len(a), a.shape[1]), np.searchsorted(used, a))
+                    ).ravel()
+                    for a in arrays_for_surface
+                ]
+            )
+            surfaces[name] = {
+                "points": points[used].ravel().tolist(),
+                "polys": polys.tolist(),
+            }
+        (directory / "browser_surfaces.json").write_text(
+            json.dumps(surfaces), encoding="utf-8"
+        )
+        timings["browser_surfaces_s"] = perf_counter() - stage_started
         result = {
-            "geometry": design.meridional_channel.definition.to_dict(), "cells": counts,
-            "section_nodes": len(section["xy"]), "volume_nodes": len(xyz),
-            "span_stations": eta.tolist(), "quality": validation,
-            "shift_mm": design.curves["shift_mm"], "elapsed_s": perf_counter() - start,
-            "inflation_profile": section["profile"], "core_transition": section["transition"],
+            "geometry": design.meridional_channel.definition.to_dict(),
+            "cells": counts,
+            "section_nodes": len(section["xy"]),
+            "volume_nodes": len(xyz),
+            "span_stations": eta.tolist(),
+            "quality": validation,
+            "shift_mm": design.curves["shift_mm"],
+            "elapsed_s": perf_counter() - start,
+            "timings": timings,
+            "inflation_profile": section["profile"],
+            "core_transition": section["transition"],
             "periodic_transform_left_to_right": design.meridional_channel.periodic_transform().tolist(),
             "coordinate_basis": "row_local_cartesian",
             "assembly": config.get("assembly"),
         }
         if endwall_report is not None:
             result["endwall_inflation"] = endwall_report
-            result["span_stations_basis"] = "Logical layer fractions; physical span is a local node field in spanwise_grid.npz"
+            result["span_stations_basis"] = (
+                "Logical layer fractions; physical span is a local node field in spanwise_grid.npz"
+            )
         if not design.meridional_channel.is_linear:
             result["reference_radius_mm"] = design.meridional_channel.reference_radius
-            result["periodic_rotation_left_to_right"] = design.meridional_channel.rotation().tolist()
-        (directory / "mesh_summary.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+            result["periodic_rotation_left_to_right"] = (
+                design.meridional_channel.rotation().tolist()
+            )
+        (directory / "mesh_summary.json").write_text(
+            json.dumps(result, indent=2), encoding="utf-8"
+        )
         emit(progress, "Volume mesh ready", 1.0)
         return result
     finally:
@@ -1446,12 +1645,17 @@ def export_reference_mesh(mesh_dir, config, output_dir, *, progress=None):
     """
     settings = dict(config["mesh"]["cgns"])
     configured_name = Path(settings["filename"])
-    if configured_name.name != str(configured_name) or configured_name.suffix.lower() != ".cgns":
+    if (
+        configured_name.name != str(configured_name)
+        or configured_name.suffix.lower() != ".cgns"
+    ):
         raise ValueError("Choose a local .cgns filename.")
     if not np.isfinite(settings["length_scale"]) or settings["length_scale"] <= 0:
         raise ValueError("CGNS length scale must be positive.")
     names = {"blade", "inlet", "outlet", "periodic_left", "periodic_right"}
-    settings["boundary_types"] = {name: settings["boundary_types"][name] for name in names}
+    settings["boundary_types"] = {
+        name: settings["boundary_types"][name] for name in names
+    }
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
     filename = directory / f"{configured_name.stem}_2d.cgns"
@@ -1464,24 +1668,44 @@ def export_reference_mesh(mesh_dir, config, output_dir, *, progress=None):
     try:
         gmsh.open(str(Path(mesh_dir) / "reference_mesh.msh"))
         groups = {
-            gmsh.model.getPhysicalName(dim, tag): (dim, list(gmsh.model.getEntitiesForPhysicalGroup(dim, tag)))
+            gmsh.model.getPhysicalName(dim, tag): (
+                dim,
+                list(gmsh.model.getEntitiesForPhysicalGroup(dim, tag)),
+            )
             for dim, tag in gmsh.model.getPhysicalGroups()
         }
-        if set(groups) != names | {"fluid"} or groups["fluid"][0] != 2 or len(groups["fluid"][1]) != 1:
-            raise ValueError("Expected one fluid surface and the five reference boundary groups.")
+        if (
+            set(groups) != names | {"fluid"}
+            or groups["fluid"][0] != 2
+            or len(groups["fluid"][1]) != 1
+        ):
+            raise ValueError(
+                "Expected one fluid surface and the five reference boundary groups."
+            )
         boundaries = {name: groups[name][1] for name in names}
         # Sort slave curves by their recorded master, avoiding assumptions about
         # physical-group/entity ordering after the MSH artifact is reopened.
-        pairs = sorted((gmsh.model.mesh.getPeriodicNodes(1, right)[0], right)
-                       for right in boundaries["periodic_right"])
+        pairs = sorted(
+            (gmsh.model.mesh.getPeriodicNodes(1, right)[0], right)
+            for right in boundaries["periodic_right"]
+        )
         boundaries["periodic_left"] = [left for left, _ in pairs]
         boundaries["periodic_right"] = [right for _, right in pairs]
         if mapping.is_linear:
-            emit(progress, "Transform existing 2D nodes to physical streamwise/pitchwise coordinates")
-            axes = np.array([[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], dtype=float)
+            emit(
+                progress,
+                "Transform existing 2D nodes to physical streamwise/pitchwise coordinates",
+            )
+            axes = np.array(
+                [[0, -1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], dtype=float
+            )
             gmsh.model.mesh.affineTransform(axes.ravel())
-            gmsh.model.mesh.setPeriodic(1, boundaries["periodic_right"], boundaries["periodic_left"],
-                                        mapping.periodic_transform().ravel())
+            gmsh.model.mesh.setPeriodic(
+                1,
+                boundaries["periodic_right"],
+                boundaries["periodic_left"],
+                mapping.periodic_transform().ravel(),
+            )
         emit(progress, "Audit 2D boundary connectivity and write CGNS/ADF")
         surface = groups["fluid"][1][0]
         xy, cells, edges, _ = msh2.collect_fluid_mesh(surface, boundaries)
@@ -1489,45 +1713,61 @@ def export_reference_mesh(mesh_dir, config, output_dir, *, progress=None):
         gmsh.write(str(native_file))
         root = read_adf(str(filename))
         base = root.get(label="CGNSBase_t")
-        basis = "linear_physical" if mapping.is_linear else "annular_conformal_reference"
+        basis = (
+            "linear_physical" if mapping.is_linear else "annular_conformal_reference"
+        )
         description = (
             "Physical linear-cascade grid: X=streamwise distance, Y=pitchwise distance."
-            if mapping.is_linear else
-            "Reference conformal design grid: X=Rref*clockwise_theta, Y=-Rref*m_prime. "
+            if mapping.is_linear
+            else "Reference conformal design grid: X=Rref*clockwise_theta, Y=-Rref*m_prime. "
             "These are not physical Cartesian coordinates of an annular passage."
         )
         base.add(AdfNode("CoordinateBasis", "Descriptor_t", description))
         write_adf(str(filename), root)
         emit(progress, "2D mesh export ready", 1.0)
         return {
-            "file": str(filename), "native_mesh_file": str(native_file),
-            "format": "CGNS 3.4 / ADF", "cell_dimension": 2, "physical_dimension": 2,
-            "coordinate_basis": basis, "description": description,
-            "nodes": len(xy), "cells": len(cells),
+            "file": str(filename),
+            "native_mesh_file": str(native_file),
+            "format": "CGNS 3.4 / ADF",
+            "cell_dimension": 2,
+            "physical_dimension": 2,
+            "coordinate_basis": basis,
+            "description": description,
+            "nodes": len(xy),
+            "cells": len(cells),
             "boundary_edges": {name: len(values) for name, values in edges.items()},
         }
     finally:
         gmsh.finalize()
 
 
-def export_mesh(mesh_dir, config, output_dir, *, progress=None):
-    """Export existing connectivity; filename/BC/unit edits do not remesh."""
+def export_mesh(mesh_dir, config, output_dir, *, progress=None, meridional_channel=None):
+    """Export existing connectivity; filename/BC/unit edits do not remesh.
+
+    Independent-section providers can supply their original mapping explicitly.
+    Boundary overrides are validated against the actual reloaded named patches.
+    """
     settings = config["mesh"]["cgns"]
     filename = settings["filename"]
     if Path(filename).name != filename or Path(filename).suffix.lower() != ".cgns":
         raise ValueError("Choose a local .cgns filename.")
     if not np.isfinite(settings["length_scale"]) or settings["length_scale"] <= 0:
         raise ValueError("CGNS length scale must be positive.")
-    boundary_types(settings["boundary_types"])
-    summary = json.loads((Path(mesh_dir) / "mesh_summary.json").read_text(encoding="utf-8"))
-    definition = summary["geometry"]
-    meridional_channel = geo.mapping_from_data(definition)
+    if meridional_channel is None:
+        summary = json.loads(
+            (Path(mesh_dir) / "mesh_summary.json").read_text(encoding="utf-8")
+        )
+        meridional_channel = geo.mapping_from_data(summary["geometry"])
     gmsh.initialize(["turbomoc_export", "-v", "2"], readConfigFiles=False)
     try:
         gmsh.open(str(Path(mesh_dir) / "stator_mesh_3d.msh"))
         emit(progress, "Audit boundary faces and write CGNS/ADF")
-        return export_cgns(Path(output_dir) / filename, settings, meridional_channel,
-                           assembly=config.get("assembly"))
+        return export_cgns(
+            Path(output_dir) / filename,
+            settings,
+            meridional_channel,
+            assembly=config.get("assembly"),
+        )
     finally:
         gmsh.finalize()
 
@@ -1547,7 +1787,9 @@ def main(config_file, output_dir="output", *, row_id=None, nozzle_result=None):
     from turbodash.meshing.kernel.configuration.row import read_configuration
 
     if nozzle_result is None:
-        raise ValueError("Supply nozzle_result from your geometry provider; TurboDash meshing does not run a nozzle solver.")
+        raise ValueError(
+            "Supply nozzle_result from your geometry provider; TurboDash meshing does not run a nozzle solver."
+        )
     config_file = Path(config_file)
     config = read_configuration(config_file, row_id=row_id)
     directory = Path(output_dir or "output")
@@ -1556,14 +1798,19 @@ def main(config_file, output_dir="output", *, row_id=None, nozzle_result=None):
     workflow = config["workflow"]
     # Retain old project inputs while allowing the example to name its log.
     log_filename = workflow.get("log_filename", "mesh_generation.log")
-    if not isinstance(log_filename, str) or Path(log_filename).name != log_filename or not log_filename.endswith(".log"):
+    if (
+        not isinstance(log_filename, str)
+        or Path(log_filename).name != log_filename
+        or not log_filename.endswith(".log")
+    ):
         raise ValueError("workflow.log_filename must be a log filename inside output/.")
     with log.logging_context(directory / log_filename, workflow["log_level"]):
         runner_logger = log.get_logger("gmsh_3D.runner")
 
         def progress(label, fraction=None):
-            runner_logger.info("%s%s", label,
-                               "" if fraction is None else f" [{100 * fraction:.0f}%]")
+            runner_logger.info(
+                "%s%s", label, "" if fraction is None else f" [{100 * fraction:.0f}%]"
+            )
 
         start = perf_counter()
         nozzle = nozzle_result
@@ -1579,7 +1826,9 @@ def main(config_file, output_dir="output", *, row_id=None, nozzle_result=None):
             start = perf_counter()
             export_mesh(directory, config, directory, progress=progress)
             timings["export_s"] = perf_counter() - start
-        (directory / "stage_timings.json").write_text(json.dumps(timings, indent=2), encoding="utf-8")
+        (directory / "stage_timings.json").write_text(
+            json.dumps(timings, indent=2), encoding="utf-8"
+        )
         runner_logger.info("Stage timings: %s", timings)
         if workflow["show_gmsh"]:
             runner_logger.info("Opening Gmsh; close it to continue.")
@@ -1593,6 +1842,10 @@ def main(config_file, output_dir="output", *, row_id=None, nozzle_result=None):
                 gmsh.finalize()
         if workflow["save_figures"] or workflow["show_pyvista"]:
             runner_logger.info("Render the configured PyVista mesh view.")
-            view_mesh_pyvista(directory, config["mesh"]["pyvista"],
-                              show=workflow["show_pyvista"], save_figure=workflow["save_figures"])
+            view_mesh_pyvista(
+                directory,
+                config["mesh"]["pyvista"],
+                show=workflow["show_pyvista"],
+                save_figure=workflow["save_figures"],
+            )
         return volume

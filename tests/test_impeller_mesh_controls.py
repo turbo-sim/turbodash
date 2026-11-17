@@ -140,6 +140,45 @@ def test_no_inflation_still_uses_core_size_and_honors_advanced_settings(config):
     assert not numerics["core_quality_optimization"]
 
 
+@pytest.mark.parametrize("splitters", [False, True])
+def test_default_cgns_export_preserves_named_walls_and_uses_metres(config, splitters):
+    pytest.importorskip("gmsh")
+    source = deepcopy(config)
+    source["construction"].update(splitters=splitters, splitter_length_fraction=0.7)
+    design = build_design(source)
+    configuration, _ = _configuration_for_design(design)
+    cgns = configuration["mesh"]["cgns"]
+    assert cgns["enabled"] is True
+    assert cgns["filename"] == "impeller.cgns"
+    assert cgns["length_scale"] == 0.001
+    walls = {"blade", "hub", "shroud"} | ({"splitter"} if splitters else set())
+    exported_walls = {
+        name for name, kind in cgns["boundary_types"].items()
+        if kind == "BCWallViscous"
+    }
+    assert exported_walls == walls
+    assert cgns["boundary_types"]["inlet"] == "BCInflow"
+    assert cgns["boundary_types"]["outlet"] == "BCOutflow"
+
+
+def test_controlled_policy_preserves_explicit_generation_choices(config):
+    pytest.importorskip("gmsh")
+    from turbodash.meshing.kernel.meshing import assisted, mesh_2d
+
+    design = build_design(
+        config,
+        options=dict(algorithm=5, recombination_algorithm=0, smoothing_steps=2),
+    )
+    configuration, _ = _configuration_for_design(design)
+    requested = configuration["mesh"]["numerics"]
+    profile = mesh_2d.calculate_inflation_profile(requested["inflation_layers"])
+    effective, _ = assisted.effective_numerics(requested, profile)
+    assert assisted.uses_policy(effective)
+    assert effective["algorithm"] == 5
+    assert effective["recombination_algorithm"] == 0
+    assert effective["smoothing_steps"] == 2
+
+
 def test_real_default_reference_refinement_preserves_boundaries_and_first_height(
     config, tmp_path
 ):

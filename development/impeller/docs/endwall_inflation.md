@@ -22,7 +22,7 @@ The stack length follows the physical column; only its first height is a project
 
 ### Local physical construction
 
-The backend evaluates the geometry-owned, harmonically deformed sections on 65 span samples, also including configured section stations. Cubic interpolation represents each physical node column $\mathbf X_a(\eta)$. Both original endwalls remain unchanged. Intermediate points are a sampled approximation of the original sweep, rather than new independently fitted blade laws.
+The backend evaluates the geometry-owned, harmonically deformed sections on 65 span samples, also including configured section stations. Piecewise-linear interpolation represents each physical node column $\mathbf X_a(\eta)$. It avoids cubic overshoot between otherwise valid sampled sections and commutes with the rigid periodic rotation. Both original endwalls remain unchanged. Intermediate points are a continuous, sampled approximation of the original sweep; their derivatives may change at source stations. They are not exact intermediate CAD evaluations. Physical first heights and growth are resolved on this same representation, and the final volume still requires validation.
 
 For hub normal $\mathbf n_a$, the first station is found from
 

@@ -19,7 +19,7 @@ def measure_first_layer_spacing(section, xyz_sections, span_fractions):
     The normal is the area-vector normal of each four-node wall face. Project
     the vector between wall-face and opposite-face centers onto it. This is a
     face-based mesh estimate, not an analytic CAD-normal distance or a CFD cell
-    center distance. XYZ and the returned distances share the caller's units.
+    center distance. XYZ must use native kernel millimetres.
     """
     xyz = np.asarray(xyz_sections, dtype=float)
     eta = np.asarray(span_fractions, dtype=float)

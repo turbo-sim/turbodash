@@ -22,9 +22,16 @@ from .. import reporting as log
 from ..reporting import display_path, get_logger, summary
 from .quality import cell_geometry, edge_topology, face_geometry, unique_plot_segments
 from ..visualization.mesh_mpl import (
-    BOUNDARY_LINEWIDTH, MESH_FONT_SIZE, MESH_LINEWIDTH, MESH_ORANGE,
-    annotate_mesh_boundaries, collect_mesh_plot_data, configure_mesh_display,
-    mesh_figure_options, plot_mesh_figure, save_mesh_image,
+    BOUNDARY_LINEWIDTH,
+    MESH_FONT_SIZE,
+    MESH_LINEWIDTH,
+    MESH_ORANGE,
+    annotate_mesh_boundaries,
+    collect_mesh_plot_data,
+    configure_mesh_display,
+    mesh_figure_options,
+    plot_mesh_figure,
+    save_mesh_image,
 )
 
 logger = get_logger("gmsh.meshing")
@@ -69,16 +76,34 @@ def validate_mesh_settings(settings):
     ):
         raise ValueError("mesh.numerics.recombination_algorithm must be 0, 1, 2, or 3.")
     minimum_quality = numerics.get("recombine_minimum_quality", 0.1)
-    if (type(minimum_quality) not in (int, float)
-            or not np.isfinite(minimum_quality) or not 0 <= minimum_quality <= 1):
-        raise ValueError("mesh.numerics.recombine_minimum_quality must be a finite number from 0 to 1.")
+    if (
+        type(minimum_quality) not in (int, float)
+        or not np.isfinite(minimum_quality)
+        or not 0 <= minimum_quality <= 1
+    ):
+        raise ValueError(
+            "mesh.numerics.recombine_minimum_quality must be a finite number from 0 to 1."
+        )
     for name in ("smoothing_steps", "curvature_elements"):
         if not isinstance(numerics[name], int) or numerics[name] < 0:
             raise ValueError(f"mesh.numerics.{name} must be a nonnegative integer.")
     if numerics.get("core_transition_basis", "wall") not in ("wall", "inflation_front"):
-        raise ValueError("mesh.numerics.core_transition_basis must be wall or inflation_front.")
+        raise ValueError(
+            "mesh.numerics.core_transition_basis must be wall or inflation_front."
+        )
     if type(numerics.get("core_quality_optimization", False)) is not bool:
-        raise ValueError("mesh.numerics.core_quality_optimization must be true or false.")
+        raise ValueError(
+            "mesh.numerics.core_quality_optimization must be true or false."
+        )
+    if numerics.get("meshing_policy") not in (None, "native", "controlled_potential"):
+        raise ValueError(
+            "mesh.numerics.meshing_policy must be native or controlled_potential."
+        )
+    cutoff_resolution = numerics.get("cutoff_resolution", 0)
+    if type(cutoff_resolution) is not int or not 0 <= cutoff_resolution <= 64:
+        raise ValueError(
+            "mesh.numerics.cutoff_resolution must be an integer from 0 to 64."
+        )
     mesh_figure_options(settings.get("matplotlib", {}))
     cgns = settings.get("cgns", {})
     if cgns.get("enabled", False):
@@ -150,14 +175,29 @@ def add_blade_boundary(blade, mesh_size):
             if not np.allclose(spline.c[0], previous_point, atol=1e-9, rtol=0):
                 raise ValueError("Blade CAD segments do not share endpoints.")
             closed = index == len(splines) - 1
-            if closed and not np.allclose(spline.c[-1], splines[0].c[0], atol=1e-9, rtol=0):
+            if closed and not np.allclose(
+                spline.c[-1], splines[0].c[0], atol=1e-9, rtol=0
+            ):
                 raise ValueError("Blade CAD segments do not form a closed contour.")
-            last = first if closed else gmsh.model.occ.addPoint(*spline.c[-1], 0, mesh_size)
-            tags = [previous, *[gmsh.model.occ.addPoint(*p, 0, mesh_size)
-                                for p in spline.c[1:-1]], last]
+            last = (
+                first
+                if closed
+                else gmsh.model.occ.addPoint(*spline.c[-1], 0, mesh_size)
+            )
+            tags = [
+                previous,
+                *[gmsh.model.occ.addPoint(*p, 0, mesh_size) for p in spline.c[1:-1]],
+                last,
+            ]
             knots, multiplicities = np.unique(spline.t, return_counts=True)
-            curves.append(gmsh.model.occ.addBSpline(
-                tags, degree=spline.k, knots=knots.tolist(), multiplicities=multiplicities.tolist()))
+            curves.append(
+                gmsh.model.occ.addBSpline(
+                    tags,
+                    degree=spline.k,
+                    knots=knots.tolist(),
+                    multiplicities=multiplicities.tolist(),
+                )
+            )
             previous, previous_point = last, spline.c[-1]
         return curves
     control_points = np.asarray(blade["control_points"], dtype=float)
@@ -194,8 +234,7 @@ def add_blade_boundary(blade, mesh_size):
 
 def wall_curve_groups(blade_curves):
     """Keep named closed wall contours while accepting the legacy flat list."""
-    groups = (blade_curves if isinstance(blade_curves, dict)
-              else {"blade": blade_curves})
+    groups = blade_curves if isinstance(blade_curves, dict) else {"blade": blade_curves}
     reserved = {"inlet", "outlet", "periodic_left", "periodic_right", "fluid"}
     result = {}
     assigned = set()
@@ -203,8 +242,14 @@ def wall_curve_groups(blade_curves):
         if not isinstance(name, str) or not name or name in reserved:
             raise ValueError("Wall contours require distinct nonempty wall names.")
         values = [int(value) for value in values]
-        if not values or assigned.intersection(values) or len(set(values)) != len(values):
-            raise ValueError("Each wall contour must own a nonempty unique list of curves.")
+        if (
+            not values
+            or assigned.intersection(values)
+            or len(set(values)) != len(values)
+        ):
+            raise ValueError(
+                "Each wall contour must own a nonempty unique list of curves."
+            )
         assigned.update(values)
         result[name] = values
     if not result:
@@ -213,7 +258,9 @@ def wall_curve_groups(blade_curves):
 
 
 def _flat_wall_curves(blade_curves):
-    return [curve for curves in wall_curve_groups(blade_curves).values() for curve in curves]
+    return [
+        curve for curves in wall_curve_groups(blade_curves).values() for curve in curves
+    ]
 
 
 def add_periodic_passage(curves, blade_curves, pitch, mesh_size):
@@ -224,21 +271,31 @@ def add_periodic_passage(curves, blade_curves, pitch, mesh_size):
     if left.shape != right.shape or not np.allclose(right - left, translation):
         raise ValueError("Periodic boundaries must be exact pitch-translated copies.")
     spline_names = curves.get("reference_spline_names")
-    cad_reference = (np.vstack([
-        curves[name](np.linspace(0, 1, count))[int(index > 0):]
-        for index, (name, count) in enumerate(zip(spline_names, curves["reference_sample_counts"]))
-    ]) if spline_names else np.vstack(
-        (
-            curves["inlet_spline"](np.linspace(0, 1, len(curves["inlet_extension"]))),
-            curves["convergent_spline"](np.linspace(0, 1, len(curves["convergent"])))[
-                1:
-            ],
-            curves["divergent"][1:],
-            curves["outlet_spline"](np.linspace(0, 1, len(curves["outlet_extension"])))[
-                1:
-            ],
+    cad_reference = (
+        np.vstack(
+            [
+                curves[name](np.linspace(0, 1, count))[int(index > 0) :]
+                for index, (name, count) in enumerate(
+                    zip(spline_names, curves["reference_sample_counts"])
+                )
+            ]
         )
-    ))
+        if spline_names
+        else np.vstack(
+            (
+                curves["inlet_spline"](
+                    np.linspace(0, 1, len(curves["inlet_extension"]))
+                ),
+                curves["convergent_spline"](
+                    np.linspace(0, 1, len(curves["convergent"]))
+                )[1:],
+                curves["divergent"][1:],
+                curves["outlet_spline"](
+                    np.linspace(0, 1, len(curves["outlet_extension"]))
+                )[1:],
+            )
+        )
+    )
     if not np.allclose(cad_reference - [pitch / 2, 0.0], left, rtol=0, atol=1e-8):
         raise ValueError(
             "Periodic CAD splines must match the selected plotted flow domain."
@@ -249,7 +306,12 @@ def add_periodic_passage(curves, blade_curves, pitch, mesh_size):
         # interpolant. Shared endpoint tags join the four CAD sections.
         point_tags, side_curves = [], []
         previous = None
-        names = spline_names or ("inlet_spline", "convergent_spline", "divergent", "outlet_spline")
+        names = spline_names or (
+            "inlet_spline",
+            "convergent_spline",
+            "divergent",
+            "outlet_spline",
+        )
         for name in names:
             is_line = name == "divergent"
             points = (curves[name][[0, -1]] if is_line else curves[name].c) + [
@@ -361,7 +423,15 @@ def calculate_inflation_profile(inflation):
     }
 
 
-def core_mesh_size(distance, tangent_size, profile, domain_size, recombine=True):
+def core_mesh_size(
+    distance,
+    tangent_size,
+    profile,
+    domain_size,
+    recombine=True,
+    *,
+    area_growth=CORE_AREA_GROWTH,
+):
     """Match the nominal last-layer area, then grade towards the far field.
 
     Last-layer area is estimated as tangential spacing times normal height.
@@ -372,14 +442,14 @@ def core_mesh_size(distance, tangent_size, profile, domain_size, recombine=True)
     if profile["enabled"]:
         shape_factor = 1.0 if recombine else np.sqrt(3) / 4
         start_size = np.sqrt(
-            tangent_size * profile["last_height"] * CORE_AREA_GROWTH / shape_factor
+            tangent_size * profile["last_height"] * area_growth / shape_factor
         )
         # The first core cells still share long edges with inflation quads.
         # Limit their normal step as well as their equivalent area size.
-        start_size = np.minimum(start_size, profile["last_height"] * CORE_AREA_GROWTH)
+        start_size = np.minimum(start_size, profile["last_height"] * area_growth)
     else:
         start_size = tangent_size
-    gradient = np.sqrt(CORE_AREA_GROWTH) - 1
+    gradient = np.sqrt(area_growth) - 1
     outside = np.maximum(0.0, np.asarray(distance) - profile["stack_thickness"])
     return np.minimum(domain_size, start_size + gradient * outside)
 
@@ -408,6 +478,9 @@ def configure_core_transition(
     The blade's 1D sizing remains separate from the core's area-based sizing.
     """
     front_basis = numerics.get("core_transition_basis", "wall") == "inflation_front"
+    area_growth = float(numerics.get("core_area_growth", CORE_AREA_GROWTH))
+    if not np.isfinite(area_growth) or area_growth <= 1:
+        raise ValueError("Core area-growth target must be finite and greater than one.")
     groups = wall_curve_groups(blade_curves)
     curves_flat = [curve for group in groups.values() for curve in group]
     # Every hole has its own orientation. Summing signed areas from multiple
@@ -417,11 +490,13 @@ def configure_core_transition(
         signed_area = 0.0
         for curve in group:
             lo, hi = gmsh.model.getParametrizationBounds(1, curve)
-            sample = np.asarray(gmsh.model.getValue(
-                1, curve, np.linspace(lo[0], hi[0], 101)
-            )).reshape(-1, 3)[:, :2]
-            signed_area += np.sum(sample[:-1, 0] * sample[1:, 1]
-                                  - sample[1:, 0] * sample[:-1, 1]) / 2
+            sample = np.asarray(
+                gmsh.model.getValue(1, curve, np.linspace(lo[0], hi[0], 101))
+            ).reshape(-1, 3)[:, :2]
+            signed_area += (
+                np.sum(sample[:-1, 0] * sample[1:, 1] - sample[1:, 0] * sample[:-1, 1])
+                / 2
+            )
         orientation = -1.0 if signed_area < 0 else 1.0
         orientations.update({curve: orientation for curve in group})
     starts, ends, tangents, signed_curvatures = [], [], [], []
@@ -439,9 +514,15 @@ def configure_core_transition(
             tangent = np.linalg.norm(end - start, axis=1)
             if front_basis and profile["enabled"]:
                 xyz_endpoints = np.pad(points, ((0, 0), (0, 0), (0, 1)))
-                parameters = np.asarray(gmsh.model.getParametrization(
-                    1, curve, xyz_endpoints.ravel().tolist()
-                )).reshape(-1, 2).mean(axis=1)
+                parameters = (
+                    np.asarray(
+                        gmsh.model.getParametrization(
+                            1, curve, xyz_endpoints.ravel().tolist()
+                        )
+                    )
+                    .reshape(-1, 2)
+                    .mean(axis=1)
+                )
         else:
             lo, hi = gmsh.model.getParametrizationBounds(1, curve)
             parameters = np.linspace(lo[0], hi[0], 1001)
@@ -465,12 +546,18 @@ def configure_core_transition(
             parameters = (parameters[:-1] + parameters[1:]) / 2
         signed_curvature = np.zeros(len(start))
         if front_basis and profile["enabled"]:
-            first = np.asarray(gmsh.model.getDerivative(1, curve, parameters)).reshape(-1, 3)
-            second = np.asarray(gmsh.model.getSecondDerivative(1, curve, parameters)).reshape(-1, 3)
+            first = np.asarray(gmsh.model.getDerivative(1, curve, parameters)).reshape(
+                -1, 3
+            )
+            second = np.asarray(
+                gmsh.model.getSecondDerivative(1, curve, parameters)
+            ).reshape(-1, 3)
             speed3 = np.linalg.norm(first, axis=1) ** 3
             signed_curvature = np.divide(
-                first[:, 0] * second[:, 1] - first[:, 1] * second[:, 0], speed3,
-                out=np.zeros(len(start)), where=speed3 > 0,
+                first[:, 0] * second[:, 1] - first[:, 1] * second[:, 0],
+                speed3,
+                out=np.zeros(len(start)),
+                where=speed3 > 0,
             )
         starts.append(start)
         ends.append(end)
@@ -482,9 +569,11 @@ def configure_core_transition(
         np.concatenate(tangents),
     )
     curvature = np.concatenate(signed_curvatures)
-    front_tangents = (inflation_front_spacing(
-        tangents, curvature, profile["stack_thickness"]
-    ) if front_basis and profile["enabled"] else tangents.copy())
+    front_tangents = (
+        inflation_front_spacing(tangents, curvature, profile["stack_thickness"])
+        if front_basis and profile["enabled"]
+        else tangents.copy()
+    )
     centre_x = float(np.mean((starts[:, 0] + ends[:, 0]) / 2))
     if pitch is not None:
         # Wrap query x into one pitch, and include both neighbouring blades.
@@ -528,26 +617,34 @@ def configure_core_transition(
             profile,
             numerics["domain_size"],
             numerics.get("recombine", True),
+            area_growth=area_growth,
         )
         # Keep Gmsh's curvature and point-size constraints when they are finer.
         return float(min(current_size, size))
 
     gmsh.model.mesh.setSizeCallback(size_callback)
     start_sizes = core_mesh_size(
-        0.0, front_tangents, profile, numerics["domain_size"], numerics.get("recombine", True)
+        0.0,
+        front_tangents,
+        profile,
+        numerics["domain_size"],
+        numerics.get("recombine", True),
+        area_growth=area_growth,
     )
     distances = profile["stack_thickness"] + (numerics["domain_size"] - start_sizes) / (
-        np.sqrt(CORE_AREA_GROWTH) - 1
+        np.sqrt(area_growth) - 1
     )
     return {
-        "area_growth_target": CORE_AREA_GROWTH,
+        "area_growth_target": area_growth,
         "wall_names": list(groups),
         "tangential_spacing_source": (
             "measured blade edges" if use_mesh else "CAD curvature estimate"
         ),
         "tangential_spacing_min_mm": float(tangents.min()),
         "tangential_spacing_max_mm": float(tangents.max()),
-        "core_tangential_spacing_basis": "convex inflation-front offset estimate" if front_basis else "wall edges",
+        "core_tangential_spacing_basis": (
+            "convex inflation-front offset estimate" if front_basis else "wall edges"
+        ),
         "nominal_front_spacing_min_mm": float(front_tangents.min()),
         "nominal_front_spacing_max_mm": float(front_tangents.max()),
         "core_start_size_min_mm": float(start_sizes.min()),
@@ -580,7 +677,9 @@ def add_inflation_layers(blade_curves, numerics):
     if not inflation["enabled"]:
         return
     field = gmsh.model.mesh.field.add("BoundaryLayer")
-    gmsh.model.mesh.field.setNumbers(field, "CurvesList", _flat_wall_curves(blade_curves))
+    gmsh.model.mesh.field.setNumbers(
+        field, "CurvesList", _flat_wall_curves(blade_curves)
+    )
     gmsh.model.mesh.field.setNumber(field, "Size", inflation["first_height"])
     gmsh.model.mesh.field.setNumber(field, "SizeFar", numerics["domain_size"])
     gmsh.model.mesh.field.setNumber(field, "Ratio", inflation["growth_ratio"])
@@ -608,7 +707,10 @@ def configure_recombination(fluid_surface, numerics):
 
 
 def _surface_snapshot(surface):
-    return (gmsh.model.mesh.getNodes(2, surface), gmsh.model.mesh.getElements(2, surface))
+    return (
+        gmsh.model.mesh.getNodes(2, surface),
+        gmsh.model.mesh.getElements(2, surface),
+    )
 
 
 def _restore_surface(surface, snapshot):
@@ -619,15 +721,48 @@ def _restore_surface(surface, snapshot):
 
 
 def generate_surface_mesh(surface, boundaries, blade_curves, numerics, *, pitch=None):
-    """Shared 2D fill with optional measured algorithm selection.
+    """Shared controlled fill, with the original measured native opt-out.
 
-    Explicit/legacy controls keep one unchanged fill by default. New controls
-    can compare Frontal-Delaunay with Delaunay at identical 1D nodes, lengths
-    and inflation settings. Actual interface ratios select the better valid
-    mesh; cell validity is never relaxed to meet a target ratio.
+    Controlled generation retains its dense sizing through valid algorithm
+    fallbacks; coordinate improvement follows after the final topology. The
+    native quality path can compare measured fills at identical boundary nodes.
     """
+    from .assisted import uses_policy
+
+    if uses_policy(numerics):
+        # Controlled generation admits residual triangles instead of forcing
+        # poor quads. Retain dense sizing if the quad-oriented fill needs a
+        # valid Delaunay fallback for a particular wall/layer geometry.
+        attempts = []
+        requested = int(numerics["algorithm"])
+        algorithms = list(dict.fromkeys((requested, 6, 5)))
+        for attempt, algorithm in enumerate(algorithms):
+            gmsh.option.setNumber("Mesh.Algorithm", algorithm)
+            try:
+                gmsh.model.mesh.generate(2)
+                mesh_statistics(surface, boundaries)
+                collect_fluid_mesh(surface, boundaries)
+                attempts.append({"algorithm": algorithm, "state": "complete"})
+                return {
+                    "enabled": True,
+                    "policy": "controlled_potential",
+                    "selected_algorithm": algorithm,
+                    "requested_algorithm": requested,
+                    "candidates": attempts,
+                    "optimization_stage": "after_final_topology",
+                }
+            except Exception as error:
+                attempts.append(
+                    {"algorithm": algorithm, "state": "failed", "error": str(error)}
+                )
+                gmsh.model.mesh.clear([(2, surface)])
+                if attempt == len(algorithms) - 1:
+                    raise
     gmsh.model.mesh.generate(2)
-    if not numerics.get("core_quality_optimization", False) or not numerics["inflation_layers"]["enabled"]:
+    if (
+        not numerics.get("core_quality_optimization", False)
+        or not numerics["inflation_layers"]["enabled"]
+    ):
         return {"enabled": False, "candidates": []}
     inflation = numerics["inflation_layers"]
 
@@ -636,12 +771,16 @@ def generate_surface_mesh(surface, boundaries, blade_curves, numerics, *, pitch=
         xy, cells, edges, _ = collect_fluid_mesh(surface, boundaries)
         cells = [cell - 1 for cell in cells]
         edges = {name: values[:, :2] - 1 for name, values in edges.items()}
-        report = compute_mesh_report(surface, boundaries, inflation=inflation, worst_cells=1)
+        report = compute_mesh_report(
+            surface, boundaries, inflation=inflation, worst_cells=1
+        )
         ratios = report["inflation_core_area_ratio"]
-        return (xy, cells, edges), {"area_ratio_p95": ratios.get("p95"),
-             "area_ratio_max": ratios.get("max"),
-             "max_skewness": report["quality"]["all_cells"]["equiangle_skewness"]["max"],
-             "cells": len(cells)}
+        return (xy, cells, edges), {
+            "area_ratio_p95": ratios.get("p95"),
+            "area_ratio_max": ratios.get("max"),
+            "max_skewness": report["quality"]["all_cells"]["equiangle_skewness"]["max"],
+            "cells": len(cells),
+        }
 
     mesh, best = inspect()
     initial = dict(best)
@@ -651,22 +790,34 @@ def generate_surface_mesh(surface, boundaries, blade_curves, numerics, *, pitch=
     trace = []
 
     def improves(candidate):
-        return (candidate["area_ratio_max"] < best["area_ratio_max"] * .99
-                and candidate["area_ratio_p95"] <= best["area_ratio_p95"] * 1.2
-                and candidate["max_skewness"] <= max(.85, initial["max_skewness"]))
+        return (
+            candidate["area_ratio_max"] < best["area_ratio_max"] * 0.99
+            and candidate["area_ratio_p95"] <= best["area_ratio_p95"] * 1.2
+            and candidate["max_skewness"] <= max(0.85, initial["max_skewness"])
+        )
 
     # Gmsh's Delaunay fill often handles a strongly graded outer collar more
     # consistently than Frontal-Delaunay. This is a measured comparison at
     # identical lengths and unchanged 1D nodes, not a blanket algorithm switch.
-    if initial_algorithm != 5 and best["area_ratio_max"] is not None and best["area_ratio_max"] > 2.:
+    if (
+        initial_algorithm != 5
+        and best["area_ratio_max"] is not None
+        and best["area_ratio_max"] > 2.0
+    ):
         gmsh.option.setNumber("Mesh.Algorithm", 5)
         gmsh.model.mesh.clear([(2, surface)])
         try:
             gmsh.model.mesh.generate(2)
             candidate_mesh, candidate = inspect()
             accepted = improves(candidate)
-            trace.append({"kind": "algorithm_comparison", "algorithm": 5,
-                          "status": "accepted" if accepted else "rejected", "measured": candidate})
+            trace.append(
+                {
+                    "kind": "algorithm_comparison",
+                    "algorithm": 5,
+                    "status": "accepted" if accepted else "rejected",
+                    "measured": candidate,
+                }
+            )
             if accepted:
                 mesh, best = candidate_mesh, candidate
                 best_algorithm = 5
@@ -675,12 +826,24 @@ def generate_surface_mesh(surface, boundaries, blade_curves, numerics, *, pitch=
                 _restore_surface(surface, snapshot)
         except Exception as error:
             _restore_surface(surface, snapshot)
-            trace.append({"kind": "algorithm_comparison", "algorithm": 5,
-                          "status": "failed", "error": str(error)})
+            trace.append(
+                {
+                    "kind": "algorithm_comparison",
+                    "algorithm": 5,
+                    "status": "failed",
+                    "error": str(error),
+                }
+            )
         gmsh.option.setNumber("Mesh.Algorithm", best_algorithm)
-    return {"enabled": True, "initial": initial, "selected": best, "candidates": trace,
-            "requested_algorithm": initial_algorithm, "selected_algorithm": best_algorithm,
-            "membership": "reconstructed quad columns; measured outer edges and areas"}
+    return {
+        "enabled": True,
+        "initial": initial,
+        "selected": best,
+        "candidates": trace,
+        "requested_algorithm": initial_algorithm,
+        "selected_algorithm": best_algorithm,
+        "membership": "reconstructed quad columns; measured outer edges and areas",
+    }
 
 
 # =============================================================================
@@ -1071,12 +1234,6 @@ def distribution(values):
     }
 
 
-
-
-
-
-
-
 def reconstruct_inflation(xy, cells, owners, wall_edges, settings, tolerance=0.35):
     """Trace opposite-edge quad columns consistent with the configured layers.
 
@@ -1241,12 +1398,24 @@ def analyze_mesh(
     )
     metrics.update(gmsh_quality or {})
     if wall_names is None:
-        outer_names = {"inlet", "outlet", "periodic_left", "periodic_right", "hub", "shroud"}
+        outer_names = {
+            "inlet",
+            "outlet",
+            "periodic_left",
+            "periodic_right",
+            "hub",
+            "shroud",
+        }
         wall_names = [name for name in boundary_edges if name not in outer_names]
     else:
         wall_names = list(wall_names)
-        if len(set(wall_names)) != len(wall_names) or set(wall_names) - boundary_edges.keys():
-            raise ValueError("Wall names must identify distinct existing boundary groups.")
+        if (
+            len(set(wall_names)) != len(wall_names)
+            or set(wall_names) - boundary_edges.keys()
+        ):
+            raise ValueError(
+                "Wall names must identify distinct existing boundary groups."
+            )
     wall_edges = [edge for name in wall_names for edge in boundary_edges[name]]
     inflation_mask, layer_index, inflation_report = reconstruct_inflation(
         xy,
@@ -1263,7 +1432,12 @@ def analyze_mesh(
             mask, detail = inflation_mask, dict(inflation_report)
         else:
             mask, _, detail = reconstruct_inflation(
-                xy, cells, owners, boundary_edges[name], inflation or {}, inflation_tolerance
+                xy,
+                cells,
+                owners,
+                boundary_edges[name],
+                inflation or {},
+                inflation_tolerance,
             )
         wall_masks[name] = mask
         inflation_by_wall[name] = detail
@@ -1271,7 +1445,9 @@ def analyze_mesh(
         inflation_wall[mask & ~overlap] = number
         inflation_wall[overlap] = -2
     inflation_report["wall_names"] = wall_names
-    inflation_report["ambiguous_wall_membership_cells"] = int(np.sum(inflation_wall == -2))
+    inflation_report["ambiguous_wall_membership_cells"] = int(
+        np.sum(inflation_wall == -2)
+    )
     sizes = np.array([len(cell) for cell in cells])
     groups = {
         "all_cells": np.ones(len(cells), bool),
@@ -1296,10 +1472,15 @@ def analyze_mesh(
         if inflation_mask[i] != inflation_mask[j]
     ]
     transition_by_wall = {
-        name: distribution([
-            jump for jump, (i, j) in zip(jumps, adjacent)
-            if (mask[i] and not inflation_mask[j]) or (mask[j] and not inflation_mask[i])
-        ]) for name, mask in wall_masks.items()
+        name: distribution(
+            [
+                jump
+                for jump, (i, j) in zip(jumps, adjacent)
+                if (mask[i] and not inflation_mask[j])
+                or (mask[j] and not inflation_mask[i])
+            ]
+        )
+        for name, mask in wall_masks.items()
     }
     neighbors = [set() for _ in cells]
     for i, j in adjacent:
@@ -1741,6 +1922,9 @@ def create_mesh(blade, curves, settings, output_dir, show_gui=True):
     validate_mesh_settings(settings)
     numerics = settings["numerics"]
     profile = calculate_inflation_profile(numerics["inflation_layers"])
+    from .assisted import effective_numerics, optimize_surface
+
+    numerics, generation_policy = effective_numerics(numerics, profile)
     if gmsh.isInitialized():
         raise RuntimeError(
             "Finish the existing Gmsh session before creating this mesh."
@@ -1771,6 +1955,7 @@ def create_mesh(blade, curves, settings, output_dir, show_gui=True):
         transition = configure_core_transition(
             blade_curves, numerics, profile, blade["pitch"], use_mesh=True
         )
+        transition["generation_policy"] = generation_policy
         if profile["enabled"]:
             summary(
                 logger,
@@ -1793,11 +1978,14 @@ def create_mesh(blade, curves, settings, output_dir, show_gui=True):
         transition["surface_quality_optimization"] = generate_surface_mesh(
             surface, boundaries, blade_curves, numerics, pitch=blade["pitch"]
         )
+        transition["potential_assisted_optimization"] = optimize_surface(
+            surface, boundaries, blade_curves, numerics, pitch=blade["pitch"]
+        )
         logger.info("  Check mesh quality and periodic node mapping.")
         statistics = mesh_statistics(surface, boundaries)
-        statistics["selected_surface_algorithm"] = transition["surface_quality_optimization"].get(
-            "selected_algorithm", numerics["algorithm"]
-        )
+        statistics["selected_surface_algorithm"] = transition[
+            "surface_quality_optimization"
+        ].get("selected_algorithm", numerics["algorithm"])
         statistics["inflation_profile"] = profile
         statistics["core_transition"] = transition
         if numerics["inflation_layers"]["enabled"] and not any(
@@ -1903,7 +2091,10 @@ def main(config_file, output_dir="output", *, row_id=None, nozzle_result=None):
     # Validation imports the meshing APIs, so import the reader only at execution.
     import jaxprop as jxp
     import matplotlib.pyplot as plt
-    from turbodash.meshing.kernel.configuration.planar import read_configuration, build_geometry
+    from turbodash.meshing.kernel.configuration.planar import (
+        read_configuration,
+        build_geometry,
+    )
     from turbodash.meshing.kernel.geometry import passage_2d as geo
 
     config_file, output_dir = Path(config_file), Path(output_dir)
@@ -1970,7 +2161,9 @@ def main(config_file, output_dir="output", *, row_id=None, nozzle_result=None):
         )
         # Avoid constructing a figure when neither export nor viewing is wanted.
         if figure_options["save"] or figure_options["show"]:
-            figure, _ = geo.plot_construction(blade, curves, figure_size=figure_options["size"])
+            figure, _ = geo.plot_construction(
+                blade, curves, figure_size=figure_options["size"]
+            )
             try:
                 if figure_options["save"]:
                     jxp.savefig_in_formats(
@@ -1996,7 +2189,11 @@ def main(config_file, output_dir="output", *, row_id=None, nozzle_result=None):
                     "Cannot mesh: the selected domain shift places a periodic boundary inside the blade."
                 )
             create_mesh(
-                blade, curves, config["mesh"], output_dir, show_gui=config["mesh"]["show_gui"]
+                blade,
+                curves,
+                config["mesh"],
+                output_dir,
+                show_gui=config["mesh"]["show_gui"],
             )
 
         log.heading(logger, "Results")

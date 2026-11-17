@@ -23,7 +23,7 @@ MAX_DISPLAY_TRIANGLES = 200_000
 BOUNDARIES = ("blade", "hub", "shroud", "inlet", "outlet", "periodic_left", "periodic_right")
 QUALITY_COLORS = ("#239b56", "#f4d03f", "#c0392b")
 PANES = ("geometry", "overview", "mesh")
-SURFACE_COLORS = {"blade": "#477db3", "hub": "#a6b3b8", "shroud": "#ccd1d6",
+SURFACE_COLORS = {"blade": "#477db3", "main_blade": "#477db3", "splitter": "#248b91", "hub": "#a6b3b8", "shroud": "#ccd1d6",
                   "inlet": "#6699bf", "outlet": "#73a68c",
                   "periodic_left": "#b399bf", "periodic_right": "#bfb585"}
 
@@ -148,8 +148,11 @@ def turbine_data(previews):
             "note": note, "copy_limit": limit}
 
 
-def mesh_data(payload, geometry=None, metadata=None):
+def mesh_data(payload, geometry=None, metadata=None, *, triangle_limit=None):
     """Keep original polygons, cell values and IDs for TurboDash's meshing kernel's VTK shader."""
+    limit = MAX_DISPLAY_TRIANGLES if triangle_limit is None else int(triangle_limit)
+    if limit < 1:
+        raise ValueError("The mesh display triangle limit must be positive.")
     if not payload:
         return empty_data("Generate a mesh, then select cells to inspect.")
     surfaces = payload.get("surfaces", {})
@@ -158,7 +161,7 @@ def mesh_data(payload, geometry=None, metadata=None):
     triangles = _surfaces_size(surfaces)
     if inspection is not None:
         triangles += _surfaces_size(context)
-    if triangles > MAX_DISPLAY_TRIANGLES:
+    if triangles > limit:
         return empty_data(
             "Selection exceeds the display limit. Use a slice or a narrower quality filter. "
             "No cells were sampled.")
@@ -176,7 +179,7 @@ def mesh_data(payload, geometry=None, metadata=None):
                    ("metric", "metric_label", "color_range", "logarithmic", "definition") if name in payload}
     return {"key": identity, "rows": [row], "inspection": selected, "quality": quality,
             "note": payload.get("note", "Original boundary faces of the generated volume mesh."),
-            "copy_limit": max(1, MAX_DISPLAY_TRIANGLES // max(1, triangles))}
+            "copy_limit": max(1, limit // max(1, triangles))}
 
 
 def quality_legend(quality):
@@ -250,25 +253,45 @@ def display_preferences(visible, counts, identifiers, previous=None):
     return {**previous, "known_rows": known, "visible_rows": [row for row in known if row in shown], "copies": copies}
 
 
+def _available_surfaces(row):
+    surfaces = row.get("surfaces")
+    # Keep the established seven-control layout for legacy single-wall rows.
+    # Multi-wall meshes expose their actual named patches instead.
+    if surfaces and ("main_blade" in surfaces or "splitter" in surfaces):
+        return list(surfaces)
+    return list(BOUNDARIES)
+
+
+def _blade_surfaces(row):
+    return [name for name in _available_surfaces(row) if "blade" in name or name == "splitter"]
+
+
 def appearance_settings(row, preferences=None, *, pane="geometry"):
     """TurboDash's meshing kernel's per-row display controls, independent of geometric state."""
     saved = (preferences or {}).get("appearance", {}).get(row["id"], {})
+    available = _available_surfaces(row)
     colors = {**SURFACE_COLORS, "blade": "#ef8c26" if row.get("role") == "rotor" else SURFACE_COLORS["blade"]}
     colors.update({key: value for key, value in saved.get("colors", {}).items()
-                   if key in BOUNDARIES and isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value)})
-    return {"surfaces": [name for name in saved.get("surfaces", ["blade"] if pane == "overview" else ["blade", "hub"])
-                         if name in BOUNDARIES], "colors": colors, "edges": bool(saved.get("edges", True))}
+                   if key in available and isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value)})
+    for name in available:
+        colors.setdefault(name, "#ffffff")
+    selected = saved.get("surfaces", _blade_surfaces(row) + ([] if pane == "overview" else ["hub"]))
+    selected = [actual for name in selected for actual in
+                (_blade_surfaces(row) if name == "blade" and name not in available else [name])]
+    return {"surfaces": [name for name in selected if name in available],
+            "colors": colors, "edges": bool(saved.get("edges", True))}
 
 
 def update_appearance(preferences, row, kind, value, *, surface=None, pane="geometry"):
     """Apply one display-only change without losing other rows' preferences."""
     updated = deepcopy(preferences or {})
     settings = appearance_settings(row, updated, pane=pane)
-    if kind == "surface" and surface in BOUNDARIES:
+    available = _available_surfaces(row)
+    if kind == "surface" and surface in available:
         enabled = set(settings["surfaces"])
         enabled.add(surface) if surface in (value or []) else enabled.discard(surface)
-        settings["surfaces"] = [name for name in BOUNDARIES if name in enabled]
-    elif kind == "color" and surface in BOUNDARIES:
+        settings["surfaces"] = [name for name in available if name in enabled]
+    elif kind == "color" and surface in available:
         if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
             return updated
         settings["colors"][surface] = value
@@ -279,7 +302,7 @@ def update_appearance(preferences, row, kind, value, *, surface=None, pane="geom
             settings = appearance_settings(row, pane=pane)
             updated.setdefault("copies", {})[row["id"]] = min(1 if pane == "mesh" else 3, row["num_blades"])
         elif value in {"blade", "surfaces"}:
-            settings["surfaces"] = ["blade"] if value == "blade" else list(BOUNDARIES)
+            settings["surfaces"] = _blade_surfaces(row) if value == "blade" else available
         else:
             return updated
     else:
@@ -312,7 +335,7 @@ def row_display_controls(data, preferences, *, pane):
         identity = row["row"]
         settings = appearance_settings(datasets[identity], preferences, pane=pane)
         surfaces = []
-        for name in BOUNDARIES:
+        for name in _available_surfaces(datasets[identity]):
             color_id = _display_id("color", pane, identity, surface=name)
             surfaces.append(html.Div([
                 dcc.Checklist(id=_display_id("surface", pane, identity, surface=name),
@@ -411,7 +434,14 @@ _RENDER = r"""function(data, surfaces, preferences, edges, fitClicks) {
         const count = Math.max(1, Math.min(desired, row.num_blades || 1, (data || {}).copy_limit || 1));
         const appearance = (preferences.appearance || {})[row.id] || {};
         const colors = Object.assign({}, SURFACE_DEFAULTS, {blade: row.role === 'rotor' ? '#ef8c26' : '#477db3'}, appearance.colors || {});
-        settings[row.id] = {copies: count, surfaces: appearance.surfaces || surfaces || [],
+        const available = Object.keys(row.surfaces || {});
+        const walls = available.filter(name => name.includes('blade') || name === 'splitter');
+        let requestedSurfaces = appearance.surfaces || surfaces || [];
+        if (!appearance.surfaces && available.includes('splitter') && requestedSurfaces.includes('blade'))
+            requestedSurfaces = [...requestedSurfaces, 'splitter'];
+        const selectedSurfaces = requestedSurfaces.flatMap(name =>
+            name === 'blade' && !available.includes('blade') && walls.length ? walls : [name]);
+        settings[row.id] = {copies: count, surfaces: selectedSurfaces,
         colors: colors,
         edges: typeof appearance.edges === 'boolean' ? appearance.edges : (edges || []).includes('edges')}; });
     let inspection = data && data.inspection;

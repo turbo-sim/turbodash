@@ -2,7 +2,7 @@
 
 The impeller remains authoritative: every span evaluates its own angle,
 thickness, footprint, stacking and rake laws. TurboDash's meshing kernel owns CAD meshing, the
-sparse harmonic core solve, volume connectivity, quality and inspection.
+residual deformation methods, volume connectivity, quality and inspection.
 Native meshes use millimetres and rotate about Z. The reference chart is
 q=(-Rref*theta, -Rref*mprime); it is not a flattened physical 2D passage.
 """
@@ -27,12 +27,16 @@ from ..blade_parametrization import turbomoc_adapter as shared
 
 def _endwall_options(options):
     from turbodash.meshing.spanwise import settings
+
     walls = dict(minimum_layers=options["span_layers"])
     for side in ("hub", "shroud"):
         source = "hub" if options["endwall_linked"] else side
         for name in ("first_height_mm", "growth", "mode", "layers", "thickness_mm"):
-            key = ("first_height_" + side + "_mm" if name == "first_height_mm" else
-                   "growth_" + side if name == "growth" else side + "_" + name)
+            key = (
+                "first_height_" + side + "_mm"
+                if name == "first_height_mm"
+                else "growth_" + side if name == "growth" else side + "_" + name
+            )
             walls[key] = options[f"endwall_{source}_{name}"]
     return settings(walls)
 
@@ -47,10 +51,12 @@ def resolve_options(config, options=None):
     Legacy explicit sizes remain optional overrides, rather than automatic
     values which could silently freeze that geometry-dependent policy.
     """
+    from turbodash.meshing.deformation import DEFAULT_METHOD, resolve_method
     config = normalize_config(config)
     d = config["dimensions"]
     defaults = {
         "profile_points": 601,
+        "cutoff_resolution": 8,
         "target_size_mm": None,
         "blade_size_mm": None,
         "domain_size_mm": None,
@@ -82,6 +88,7 @@ def resolve_options(config, options=None):
         "outer_normal_aspect_limit": 1.5,
         "core_quality_optimization": True,
         "algorithm": None,
+        "deformation_method": DEFAULT_METHOD,
         "recombine": True,
         "curvature_elements": None,
         "recombination_algorithm": 1,
@@ -95,6 +102,7 @@ def resolve_options(config, options=None):
             + ", ".join(sorted(set(options) - defaults.keys()))
         )
     result = defaults | (options or {})
+    result["deformation_method"] = resolve_method(result["deformation_method"])
     if result["spanwise_distribution"] not in ("legacy", "endwall"):
         raise ValueError("spanwise_distribution must be legacy or endwall.")
     if type(result["endwall_linked"]) is not bool:
@@ -114,6 +122,7 @@ def resolve_options(config, options=None):
             result["target_size_mm"] = min(chord / 8, pitch / 4)
     integer_controls = (
         ("profile_points", 101, 3001),
+        ("cutoff_resolution", 0, 64),
         ("span_layers", 2, 2000),
         ("curvature_elements", 0, 1000),
         ("recombination_algorithm", 0, 3),
@@ -133,7 +142,7 @@ def resolve_options(config, options=None):
     for name in (
         defaults.keys()
         - {key for key in defaults if key.startswith("endwall_")}
-        - {"spanwise_distribution"}
+        - {"spanwise_distribution", "deformation_method"}
         - {item[0] for item in integer_controls}
         - {
             "inflation_enabled",
@@ -403,6 +412,13 @@ def _profile(section, radius, pitch):
         )
     return {
         "provider": "turbodash_impeller",
+        "cutoff_cap_index": (
+            1
+            if not closed[1]
+            and family_of(thickness) == "naca"
+            and thickness.get("trailing_edge_shape", "cut_off") == "cut_off"
+            else None
+        ),
         "pitch": pitch,
         "boundary_splines": splines,
         "blade_curve": {"x": sampled[:, 0].tolist(), "y": sampled[:, 1].tolist()},
@@ -445,204 +461,34 @@ def _project(points, splines):
     return curve, location
 
 
-class ImpellerDesign:
-    """Actual independent profiles with imported harmonic mesh deformation."""
+from .splitter_meshing import SplitterMeshDesign
 
+
+class ImpellerDesign(SplitterMeshDesign):
+    """Public main/splitter design using the shared meridional method library."""
     def __init__(self, config, options):
-        self.options = options
-        self.geometry = build_impeller(config)
-        self.meridional_channel = ImpellerMapping(self.geometry, options)
-        self.assembly = {}
-        self.flow_domain = {
-            "inlet_chords": options["inlet_chords"],
-            # The per-section ratio below is only an input conversion for
-            # TurboDash's meshing kernel's existing CAD builder. The physical cap is prescribed
-            # by one shared radial diffuser outlet, independent of blade chord.
-            "outlet_chords": 1.0,
-            "domain_shift_mode": "manual",
-            "domain_shift": 0.0,
-            "num_points": 100,
-        }
-        self._modules = shared._modules()
-        self._profiles = {}
-        self._sections = {}
-        self._deformation = None
-        self._mesh_id = None
-        self._u = np.unique(
-            np.r_[
-                self.geometry.u,
-                0.5 * (1 - np.cos(np.linspace(0, np.pi, options["profile_points"]))),
-            ]
-        )
-        self.blade = self._blade(0.5)
-        self.curves, self.placement = shared._center_passage(
-            self._modules,
-            self.blade,
-            self._flow_settings(self.blade, 0.5),
-            self.meridional_channel.reference_chord * 1e-4,
-        )
-        self.flow_domain["domain_shift"] = (
-            self.curves["shift_mm"] / self.meridional_channel.pitch
-        )
-        self.curves.update(
-            blade_curve=self._modules["passage"].blade_contour(self.blade),
-            trailing_edge=np.empty((0, 2)),
-        )
-        self._sections[0.5] = (self.blade, self.curves)
-
-    def _flow_settings(self, blade, eta):
-        contour = self._modules["passage"].blade_contour(blade)
-        chord = np.ptp(contour[:, 1])
-        cap = (
-            -self.meridional_channel.reference_radius
-            * self.meridional_channel.outlet_prime(eta)
-        )
-        extension = (contour[:, 1].min() - cap) / chord
-        if extension <= 0:
-            raise ValueError(
-                "The downstream domain must end beyond the full rounded blade profile."
-            )
-        return self.flow_domain | {"outlet_chords": float(extension)}
-
-    def _blade(self, eta):
-        if eta not in self._profiles:
-            geometry = self.geometry
-            section = _build_section(
-                geometry.mapping,
-                geometry._section_interpolator(eta),
-                self._u,
-                geometry.config["numerics"]["integration_points"],
-                rake=geometry.rake_control,
-            )
-            self._profiles[eta] = _profile(
-                section,
-                self.meridional_channel.reference_radius,
-                self.meridional_channel.pitch,
-            )
-        return self._profiles[eta]
-
-    def section(self, eta):
-        eta = float(eta)
-        if eta not in self._sections:
-            blade = self._blade(eta)
-            curves = self._modules["rotor"]._flow_domain(
-                blade, self._flow_settings(blade, eta)
-            )
-            curves.update(
-                blade_curve=self._modules["passage"].blade_contour(blade),
-                trailing_edge=np.empty((0, 2)),
-            )
-            self._modules["row"].require_containment(blade, curves)
-            self._sections[eta] = blade, curves
-        return self._sections[eta]
+        super().__init__(config, options=options, main_wall_name="blade")
+        self._transport = None
+        self._transport_mesh = None
 
     def deform_section(self, section, numerics, eta):
-        from turbodash.meshing.kernel.meshing.mesh_3d import CoreDeformation
-        from turbodash.meshing.kernel.meshing.mesh_2d import (
-            reconstruct_inflation,
-            edge_topology,
-        )
-        from turbodash.meshing.kernel.geometry.meridional_channel import (
-            corresponding_boundary,
-        )
+        from turbodash.meshing.deformation import MeridionalDeformation
+        if self._transport_mesh is not section:
+            self._transport = MeridionalDeformation(
+                self, section, numerics, self.options["deformation_method"])
+            self._transport_mesh = section
+        return self._transport.deform(float(eta))
 
-        if eta == 0.5:
-            return section["xy"].copy()
-        if self._mesh_id != id(section):
-            protected = None
-            if section["profile"]["enabled"]:
-                owners, parameters = _project(
-                    section["xy"], self.blade["boundary_splines"]
-                )
-                nearest = np.empty_like(section["xy"])
-                for number, spline in enumerate(self.blade["boundary_splines"]):
-                    selected = owners == number
-                    nearest[selected] = spline(parameters[selected])
-                within_stack = np.linalg.norm(
-                    section["xy"] - nearest, axis=1
-                ) <= section["profile"]["stack_thickness"] * (1 + 1e-7)
-                # Recombination also creates quadrilaterals in the free core;
-                # cell type cannot identify inflation membership. CAD distance
-                # includes the actual normal layers and rounded-tip fans only.
-                cells = [cell for block in section["cells"].values() for cell in block]
-                mask, _, _ = reconstruct_inflation(
-                    section["xy"],
-                    cells,
-                    edge_topology(cells),
-                    section["boundaries"]["blade"],
-                    numerics["inflation_layers"],
-                )
-                columns = (
-                    np.concatenate(
-                        [cell for cell, include in zip(cells, mask) if include]
-                    )
-                    if mask.any()
-                    else np.empty(0, dtype=int)
-                )
-                protected = np.union1d(np.flatnonzero(within_stack), columns)
-            self._deformation = CoreDeformation(
-                section,
-                numerics,
-                sliding_boundaries=("inlet", "outlet"),
-                protected_nodes=protected,
-                weight_mode="mean_value",
-                untangle=True,
-            )
-            self._mesh_id = id(section)
-            self._collar = self._deformation.collar
-            self._projection = _project(
-                section["xy"][self._collar], self.blade["boundary_splines"]
-            )
-        blade, curves = self.section(eta)
-        sources, targets = self.blade["boundary_splines"], blade["boundary_splines"]
-        if len(sources) != len(targets):
-            raise ValueError(
-                "Spanwise changes between open and rounded edge topology cannot share one reference mesh."
-            )
-        target = section["xy"].copy()
-        owners, parameters = self._projection
-        for number, (source, destination) in enumerate(zip(sources, targets)):
-            selected = owners == number
-            if not np.any(selected):
-                continue
-            ids, t = self._collar[selected], parameters[selected]
-            target_t = t
-            if hasattr(source, "impeller_material"):
-                source_t, source_u = source.impeller_material
-                destination_t, destination_u = destination.impeller_material
-                material = np.interp(t, source_t, source_u)
-                if destination_u[-1] < destination_u[0]:
-                    destination_u, destination_t = (
-                        destination_u[::-1],
-                        destination_t[::-1],
-                    )
-                target_t = np.interp(material, destination_u, destination_t)
-            a, b = source.derivative()(t), destination.derivative()(target_t)
-            a /= np.linalg.norm(a, axis=1)[:, None]
-            b /= np.linalg.norm(b, axis=1)[:, None]
-            normal_a, normal_b = np.column_stack((-a[:, 1], a[:, 0])), np.column_stack(
-                (-b[:, 1], b[:, 0])
-            )
-            offset = section["xy"][ids] - source(t)
-            target[ids] = (
-                destination(target_t)
-                + np.sum(offset * a, axis=1)[:, None] * b
-                + np.sum(offset * normal_a, axis=1)[:, None] * normal_b
-            )
-        for name, edges in section["boundaries"].items():
-            if name != "blade":
-                ids = np.unique(edges)
-                target[ids] = corresponding_boundary(
-                    section["xy"][ids], name, self.curves, curves
-                )
-        previous_repairs = len(self._deformation.untangling)
-        try:
-            return self._deformation.deform_prescribed(
-                target, self.meridional_channel.pitch
-            )
-        finally:
-            for record in self._deformation.untangling[previous_repairs:]:
-                record["span_fraction"] = float(eta)
+    def deformation_diagnostics(self):
+        if self._transport is not None:
+            return self._transport.diagnostics()
+        from turbodash.meshing.deformation import METHODS, POLICY_VERSION
+        method = self.options["deformation_method"]
+        return {"method": METHODS[method].label, "method_id": method,
+                "policy_version": POLICY_VERSION,
+                "coordinate_basis": "annular_conformal_reference_mm",
+                "coordinate_correspondence": "Normalized physical meridional distance",
+                "repairs": []}
 
 
 def build_design(config, *, options=None):
@@ -678,7 +524,16 @@ def load_section(directory, *, design=None):
     metadata = json.loads(
         (directory / "reference_definition.json").read_text(encoding="utf-8")
     )
-    section.update(profile=metadata["profile"], transition=metadata["transition"])
+    section.update(profile=metadata["profile"], transition=metadata["transition"],
+                   wall_names=metadata.get("wall_names", [name for name in section["boundaries"]
+                       if name not in {"inlet", "outlet", "periodic_left", "periodic_right"}]))
+    # Earlier splitter prototypes used main_blade. The public convention is
+    # now blade/splitter; topology and coordinates remain unchanged on reload.
+    if "main_blade" in section["boundaries"] and "blade" not in section["boundaries"]:
+        section["boundaries"] = {("blade" if name == "main_blade" else name): edges
+                                 for name, edges in section["boundaries"].items()}
+        section["wall_names"] = ["blade" if name == "main_blade" else name
+                                 for name in section["wall_names"]]
     return section, design or load_design(directory)
 
 
@@ -706,8 +561,13 @@ def _configuration_for_design(design):
 
     options = design.options
     configuration = _mesh_configuration(options)
+    configuration["mesh"]["numerics"]["cutoff_resolution"] = options[
+        "cutoff_resolution"
+    ]
     if options["spanwise_distribution"] == "endwall":
-        configuration["mesh"]["numerics"]["endwall_inflation"] = _endwall_options(options)
+        configuration["mesh"]["numerics"]["endwall_inflation"] = _endwall_options(
+            options
+        )
     resolved = resolve_controls(
         design.blade,
         design.curves,
@@ -719,6 +579,7 @@ def _configuration_for_design(design):
         clearance_fraction=options["clearance_fraction"],
         outer_normal_aspect_limit=options["outer_normal_aspect_limit"],
         base_numerics=configuration["mesh"]["numerics"],
+        wall_blades=design.wall_blades if len(design.wall_blades) > 1 else None,
     )
     numerics, diagnostics = resolved["numerics"], resolved["diagnostics"]
     automatic = deepcopy(diagnostics)
@@ -737,6 +598,13 @@ def _configuration_for_design(design):
         numerics["algorithm"] = options["algorithm"]
     elif not options["inflation_enabled"]:
         numerics["algorithm"] = 8
+    # Auto adopts the shared generation recipe. Advanced choices remain
+    # explicit overrides when the controlled policy resolves its settings.
+    numerics["generation_overrides"] = {
+        name: options[name] for name in ("recombination_algorithm", "smoothing_steps")
+    }
+    if options["algorithm"] is not None:
+        numerics["generation_overrides"]["algorithm"] = options["algorithm"]
     inflation = numerics["inflation_layers"]
     if options["blade_size_mm"] is not None:
         # Older requests explicitly own this wall-size limit. They do not
@@ -801,7 +669,9 @@ def _configuration_for_design(design):
     else:
         diagnostics["legacy_overrides"] = {}
     configuration["mesh"]["numerics"] = numerics
-    configuration["mesh"]["cgns"]["enabled"] = False
+    cgns = configuration["mesh"]["cgns"]
+    cgns.update(enabled=True, filename="impeller.cgns", length_scale=0.001)
+    cgns["boundary_types"].update(dict.fromkeys(design.wall_names, "BCWallViscous"))
     return configuration, diagnostics
 
 
@@ -830,13 +700,14 @@ def _reference_diagnostics(section, numerics, directory):
     }
 
 
-def generate_mesh(config, output_directory, *, options=None, progress=None):
+def generate_mesh(config, output_directory, *, options=None, progress=None, reference_cache=None):
     """Generate the real midspan reference and independently shaped 3D sweep.
 
     Run in a separate worker process because Gmsh has process-global state.
     Publish the validated reference immediately, even if a later sweep fails.
     """
     started = perf_counter()
+    timings = {}
     directory = Path(output_directory)
     if any(
         (directory / name).exists()
@@ -849,11 +720,13 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
     mesh = import_module("turbodash.meshing.kernel.meshing.mesh_3d")
     configuration, resolved_controls = _configuration_for_design(design)
     numerics = configuration["mesh"]["numerics"]
+    timings["prepare_geometry_and_controls_s"] = perf_counter() - started
     directory.mkdir(parents=True, exist_ok=True)
     mapping = design.meridional_channel
     metadata = {
         "source_fingerprint": config_fingerprint(normalize_config(config)),
         "coordinate_units": "mm",
+        "cgns_coordinate_units": "m",
         "axis_of_rotation": "Z",
         "blade_count": design.geometry.blade_count,
         "stage_number": 1,
@@ -872,8 +745,10 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
             "cad_polyline_deviation_mm"
         ],
         "geometry_model": "independent impeller sections on exact curved stream surfaces",
+        "wall_names": list(design.wall_names),
+        "deformation_method": design.options["deformation_method"],
         "notes": [
-            "Midspan conformal reference; imported Gmsh mesh and harmonic deformation.",
+            "Midspan conformal reference; normalized meridional correspondence and the selected residual deformation method.",
             "No tip clearance. Inflation, when enabled, is section-normal, not 3D wall-normal.",
         ],
     }
@@ -885,21 +760,43 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
         if progress is not None:
             progress(label, None if fraction is None else offset + scale * fraction)
 
-    reference = mesh.reference_mesh(
-        design,
-        configuration,
-        directory,
-        progress=lambda label, fraction=None: stage_progress(label, fraction, 0.0, 0.5),
-    )
+    reference_started = perf_counter()
+    cache = {"hit": False, "enabled": reference_cache is not None}
+    if reference_cache is not None:
+        from turbodash.meshing import reference_cache as reference_store
+        cache["key"] = reference_store.fingerprint(normalize_config(config), design.options)
+        restored = reference_store.restore(reference_cache, cache["key"], directory)
+        if restored:
+            cache.update(restored)
+    if cache["hit"]:
+        stage_progress("Reuse verified 2D reference mesh", 1.0, 0.0, 0.5)
+        reference = json.loads((directory / "reference_summary.json").read_text(encoding="utf-8"))
+    else:
+        reference = mesh.reference_mesh(
+            design, configuration, directory,
+            progress=lambda label, fraction=None: stage_progress(label, fraction, 0.0, 0.5),
+        )
+    timings["reference_restore_s" if cache["hit"] else "reference_generation_s"] = perf_counter() - reference_started
+    diagnostic_started = perf_counter()
     section, _ = load_section(directory, design=design)
-    reference.update(_reference_diagnostics(section, numerics, directory))
+    if not cache["hit"]:
+        reference.update(_reference_diagnostics(section, numerics, directory))
     _write(directory / "reference_summary.json", reference)
+    timings["reference_load_and_diagnostics_s"] = perf_counter() - diagnostic_started
+    cache_started = perf_counter()
+    if reference_cache is not None and not cache["hit"]:
+        cache["published"] = reference_store.publish(reference_cache, cache["key"], directory)
+    timings["reference_cache_publish_s"] = perf_counter() - cache_started
+    metadata["reference_cache"] = cache
+    _write(directory / "geometry_metadata.json", metadata)
     manifest = {
         "stage": "reference",
         "reference_available": True,
         "metadata": metadata,
         "reference_summary": reference,
         "elapsed_s": perf_counter() - started,
+        "timings": timings,
+        "reference_cache": cache,
         "paths": {
             "reference_mesh": "reference_mesh.msh",
             "reference_data": "reference_mesh.npz",
@@ -925,30 +822,42 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
     stage_progress("2D reference mesh ready; building the 3D volume", 0.0, 0.5, 0.5)
 
     def save_deformation_diagnostics():
-        deformation = getattr(design, "_deformation", None)
-        diagnostics = {
-            "method": "Mean-value harmonic deformation with local free-core Jacobian repair",
-            "coordinate_basis": "annular_conformal_reference_mm",
-            "repair_constraints": "Blade, inflation, periodic and outer-boundary nodes remain fixed during repair",
-            "repairs": getattr(deformation, "untangling", []),
-        }
+        diagnostics = design.deformation_diagnostics()
         _write(directory / "deformation_diagnostics.json", diagnostics)
         return diagnostics
 
+    failure_stage = "3D mesh"
     try:
         if not getattr(mesh, "SUPPORTS_INDEPENDENT_SECTIONS", False):
             raise RuntimeError(
                 "The packaged meshing kernel lacks independent-section deformation; reinstall turbodash-core."
             )
+        volume_started = perf_counter()
         volume = mesh.volume_mesh(
             section,
             design,
             configuration,
             directory,
             progress=lambda label, fraction=None: stage_progress(
-                label, fraction, 0.5, 0.5
+                label, fraction, 0.5, 0.4
             ),
         )
+        timings["volume_generation_s"] = perf_counter() - volume_started
+        failure_stage = "CGNS export"
+        export_started = perf_counter()
+        stage_progress("Export 3D mesh to CGNS", 0.0, 0.9, 0.1)
+        exported = mesh.export_mesh(
+            directory,
+            configuration,
+            directory,
+            meridional_channel=design.meridional_channel,
+            progress=lambda label, fraction=None: stage_progress(
+                label, 0.0 if fraction is None else fraction, 0.9, 0.1
+            ),
+        )
+        exported["file"] = Path(exported["file"]).name
+        _write(directory / "cgns_export.json", exported)
+        timings["cgns_export_s"] = perf_counter() - export_started
     except Exception as error:
         manifest.update(
             volume_error=str(error),
@@ -958,9 +867,11 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
         manifest["paths"]["deformation"] = "deformation_diagnostics.json"
         _write(directory / "manifest.json", manifest)
         raise ValueError(
-            f"3D mesh failed: {error} The validated 2D reference mesh remains available."
+            f"{failure_stage} failed: {error} The validated 2D reference mesh remains available."
         ) from error
     report = json.loads((directory / "mesh_report.json").read_text(encoding="utf-8"))
+    timings["total_s"] = perf_counter() - started
+    _write(directory / "stage_timings.json", timings)
     manifest = {
         "stage": "volume",
         "reference_available": True,
@@ -968,10 +879,15 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
         "reference_summary": reference,
         "summary": volume,
         "report": report,
+        "export": exported,
         "deformation": save_deformation_diagnostics(),
         "elapsed_s": perf_counter() - started,
+        "timings": timings,
+        "reference_cache": cache,
         "paths": {
             "mesh": "stator_mesh_3d.msh",
+            "cgns": "impeller.cgns",
+            "cgns_export": "cgns_export.json",
             "surfaces": "browser_surfaces.json",
             "volume": "volume_data.npz",
             "report": "mesh_report.json",
@@ -986,18 +902,21 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
             "metadata": "geometry_metadata.json",
             "source": "source_impeller.json",
             "configuration": "mesh_configuration.json",
+            "timings": "stage_timings.json",
             "readme": "README.txt",
         },
     }
     (directory / "README.txt").write_text(
-        "TurboDash impeller / native mesh pipeline\n\n"
+        "TurboDash impeller / CGNS and native mesh pipeline\n\n"
+        "impeller.cgns is the physical 3D fluid passage in CGNS 3.4 / ADF format.\n"
+        "CGNS coordinates are METRES; do not apply the native millimetre scale again.\n"
         "Native Gmsh MSH, NPZ, JSON geometry and browser XYZ coordinates are MILLIMETRES.\n"
         "Rotation axis is Z; XYZ = (r*cos(theta), r*sin(theta), z). Positive theta is counterclockwise.\n"
         "reference_mesh.msh is the midspan CONFORMAL chart q=(-Rref*theta, -Rref*mprime), in mm.\n"
         "mprime is the dimensionless integral dm/r, measured from the blade's reference leading edge.\n"
         "The reference chart is not a physical planar blade passage. Size controls use chart mm.\n"
         "stator_mesh_3d.msh is TurboDash's meshing kernel's standard filename for this actual IMPELLER fluid passage.\n"
-        "The seven surface patches are blade, hub, shroud, inlet, outlet, periodic_left, periodic_right.\n"
+        f"Blade wall patches: {', '.join(design.wall_names)}; also hub, shroud, inlet, outlet and both periodic cuts.\n"
         "The periodic-left to periodic-right transform rotates by -360/blade_count degrees about Z.\n"
         "Every span evaluates the original independent angle/thickness/footprint/stacking/rake laws.\n"
         "There is no tip clearance. Recombined quads sweep into hexahedra; remaining triangles into prisms.\n"
@@ -1007,12 +926,20 @@ def generate_mesh(config, output_directory, *, options=None, progress=None):
         "Only meshes with positive sampled Gmsh Jacobians/quality and audited periodicity are published.\n"
         "Positive Jacobians do not imply a CFD-ready mesh. Inspect low-quality cells before refinement.\n"
         "Quality definitions are TurboDash's meshing kernel's and may differ from your CFD solver's metrics.\n"
-        "This bundle contains native Gmsh files; no CGNS export is generated by this prototype.\n"
+        "CGNS contains one fluid_domain volume, viscous blade/splitter/hub/shroud walls, inlet, outlet and periodic cuts.\n"
+        "Import impeller.cgns through the CGNS mesh importer in CFX-Pre or Fluent.\n"
+        "Assign the solver's boundary conditions, rotating frame and rotational periodic pair about Z.\n"
+        "Reciprocal periodic node maps and rigid transforms are stored; solver periodic setup is still required.\n"
+        "The 2D reference is a conformal chart for mesh construction, not a physical 2D CFD export.\n"
+        "See cgns_export.json for serialized boundary ranges and the external-face coverage audit.\n"
         "Read geometry_metadata.json, source_impeller.json and mesh_configuration.json for provenance.\n"
         "Use turbodash.geometry.impeller.meshing.load_section to reload the independent-span design.\n",
         encoding="utf-8",
     )
     if "endwall_inflation" in volume:
-        manifest["paths"].update(spanwise_grid="spanwise_grid.npz", endwall_report="endwall_report.json")
+        manifest["paths"].update(
+            spanwise_grid="spanwise_grid.npz", endwall_report="endwall_report.json"
+        )
     _write(directory / "manifest.json", manifest)
+    stage_progress("3D mesh and CGNS export ready", 1.0, 0.9, 0.1)
     return manifest

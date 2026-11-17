@@ -18,6 +18,7 @@ DEFINITIONS = {
     "skewness": "Maximum equiangular face skewness per cell; 0 is ideal, 1 is degenerate.",
     "orthogonality": "Minimum absolute cosine between a face normal and its centroid connector; 1 is ideal. Periodic neighbors are transformed into the same frame.",
     "aspect_ratio": "Maximum cell-edge length / minimum cell-edge length; 1 is ideal. This is edge aspect ratio, not a solver-specific volume metric.",
+    "neighbor_volume_ratio": "Maximum neighboring-cell volume ratio across shared and periodic faces; 1 is ideal. Uses native Gmsh volumes, including neighbors along the span.",
     "centroids": "Arithmetic means of cell/face vertices.",
 }
 
@@ -41,7 +42,7 @@ def cosine(normal, vector):
 
 
 def analyze_volume(xyz, blocks, tags, *, periodic_faces=None, slave=None, master=None,
-                   periodic_transform=None, rotation=None):
+                   periodic_transform=None, rotation=None, volumes=None):
     """Return scalar arrays and a compact report; connectivity is zero-based."""
     n = sum(len(cells) for cells in blocks.values())
     centers = np.concatenate([xyz[cells].mean(axis=1) for cells in blocks.values()])
@@ -90,6 +91,7 @@ def analyze_volume(xyz, blocks, tags, *, periodic_faces=None, slave=None, master
     connector = centers[owners[b]] - centers[owners[a]]
     values[a] = cosine(normals[a], connector)
     values[b] = cosine(normals[b], connector)
+    neighbors = [(owners[a], owners[b])]
 
     if periodic_faces:
         def locate(nodes):
@@ -102,6 +104,7 @@ def analyze_volume(xyz, blocks, tags, *, periodic_faces=None, slave=None, master
         mapping = np.arange(len(xyz))
         mapping[slave] = master
         ri, li = locate(right), locate(mapping[right])
+        neighbors.append((owners[ri], owners[li]))
         # The same rigid map covers annular rotations and linear translations.
         # Retain the former keyword for scientific callers using older artifacts.
         affine = periodic_transform if periodic_transform is not None else rotation
@@ -114,12 +117,22 @@ def analyze_volume(xyz, blocks, tags, *, periodic_faces=None, slave=None, master
     np.minimum.at(orthogonality, owners, values)
     metrics = {"skewness": np.clip(skewness, 0, 1), "orthogonality": orthogonality,
                "aspect_ratio": aspect}
+    if volumes is not None:
+        volumes = np.asarray(volumes, dtype=float)
+        if volumes.shape != (n,) or not np.isfinite(volumes).all() or np.any(volumes <= 0):
+            raise ValueError("Neighbor expansion requires positive native cell volumes.")
+        expansion = np.ones(n)
+        for left, right in neighbors:
+            ratio = np.maximum(volumes[left]/volumes[right], volumes[right]/volumes[left])
+            np.maximum.at(expansion, left, ratio)
+            np.maximum.at(expansion, right, ratio)
+        metrics["neighbor_volume_ratio"] = expansion
     if any(not np.isfinite(v).all() for v in metrics.values()):
         raise ValueError("Nonfinite volume quality metric.")
     report = {"definitions": DEFINITIONS, "metrics": {}, "worst_cells": {}}
     for name, values in metrics.items():
         # Narrow bins show the distribution without interpolating cell samples.
-        bins = np.linspace(0, 1, 121) if name != "aspect_ratio" else np.geomspace(1, max(1.01, float(values.max())), 121)
+        bins = np.geomspace(1, max(1.01, float(values.max())), 121) if name in ("aspect_ratio", "neighbor_volume_ratio") else np.linspace(0, 1, 121)
         hist, bins = np.histogram(values, bins=bins)
         report["metrics"][name] = {
             "min": float(values.min()), "mean": float(values.mean()),

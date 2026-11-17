@@ -1,0 +1,1062 @@
+{
+  "geometry_config": {
+    "schema_version": 1,
+    "name": "reversible_example_zero_rake_lean_impeller",
+    "source": {
+      "source_repository": "MastersThesis",
+      "source_case": "meanline/examples/example_reversible.yaml",
+      "source_commit": "255e66949184cafc4767c1eec3e92d93ac85e0b6",
+      "source_worktree_clean": true,
+      "source_worktree_status": "",
+      "source_sha256": {
+        "meanline/examples/example_reversible.yaml": "f663ac6006f646a6bfde5f1ebf2470fe5d3c0535917022d47c965570fa5ba0d9",
+        "meanline/reversible_machine/configuration.py": "69d12dc9d0b1c86bc8e0853aacef9398da39368ddea8052a2d11798f577b6a7a",
+        "meanline/reversible_machine/design.py": "7cb56dc5247ddc0edb9531cd316a89ba2d9b7de5569072fa5d5e8d1e694f07b5",
+        "meanline/centrifugal_compressor/configuration.py": "a59d4939c90b860b1a944b8b8e5ee844a07587cf3f10c02eafd41db5e46cc708",
+        "meanline/centrifugal_compressor/design.py": "30f14562e13bb3fc7039db6405b72074a8e317066331de753191f987fa7e0648",
+        "meanline/centrifugal_compressor/geometry.py": "ef91f07d3f65cc07953ae32b4c490a56a91a332e2973346454c8483849553838",
+        "meanline/centrifugal_compressor/fluids.py": "b400dcaa0122617e66f8067855cb8a9bdafea98956db8cbb11cc2a736317f866",
+        "meanline/requirements-meanline.txt": "d6351860c62963b9d33129836c3690d126b530fb634eaa973b2a404d2fa25ed7"
+      },
+      "evaluation_utc": "2026-11-10T12:04:41.006520+00:00",
+      "evaluation": "reversible_machine.design.evaluate_design at each design_variables.*.value",
+      "optimized": false,
+      "adopted_thesis_design": false,
+      "runtime": {
+        "python": "3.13.2",
+        "numpy": "2.4.4",
+        "scipy": "1.17.1",
+        "CoolProp": "7.2.0",
+        "jaxprop": "0.5.8",
+        "PyYAML": "6.0.3"
+      },
+      "reproduce_from_turbodash": "python development/impeller/export_meanline_example.py --thesis-root ../MastersThesis --output-dir development/impeller/examples --overwrite",
+      "evaluation_status": {
+        "flag": 0,
+        "compressor_flag": 0,
+        "turbine_flag": 0,
+        "finite_performance": true,
+        "constraint_targets_satisfied": false,
+        "constraint_screen_absolute_tolerance": 1e-06,
+        "violated_constraints": [
+          {
+            "variable": "compressor_beta_tt",
+            "relation": "=",
+            "target": 2.6,
+            "actual": 2.5880645173772865
+          },
+          {
+            "variable": "turbine_beta_tt",
+            "relation": "=",
+            "target": 3.29,
+            "actual": 2.6841233750040097
+          }
+        ],
+        "note": "This is a starting design; the simple absolute constraint screen is in each reported quantity's units, not an optimizer acceptance check."
+      },
+      "result_file": "source_meanline_result.json",
+      "result_sha256": "9f93eb4f74c1f120e7fcf51c1f60ad4ee20d8f2cbe21e8256c2f2abe41d0c91c",
+      "meanline_geometry": {
+        "D_1_h": 0.1911299999446609,
+        "D_1_s": 0.41500693987984033,
+        "D_2": 0.6370999998155363,
+        "b_2": 0.028178932991841172,
+        "L_z": 0.12513599646376858,
+        "beta_1b_h": -32.64557397044923,
+        "beta_1b_s": -54.28854563123154,
+        "beta_2b": -27.43,
+        "t_b_1": 0.0031854999990776818,
+        "t_b_2": 0.0031854999990776818,
+        "Z_r_full": 20.0,
+        "beta_1b": -47.28,
+        "eps_a": 0.0005635786598368234,
+        "eps_r": 0.0005635786598368234,
+        "eps_b": 0.0005635786598368234,
+        "Z_r_split": 0.0,
+        "is_shrouded": false
+      },
+      "geometry_overrides": {
+        "shrouded": true,
+        "modeled_tip_gap_m": 0.0,
+        "performance_recomputed": false,
+        "reason": "Approved geometry brief: shrouded impeller with no modeled tip gap.",
+        "exit_rake_angle_deg": 0.0
+      },
+      "shape_assumptions": {
+        "walls": "Independent polynomial walls; axial inlet, radial outlet; tangent fractions 0.45, zero bow.",
+        "blade_footprint": "Both edges at the channel endpoints; zero edge bow.",
+        "maximum_thickness": "2 * max(t_b_1, t_b_2); a geometric starting choice, not a meanline output.",
+        "edge_thickness": "t_b_1 and t_b_2 seed unrounded body scales; the rounded tips have zero paired thickness.",
+        "spanwise_thickness": "Initially equal hub/shroud inputs; independently editable.",
+        "angle_distribution": "Original gradual monotone turning laws retained at every span; inlet/outlet angles, turning_location, turning_concentration and interpolation remain active and unchanged from the free-rake seed.",
+        "inlet_interpolation": "Linear interpolation of tangent of inlet angle against actual leading-edge radius.",
+        "stacking": "Each section is rotated to the common trailing-edge azimuth. Leading-edge lean follows from the section wrap and is not independently prescribed; it may vary along the span. The hub section retains its original position.",
+        "rake": "Zero exit rake with trailing_edge mode. The automatic reference retains the free-rake hub trailing-edge azimuth; no iterative shape solve or angle overshoot."
+      }
+    },
+    "dimensions": {
+      "inlet_hub_radius": 0.09556499997233045,
+      "inlet_shroud_radius": 0.20750346993992017,
+      "outlet_radius": 0.31854999990776817,
+      "outlet_width": 0.028178932991841172,
+      "axial_length": 0.11104652996784799,
+      "outlet_flow_angle_deg": 90.0,
+      "inlet_flow_angle_deg": 0.0
+    },
+    "hub": {
+      "inlet_angle_deg": 0.0,
+      "outlet_angle_deg": 90.0,
+      "inlet_tangent_fraction": 0.45,
+      "outlet_tangent_fraction": 0.45,
+      "bow": 0.0,
+      "inlet_tangent_length_m": 0.05631119840869586,
+      "outlet_tangent_length_m": 0.10034324997094697
+    },
+    "shroud": {
+      "inlet_angle_deg": 0.0,
+      "outlet_angle_deg": 90.0,
+      "inlet_tangent_fraction": 0.45,
+      "outlet_tangent_fraction": 0.45,
+      "bow": 0.0,
+      "inlet_tangent_length_m": 0.04363067856236733,
+      "outlet_tangent_length_m": 0.0499709384855316
+    },
+    "blade_edges": {
+      "leading_hub": 0.0,
+      "leading_shroud": 0.0,
+      "trailing_hub": 1.0,
+      "trailing_shroud": 1.0,
+      "leading_bow": 0.0,
+      "trailing_bow": 0.0
+    },
+    "control_point_displacements": {},
+    "meridional_family": "cubic_bezier",
+    "blade_count": 20,
+    "construction": {
+      "shrouded": true,
+      "splitters": false
+    },
+    "inlet_interpolation": "tangent_radius",
+    "rake": {
+      "mode": "trailing_edge",
+      "angle_deg": 0.0,
+      "reference_azimuth_deg": null
+    },
+    "disk": {
+      "bore_radius_m": 0.0,
+      "nose_length_m": 0.09,
+      "back_thickness_m": 0.009556499997233044,
+      "nose_tip_radius_m": 0.28,
+      "backface_center_depth_m": 0.0350404999898545,
+      "backface_transition_radius_m": 0.15927499995388408
+    },
+    "numerics": {
+      "streamwise_points": 161,
+      "spanwise_points": 17,
+      "integration_points": 2001
+    },
+    "sections": [
+      {
+        "v": 0.0,
+        "camberline": {
+          "inlet_metal_angle_deg": -32.64557397044923,
+          "outlet_metal_angle_deg": -27.43,
+          "interpolation": "angle",
+          "turning_location": 0.5,
+          "turning_concentration": 1.2,
+          "family": "turning"
+        },
+        "thickness": {
+          "maximum_thickness_location": 0.3,
+          "leading_edge_fraction": 0.08,
+          "trailing_edge_fraction": 0.08,
+          "leading_edge_rounding_exponent": 3.0,
+          "trailing_edge_rounding_exponent": 3.0,
+          "shape_exponent": 2.0,
+          "leading_edge_fullness": 0.0,
+          "trailing_edge_fullness": 0.0,
+          "maximum_thickness_m": 0.0063709999981553635,
+          "leading_edge_thickness_m": 0.0031854999990776818,
+          "trailing_edge_thickness_m": 0.0031854999990776818,
+          "leading_edge_radius_m": 0.0002583710947539933,
+          "trailing_edge_wedge_angle_deg": 0.0,
+          "family": "naca"
+        },
+        "stacking_offset_deg": 0.0
+      },
+      {
+        "v": 1.0,
+        "camberline": {
+          "inlet_metal_angle_deg": -54.28854563123154,
+          "outlet_metal_angle_deg": -27.43,
+          "interpolation": "angle",
+          "turning_location": 0.5,
+          "turning_concentration": 1.2,
+          "family": "turning"
+        },
+        "thickness": {
+          "maximum_thickness_location": 0.3,
+          "leading_edge_fraction": 0.08,
+          "trailing_edge_fraction": 0.08,
+          "leading_edge_rounding_exponent": 3.0,
+          "trailing_edge_rounding_exponent": 3.0,
+          "shape_exponent": 2.0,
+          "leading_edge_fullness": 0.0,
+          "trailing_edge_fullness": 0.0,
+          "maximum_thickness_m": 0.005096799998524291,
+          "leading_edge_thickness_m": 0.0031854999990776818,
+          "trailing_edge_thickness_m": 0.0031854999990776818,
+          "leading_edge_radius_m": 0.00020773849798069442,
+          "trailing_edge_wedge_angle_deg": 0.0,
+          "family": "naca"
+        },
+        "stacking_offset_deg": 0.0
+      }
+    ]
+  },
+  "mesh_options": {
+    "profile_points": 601,
+    "target_size_mm": 15.666039164985538,
+    "blade_size_mm": null,
+    "domain_size_mm": null,
+    "span_layers": 25,
+    "span_stretch": 1.5,
+    "spanwise_distribution": "endwall",
+    "endwall_linked": true,
+    "endwall_hub_first_height_mm": null,
+    "endwall_shroud_first_height_mm": null,
+    "endwall_hub_growth": 1.2,
+    "endwall_shroud_growth": 1.2,
+    "endwall_hub_mode": "auto",
+    "endwall_shroud_mode": "auto",
+    "endwall_hub_layers": 10,
+    "endwall_shroud_layers": 10,
+    "endwall_hub_thickness_mm": null,
+    "endwall_shroud_thickness_mm": null,
+    "inlet_chords": 0.15,
+    "interspace_length_mm": 31.854999990776818,
+    "diffuser_length_mm": 63.709999981553636,
+    "pinch_ratio": 1.0,
+    "pinch_side": "shroud",
+    "inflation_enabled": true,
+    "first_height_mm": 0.1253283133198843,
+    "inflation_thickness_mm": null,
+    "inflation_growth": 1.2,
+    "surface_size_factor": 0.25,
+    "clearance_fraction": 0.45,
+    "outer_normal_aspect_limit": 1.5,
+    "core_quality_optimization": true,
+    "algorithm": null,
+    "recombine": true,
+    "curvature_elements": null,
+    "recombination_algorithm": 1,
+    "smoothing_steps": 5
+  },
+  "purpose": "Same geometry and reference controls; only cap treatment changes",
+  "cases": [
+    {
+      "name": "legacy",
+      "seconds": 7.758047000010265,
+      "patch_seconds": 0,
+      "nodes": 10059,
+      "cells": 9752,
+      "cap_elements": 2,
+      "cap_width_mm": 2.2474186264420837,
+      "cap_points": [
+        [
+          186.16731498148252,
+          -203.1972910031573
+        ],
+        [
+          188.4147336079246,
+          -203.1972910031573
+        ]
+      ],
+      "outward_normal": [
+        0.0,
+        -1.0
+      ],
+      "first_height_mm": 0.1253283133198843,
+      "stack_thickness_mm": 6.726210140643059,
+      "skewness_p95": 0.5909331757546551,
+      "skewness_max": 0.6561950102649758,
+      "neighboring_area_ratio_max": 4.3544008867245845,
+      "summary": {
+        "cells": {
+          "Quadrilateral 4": 9752
+        },
+        "quadrilateral_fraction": 1.0,
+        "minimum_scaled_jacobian": 0.16399862506293816,
+        "periodic_node_pairs": 131,
+        "selected_surface_algorithm": 6
+      },
+      "transition": {
+        "area_growth_target": 1.2,
+        "wall_names": [
+          "blade"
+        ],
+        "tangential_spacing_source": "measured blade edges",
+        "tangential_spacing_min_mm": 0.023349762315046867,
+        "tangential_spacing_max_mm": 1.7644247808347477,
+        "core_tangential_spacing_basis": "convex inflation-front offset estimate",
+        "nominal_front_spacing_min_mm": 0.35347452692220904,
+        "nominal_front_spacing_max_mm": 1.9228978681050206,
+        "core_start_size_min_mm": 0.6123477337593314,
+        "core_start_size_max_mm": 1.0608112281955484,
+        "far_field_distance_min_mm": 159.74847780943824,
+        "far_field_distance_max_mm": 164.44713100282243,
+        "surface_quality_optimization": {
+          "enabled": true,
+          "initial": {
+            "area_ratio_p95": 1.6340555117665478,
+            "area_ratio_max": 4.017275144901266,
+            "max_skewness": 0.8879448359735139,
+            "cells": 9752
+          },
+          "selected": {
+            "area_ratio_p95": 1.6340555117665478,
+            "area_ratio_max": 4.017275144901266,
+            "max_skewness": 0.8879448359735139,
+            "cells": 9752
+          },
+          "candidates": [
+            {
+              "kind": "algorithm_comparison",
+              "algorithm": 5,
+              "status": "rejected",
+              "measured": {
+                "area_ratio_p95": 1.5302411640912954,
+                "area_ratio_max": 5.929116044332326,
+                "max_skewness": 0.8828426894375503,
+                "cells": 10194
+              }
+            }
+          ],
+          "requested_algorithm": 6,
+          "selected_algorithm": 6,
+          "membership": "reconstructed quad columns; measured outer edges and areas"
+        }
+      },
+      "resolved_options": {
+        "profile_points": 601,
+        "cutoff_resolution": 0,
+        "target_size_mm": 15.666039164985538,
+        "blade_size_mm": null,
+        "domain_size_mm": null,
+        "span_layers": 25,
+        "span_stretch": 1.5,
+        "spanwise_distribution": "endwall",
+        "endwall_linked": true,
+        "endwall_hub_first_height_mm": null,
+        "endwall_shroud_first_height_mm": null,
+        "endwall_hub_growth": 1.2,
+        "endwall_shroud_growth": 1.2,
+        "endwall_hub_mode": "auto",
+        "endwall_shroud_mode": "auto",
+        "endwall_hub_layers": 10,
+        "endwall_shroud_layers": 10,
+        "endwall_hub_thickness_mm": null,
+        "endwall_shroud_thickness_mm": null,
+        "inlet_chords": 0.15,
+        "interspace_length_mm": 31.854999990776818,
+        "diffuser_length_mm": 63.709999981553636,
+        "pinch_ratio": 1.0,
+        "pinch_side": "shroud",
+        "inflation_enabled": true,
+        "first_height_mm": 0.1253283133198843,
+        "inflation_thickness_mm": null,
+        "inflation_growth": 1.2,
+        "surface_size_factor": 0.25,
+        "clearance_fraction": 0.45,
+        "outer_normal_aspect_limit": 1.5,
+        "core_quality_optimization": true,
+        "algorithm": null,
+        "recombine": true,
+        "curvature_elements": null,
+        "recombination_algorithm": 1,
+        "smoothing_steps": 5
+      },
+      "resolved_controls": {
+        "policy": "three-input-coupled-transition-v4",
+        "inputs": {
+          "target_size": 15.666039164985538,
+          "first_height": 0.1253283133198843,
+          "growth_ratio": 1.2
+        },
+        "growth_ratio_role": "maximum permitted layer-height growth",
+        "requested_growth_ratio": 1.2,
+        "effective_growth_ratio": 1.1298621994662974,
+        "wall_spacing_cap": {
+          "active": true,
+          "outer_tangential_aspect_limit": 2.0,
+          "requested_blade_size": 3.9165097912463844,
+          "resolved_blade_size": 1.7680187136592476,
+          "supported_blade_size": 1.7680187136592476,
+          "resolved_last_height": 0.8840093568296238,
+          "requested_median_tangential_spacing": 3.9165097912463844,
+          "resolved_median_tangential_spacing": 1.7680187136592476,
+          "estimated_wall_spacing_over_last_height": {
+            "min": 0.03117071225738298,
+            "median": 2.0,
+            "max": 2.0
+          },
+          "first_height_is_fixed": true,
+          "resolved_normal_extent_is_fixed": true,
+          "nominal_profile_target_basis": "requested median tangential spacing before wall-spacing cap",
+          "limitation": "wall-edge estimate; curved offset fronts, shortened columns and adjacent-cell areas require measurement"
+        },
+        "growth_cap": {
+          "active": true,
+          "outer_normal_aspect_limit": 1.5,
+          "maximum_curvature_times_thickness": 20.630405491781698,
+          "rounded_offset_regime": true,
+          "angular_spacing_radians": 0.07662421106316569,
+          "minimum_growth_floor": 1.01,
+          "growth_floor_active": false,
+          "first_height_is_fixed": true,
+          "first_height_exceeds_smallest_tangential_estimate": true,
+          "first_height_over_smallest_tangential_estimate": 4.548263392457219,
+          "basis": "convex-fan asymptotic normal/tangential ratio with curvature resolution",
+          "limitation": "finite-radius and first-height effects remain; this is not a local cell-ratio bound"
+        },
+        "length_basis": "dimensional reference chart; not a physical 3D wall-normal height",
+        "surface_size_factor": 0.25,
+        "curvature_elements": 82,
+        "curvature_scales_with_target_size": true,
+        "reference_chord": 203.2609535704454,
+        "clearance_fraction": 0.45,
+        "sampled_minimum_passage_clearance": 19.313752105753938,
+        "sampled_thickness_allowance": 8.691188447589273,
+        "first_height_exceeds_sampled_allowance": false,
+        "blade_samples": 1200,
+        "requested_tangential_spacing_estimate": {
+          "min": 0.027555201294570397,
+          "median": 3.9165097912463844,
+          "max": 3.9165097912463844
+        },
+        "tangential_spacing_estimate": {
+          "min": 0.027555201294570397,
+          "median": 1.7680187136592476,
+          "max": 1.7680187136592476
+        },
+        "first_layer_aspect_ratio_estimate": {
+          "min": 0.21986413576187935,
+          "median": 14.10709732561874,
+          "max": 14.10709732561874
+        },
+        "last_layer_aspect_ratio_estimate": {
+          "min": 0.03117071225738298,
+          "median": 2.0,
+          "max": 2.0
+        },
+        "nominal_profile": {
+          "layers": 17,
+          "first_height": 0.1253283133198843,
+          "last_height": 0.8840093568296238,
+          "stack_thickness": 6.72621014064306,
+          "target_layers": 30,
+          "target_last_height": 3.9165097912463844,
+          "target_reached": false,
+          "maximum_thickness": 7.41899940276095,
+          "first_height_exceeds_allowance": false
+        },
+        "extent_profile_before_growth_cap": {
+          "layers": 14,
+          "first_height": 0.1253283133198843,
+          "last_height": 1.340927796684706,
+          "stack_thickness": 7.418925213508814,
+          "target_layers": 20,
+          "target_last_height": 3.9165097912463844,
+          "target_reached": false,
+          "maximum_thickness": 8.691188447589273,
+          "first_height_exceeds_allowance": false
+        },
+        "thickness_cushion": 7.418925213508815e-05,
+        "core_transition_basis": "convex inflation-front offset estimate",
+        "thickness_policy": "one global stack targeting arc-length-weighted median tangential spacing, shortened by sampled passage clearance",
+        "local_limitations": "local columns may shorten or merge in Gmsh; no exact local outer aspect ratio or adjacent-cell area bound is imposed",
+        "inflation_enabled": true,
+        "legacy_overrides": {}
+      }
+    },
+    {
+      "name": "refined",
+      "seconds": 20.402032299985876,
+      "patch_seconds": 4.1000021155923605e-06,
+      "nodes": 17734,
+      "cells": 17283,
+      "cap_elements": 8,
+      "cap_width_mm": 2.2474186264420837,
+      "cap_points": [
+        [
+          186.16731498148252,
+          -203.1972910031573
+        ],
+        [
+          188.4147336079246,
+          -203.1972910031573
+        ]
+      ],
+      "outward_normal": [
+        0.0,
+        -1.0
+      ],
+      "first_height_mm": 0.1253283133198843,
+      "stack_thickness_mm": 6.726210140643059,
+      "skewness_p95": 0.1627438342587847,
+      "skewness_max": 0.6745123314826281,
+      "neighboring_area_ratio_max": 11.569858173550164,
+      "summary": {
+        "cells": {
+          "Triangle 3": 62,
+          "Quadrilateral 4": 17221
+        },
+        "quadrilateral_fraction": 0.9964126598391483,
+        "minimum_scaled_jacobian": 0.11681274026400101,
+        "periodic_node_pairs": 131,
+        "selected_surface_algorithm": 6
+      },
+      "transition": {
+        "area_growth_target": 1.2,
+        "wall_names": [
+          "blade"
+        ],
+        "tangential_spacing_source": "measured blade edges",
+        "tangential_spacing_min_mm": 0.02338073939273018,
+        "tangential_spacing_max_mm": 1.7293032722256658,
+        "core_tangential_spacing_basis": "convex inflation-front offset estimate",
+        "nominal_front_spacing_min_mm": 0.2797775668624577,
+        "nominal_front_spacing_max_mm": 1.8852601188150417,
+        "core_start_size_min_mm": 0.544785447974637,
+        "core_start_size_max_mm": 1.0608112281955484,
+        "far_field_distance_min_mm": 159.74847780943824,
+        "far_field_distance_max_mm": 165.15499631135478,
+        "surface_quality_optimization": {
+          "enabled": true,
+          "initial": {
+            "area_ratio_p95": 5.338677817827146,
+            "area_ratio_max": 11.64492851632174,
+            "max_skewness": 0.8987665870395827,
+            "cells": 17283
+          },
+          "selected": {
+            "area_ratio_p95": 5.338677817827146,
+            "area_ratio_max": 11.64492851632174,
+            "max_skewness": 0.8987665870395827,
+            "cells": 17283
+          },
+          "candidates": [
+            {
+              "kind": "algorithm_comparison",
+              "algorithm": 5,
+              "status": "rejected",
+              "measured": {
+                "area_ratio_p95": 3.888998254313412,
+                "area_ratio_max": 11.64492851632174,
+                "max_skewness": 0.786887333412226,
+                "cells": 17691
+              }
+            }
+          ],
+          "requested_algorithm": 6,
+          "selected_algorithm": 6,
+          "membership": "reconstructed quad columns; measured outer edges and areas",
+          "measurement_stage": "before_cutoff_transition"
+        },
+        "cutoff_transition": {
+          "policy": "comparison-without-coordinate-transition",
+          "meshing_attempts": [
+            {
+              "fan_elements": 4,
+              "state": "complete"
+            }
+          ]
+        }
+      },
+      "resolved_options": {
+        "profile_points": 601,
+        "cutoff_resolution": 8,
+        "target_size_mm": 15.666039164985538,
+        "blade_size_mm": null,
+        "domain_size_mm": null,
+        "span_layers": 25,
+        "span_stretch": 1.5,
+        "spanwise_distribution": "endwall",
+        "endwall_linked": true,
+        "endwall_hub_first_height_mm": null,
+        "endwall_shroud_first_height_mm": null,
+        "endwall_hub_growth": 1.2,
+        "endwall_shroud_growth": 1.2,
+        "endwall_hub_mode": "auto",
+        "endwall_shroud_mode": "auto",
+        "endwall_hub_layers": 10,
+        "endwall_shroud_layers": 10,
+        "endwall_hub_thickness_mm": null,
+        "endwall_shroud_thickness_mm": null,
+        "inlet_chords": 0.15,
+        "interspace_length_mm": 31.854999990776818,
+        "diffuser_length_mm": 63.709999981553636,
+        "pinch_ratio": 1.0,
+        "pinch_side": "shroud",
+        "inflation_enabled": true,
+        "first_height_mm": 0.1253283133198843,
+        "inflation_thickness_mm": null,
+        "inflation_growth": 1.2,
+        "surface_size_factor": 0.25,
+        "clearance_fraction": 0.45,
+        "outer_normal_aspect_limit": 1.5,
+        "core_quality_optimization": true,
+        "algorithm": null,
+        "recombine": true,
+        "curvature_elements": null,
+        "recombination_algorithm": 1,
+        "smoothing_steps": 5
+      },
+      "resolved_controls": {
+        "policy": "three-input-coupled-transition-v4",
+        "inputs": {
+          "target_size": 15.666039164985538,
+          "first_height": 0.1253283133198843,
+          "growth_ratio": 1.2
+        },
+        "growth_ratio_role": "maximum permitted layer-height growth",
+        "requested_growth_ratio": 1.2,
+        "effective_growth_ratio": 1.1298621994662974,
+        "wall_spacing_cap": {
+          "active": true,
+          "outer_tangential_aspect_limit": 2.0,
+          "requested_blade_size": 3.9165097912463844,
+          "resolved_blade_size": 1.7680187136592476,
+          "supported_blade_size": 1.7680187136592476,
+          "resolved_last_height": 0.8840093568296238,
+          "requested_median_tangential_spacing": 3.9165097912463844,
+          "resolved_median_tangential_spacing": 1.7680187136592476,
+          "estimated_wall_spacing_over_last_height": {
+            "min": 0.03117071225738298,
+            "median": 2.0,
+            "max": 2.0
+          },
+          "first_height_is_fixed": true,
+          "resolved_normal_extent_is_fixed": true,
+          "nominal_profile_target_basis": "requested median tangential spacing before wall-spacing cap",
+          "limitation": "wall-edge estimate; curved offset fronts, shortened columns and adjacent-cell areas require measurement"
+        },
+        "growth_cap": {
+          "active": true,
+          "outer_normal_aspect_limit": 1.5,
+          "maximum_curvature_times_thickness": 20.630405491781698,
+          "rounded_offset_regime": true,
+          "angular_spacing_radians": 0.07662421106316569,
+          "minimum_growth_floor": 1.01,
+          "growth_floor_active": false,
+          "first_height_is_fixed": true,
+          "first_height_exceeds_smallest_tangential_estimate": true,
+          "first_height_over_smallest_tangential_estimate": 4.548263392457219,
+          "basis": "convex-fan asymptotic normal/tangential ratio with curvature resolution",
+          "limitation": "finite-radius and first-height effects remain; this is not a local cell-ratio bound"
+        },
+        "length_basis": "dimensional reference chart; not a physical 3D wall-normal height",
+        "surface_size_factor": 0.25,
+        "curvature_elements": 82,
+        "curvature_scales_with_target_size": true,
+        "reference_chord": 203.2609535704454,
+        "clearance_fraction": 0.45,
+        "sampled_minimum_passage_clearance": 19.313752105753938,
+        "sampled_thickness_allowance": 8.691188447589273,
+        "first_height_exceeds_sampled_allowance": false,
+        "blade_samples": 1200,
+        "requested_tangential_spacing_estimate": {
+          "min": 0.027555201294570397,
+          "median": 3.9165097912463844,
+          "max": 3.9165097912463844
+        },
+        "tangential_spacing_estimate": {
+          "min": 0.027555201294570397,
+          "median": 1.7680187136592476,
+          "max": 1.7680187136592476
+        },
+        "first_layer_aspect_ratio_estimate": {
+          "min": 0.21986413576187935,
+          "median": 14.10709732561874,
+          "max": 14.10709732561874
+        },
+        "last_layer_aspect_ratio_estimate": {
+          "min": 0.03117071225738298,
+          "median": 2.0,
+          "max": 2.0
+        },
+        "nominal_profile": {
+          "layers": 17,
+          "first_height": 0.1253283133198843,
+          "last_height": 0.8840093568296238,
+          "stack_thickness": 6.72621014064306,
+          "target_layers": 30,
+          "target_last_height": 3.9165097912463844,
+          "target_reached": false,
+          "maximum_thickness": 7.41899940276095,
+          "first_height_exceeds_allowance": false
+        },
+        "extent_profile_before_growth_cap": {
+          "layers": 14,
+          "first_height": 0.1253283133198843,
+          "last_height": 1.340927796684706,
+          "stack_thickness": 7.418925213508814,
+          "target_layers": 20,
+          "target_last_height": 3.9165097912463844,
+          "target_reached": false,
+          "maximum_thickness": 8.691188447589273,
+          "first_height_exceeds_allowance": false
+        },
+        "thickness_cushion": 7.418925213508815e-05,
+        "core_transition_basis": "convex inflation-front offset estimate",
+        "thickness_policy": "one global stack targeting arc-length-weighted median tangential spacing, shortened by sampled passage clearance",
+        "local_limitations": "local columns may shorten or merge in Gmsh; no exact local outer aspect ratio or adjacent-cell area bound is imposed",
+        "inflation_enabled": true,
+        "legacy_overrides": {}
+      }
+    },
+    {
+      "name": "transition",
+      "seconds": 19.08920589997433,
+      "patch_seconds": 1.2002659999998286,
+      "nodes": 17727,
+      "cells": 17277,
+      "cap_elements": 8,
+      "cap_width_mm": 2.2474186264420837,
+      "cap_points": [
+        [
+          186.16731498148252,
+          -203.1972910031573
+        ],
+        [
+          188.4147336079246,
+          -203.1972910031573
+        ]
+      ],
+      "outward_normal": [
+        0.0,
+        -1.0
+      ],
+      "first_height_mm": 0.1253283133198843,
+      "stack_thickness_mm": 6.726210140643059,
+      "skewness_p95": 0.2951672353008666,
+      "skewness_max": 0.6745123314826281,
+      "neighboring_area_ratio_max": 8.34365354144594,
+      "summary": {
+        "cells": {
+          "Triangle 3": 64,
+          "Quadrilateral 4": 17213
+        },
+        "quadrilateral_fraction": 0.996295653180529,
+        "minimum_scaled_jacobian": 0.21136690791373103,
+        "periodic_node_pairs": 131,
+        "selected_surface_algorithm": 6
+      },
+      "transition": {
+        "area_growth_target": 1.2,
+        "wall_names": [
+          "blade"
+        ],
+        "tangential_spacing_source": "measured blade edges",
+        "tangential_spacing_min_mm": 0.02338073939273018,
+        "tangential_spacing_max_mm": 1.7293032722256658,
+        "core_tangential_spacing_basis": "convex inflation-front offset estimate",
+        "nominal_front_spacing_min_mm": 0.2797775668624577,
+        "nominal_front_spacing_max_mm": 1.8852601188150417,
+        "core_start_size_min_mm": 0.544785447974637,
+        "core_start_size_max_mm": 1.0608112281955484,
+        "far_field_distance_min_mm": 159.74847780943824,
+        "far_field_distance_max_mm": 165.15499631135478,
+        "surface_quality_optimization": {
+          "enabled": true,
+          "initial": {
+            "area_ratio_p95": 5.196810641253258,
+            "area_ratio_max": 11.64492851632174,
+            "max_skewness": 0.8503504871648008,
+            "cells": 17277
+          },
+          "selected": {
+            "area_ratio_p95": 5.196810641253258,
+            "area_ratio_max": 11.64492851632174,
+            "max_skewness": 0.8503504871648008,
+            "cells": 17277
+          },
+          "candidates": [
+            {
+              "kind": "algorithm_comparison",
+              "algorithm": 5,
+              "status": "rejected",
+              "measured": {
+                "area_ratio_p95": 3.888998254313412,
+                "area_ratio_max": 11.64492851632174,
+                "max_skewness": 0.7868873334122128,
+                "cells": 17691
+              }
+            }
+          ],
+          "requested_algorithm": 6,
+          "selected_algorithm": 6,
+          "membership": "reconstructed quad columns; measured outer edges and areas",
+          "measurement_stage": "before_cutoff_transition"
+        },
+        "cutoff_transition": {
+          "policy": "structured-cap-harmonic-transition-v1",
+          "cap_curve": 2,
+          "cap_points": [
+            [
+              186.16731498148252,
+              -203.1972910031573
+            ],
+            [
+              188.4147336079246,
+              -203.1972910031573
+            ]
+          ],
+          "cap_width_mm": 2.2474186264420837,
+          "outward_normal": [
+            0.0,
+            -1.0
+          ],
+          "requested_elements": 8,
+          "cap_elements": 8,
+          "fan_elements": 4,
+          "initial": {
+            "skewness_p95": 0.1627438342587847,
+            "skewness_max": 0.6745123314826281,
+            "global_skewness_max": 0.8503504871648001,
+            "area_ratio_p95": 1.5503196957514627,
+            "area_ratio_max": 11.569858173550164
+          },
+          "selected": {
+            "skewness_p95": 0.2951672353008666,
+            "skewness_max": 0.6745123314826281,
+            "global_skewness_max": 0.8503504871648001,
+            "area_ratio_p95": 1.4937110765967807,
+            "area_ratio_max": 9.312014377349525
+          },
+          "spread_factor": 1.0,
+          "candidates": [
+            {
+              "factor": 0.2,
+              "valid": true,
+              "accepted": true,
+              "metrics": {
+                "skewness_p95": 0.1863914000685455,
+                "skewness_max": 0.6745123314826281,
+                "global_skewness_max": 0.8503504871648001,
+                "area_ratio_p95": 1.5228417614107557,
+                "area_ratio_max": 9.958734124880097
+              }
+            },
+            {
+              "factor": 0.4,
+              "valid": true,
+              "accepted": true,
+              "metrics": {
+                "skewness_p95": 0.2091468726553213,
+                "skewness_max": 0.6745123314826281,
+                "global_skewness_max": 0.8503504871648001,
+                "area_ratio_p95": 1.471931149883022,
+                "area_ratio_max": 9.811436919639435
+              }
+            },
+            {
+              "factor": 0.6,
+              "valid": true,
+              "accepted": true,
+              "metrics": {
+                "skewness_p95": 0.23106465362981607,
+                "skewness_max": 0.6745123314826281,
+                "global_skewness_max": 0.8503504871648001,
+                "area_ratio_p95": 1.4858032382446131,
+                "area_ratio_max": 9.655137252388098
+              }
+            },
+            {
+              "factor": 0.8,
+              "valid": true,
+              "accepted": true,
+              "metrics": {
+                "skewness_p95": 0.2536383966852476,
+                "skewness_max": 0.6745123314826281,
+                "global_skewness_max": 0.8503504871648001,
+                "area_ratio_p95": 1.4993975275891978,
+                "area_ratio_max": 9.488983794338553
+              }
+            },
+            {
+              "factor": 1.0,
+              "valid": true,
+              "accepted": true,
+              "metrics": {
+                "skewness_p95": 0.2951672353008666,
+                "skewness_max": 0.6745123314826281,
+                "global_skewness_max": 0.8503504871648001,
+                "area_ratio_p95": 1.4937110765967807,
+                "area_ratio_max": 9.312014377349525
+              }
+            }
+          ],
+          "first_ring_nodes_fixed": true,
+          "connectivity_changed": false,
+          "affected_radius_mm": 17.97934901153667,
+          "statistics_radius_mm": 6.742255879326251,
+          "moved_nodes": 2757,
+          "meshing_attempts": [
+            {
+              "fan_elements": 4,
+              "state": "complete"
+            }
+          ]
+        }
+      },
+      "resolved_options": {
+        "profile_points": 601,
+        "cutoff_resolution": 8,
+        "target_size_mm": 15.666039164985538,
+        "blade_size_mm": null,
+        "domain_size_mm": null,
+        "span_layers": 25,
+        "span_stretch": 1.5,
+        "spanwise_distribution": "endwall",
+        "endwall_linked": true,
+        "endwall_hub_first_height_mm": null,
+        "endwall_shroud_first_height_mm": null,
+        "endwall_hub_growth": 1.2,
+        "endwall_shroud_growth": 1.2,
+        "endwall_hub_mode": "auto",
+        "endwall_shroud_mode": "auto",
+        "endwall_hub_layers": 10,
+        "endwall_shroud_layers": 10,
+        "endwall_hub_thickness_mm": null,
+        "endwall_shroud_thickness_mm": null,
+        "inlet_chords": 0.15,
+        "interspace_length_mm": 31.854999990776818,
+        "diffuser_length_mm": 63.709999981553636,
+        "pinch_ratio": 1.0,
+        "pinch_side": "shroud",
+        "inflation_enabled": true,
+        "first_height_mm": 0.1253283133198843,
+        "inflation_thickness_mm": null,
+        "inflation_growth": 1.2,
+        "surface_size_factor": 0.25,
+        "clearance_fraction": 0.45,
+        "outer_normal_aspect_limit": 1.5,
+        "core_quality_optimization": true,
+        "algorithm": null,
+        "recombine": true,
+        "curvature_elements": null,
+        "recombination_algorithm": 1,
+        "smoothing_steps": 5
+      },
+      "resolved_controls": {
+        "policy": "three-input-coupled-transition-v4",
+        "inputs": {
+          "target_size": 15.666039164985538,
+          "first_height": 0.1253283133198843,
+          "growth_ratio": 1.2
+        },
+        "growth_ratio_role": "maximum permitted layer-height growth",
+        "requested_growth_ratio": 1.2,
+        "effective_growth_ratio": 1.1298621994662974,
+        "wall_spacing_cap": {
+          "active": true,
+          "outer_tangential_aspect_limit": 2.0,
+          "requested_blade_size": 3.9165097912463844,
+          "resolved_blade_size": 1.7680187136592476,
+          "supported_blade_size": 1.7680187136592476,
+          "resolved_last_height": 0.8840093568296238,
+          "requested_median_tangential_spacing": 3.9165097912463844,
+          "resolved_median_tangential_spacing": 1.7680187136592476,
+          "estimated_wall_spacing_over_last_height": {
+            "min": 0.03117071225738298,
+            "median": 2.0,
+            "max": 2.0
+          },
+          "first_height_is_fixed": true,
+          "resolved_normal_extent_is_fixed": true,
+          "nominal_profile_target_basis": "requested median tangential spacing before wall-spacing cap",
+          "limitation": "wall-edge estimate; curved offset fronts, shortened columns and adjacent-cell areas require measurement"
+        },
+        "growth_cap": {
+          "active": true,
+          "outer_normal_aspect_limit": 1.5,
+          "maximum_curvature_times_thickness": 20.630405491781698,
+          "rounded_offset_regime": true,
+          "angular_spacing_radians": 0.07662421106316569,
+          "minimum_growth_floor": 1.01,
+          "growth_floor_active": false,
+          "first_height_is_fixed": true,
+          "first_height_exceeds_smallest_tangential_estimate": true,
+          "first_height_over_smallest_tangential_estimate": 4.548263392457219,
+          "basis": "convex-fan asymptotic normal/tangential ratio with curvature resolution",
+          "limitation": "finite-radius and first-height effects remain; this is not a local cell-ratio bound"
+        },
+        "length_basis": "dimensional reference chart; not a physical 3D wall-normal height",
+        "surface_size_factor": 0.25,
+        "curvature_elements": 82,
+        "curvature_scales_with_target_size": true,
+        "reference_chord": 203.2609535704454,
+        "clearance_fraction": 0.45,
+        "sampled_minimum_passage_clearance": 19.313752105753938,
+        "sampled_thickness_allowance": 8.691188447589273,
+        "first_height_exceeds_sampled_allowance": false,
+        "blade_samples": 1200,
+        "requested_tangential_spacing_estimate": {
+          "min": 0.027555201294570397,
+          "median": 3.9165097912463844,
+          "max": 3.9165097912463844
+        },
+        "tangential_spacing_estimate": {
+          "min": 0.027555201294570397,
+          "median": 1.7680187136592476,
+          "max": 1.7680187136592476
+        },
+        "first_layer_aspect_ratio_estimate": {
+          "min": 0.21986413576187935,
+          "median": 14.10709732561874,
+          "max": 14.10709732561874
+        },
+        "last_layer_aspect_ratio_estimate": {
+          "min": 0.03117071225738298,
+          "median": 2.0,
+          "max": 2.0
+        },
+        "nominal_profile": {
+          "layers": 17,
+          "first_height": 0.1253283133198843,
+          "last_height": 0.8840093568296238,
+          "stack_thickness": 6.72621014064306,
+          "target_layers": 30,
+          "target_last_height": 3.9165097912463844,
+          "target_reached": false,
+          "maximum_thickness": 7.41899940276095,
+          "first_height_exceeds_allowance": false
+        },
+        "extent_profile_before_growth_cap": {
+          "layers": 14,
+          "first_height": 0.1253283133198843,
+          "last_height": 1.340927796684706,
+          "stack_thickness": 7.418925213508814,
+          "target_layers": 20,
+          "target_last_height": 3.9165097912463844,
+          "target_reached": false,
+          "maximum_thickness": 8.691188447589273,
+          "first_height_exceeds_allowance": false
+        },
+        "thickness_cushion": 7.418925213508815e-05,
+        "core_transition_basis": "convex inflation-front offset estimate",
+        "thickness_policy": "one global stack targeting arc-length-weighted median tangential spacing, shortened by sampled passage clearance",
+        "local_limitations": "local columns may shorten or merge in Gmsh; no exact local outer aspect ratio or adjacent-cell area bound is imposed",
+        "inflation_enabled": true,
+        "legacy_overrides": {}
+      }
+    }
+  ],
+  "gmsh_version": "4.15.2",
+  "source_sha256": {
+    "turbodash\\meshing\\kernel\\meshing\\mesh_3d.py": "7f742a399cbfceaf6b7859ce16bb58d7af75798496a6a56f6477d264405f1473",
+    "turbodash\\meshing\\kernel\\meshing\\cutoff.py": "0779c0d4448ca3da94a72b72058e3fd1992a6b052f6038b96012d0d686581799",
+    "turbodash\\geometry\\impeller\\meshing.py": "a28fc4c7cff05960efaa97fca80b2963782c6fc4d70cbdf5d5614f26881b1d79"
+  }
+}

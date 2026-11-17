@@ -27,7 +27,7 @@ def _hint(text, target):
     )
 
 
-def _inspection_controls_panel(*, workbench=False):
+def _inspection_controls_panel(*, workbench=False, neighbor_expansion=False):
     return html.Details(
         [
             html.Summary("Mesh inspection"),
@@ -66,6 +66,8 @@ def _inspection_controls_panel(*, workbench=False):
                                         "value": "orthogonality",
                                     },
                                     {"label": "Aspect ratio", "value": "aspect_ratio"},
+                                    *([{"label": "Neighbor volume ratio", "value": "neighbor_volume_ratio"}]
+                                      if neighbor_expansion else []),
                                 ],
                                 value="skewness",
                                 clearable=False,

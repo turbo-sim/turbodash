@@ -7,7 +7,7 @@ this module only redistributes its sampled columns. No geometry is screened.
 from __future__ import annotations
 
 import numpy as np
-from scipy.interpolate import CubicSpline
+from scipy.interpolate import PPoly
 from scipy.optimize import brentq
 
 
@@ -228,14 +228,21 @@ def redistribute(
 ):
     """Place sections locally in physical space, retaining both original walls.
 
-    Cubic interpolation follows each geometry-owned, harmonically deformed
-    column. The first station is solved against its discrete endwall normal.
-    Endwall nodes are exact; intermediate geometry uses the recorded sampling.
+    Piecewise-linear interpolation follows each geometry-owned, harmonically
+    deformed column without cubic overshoot, and commutes with rigid periodic
+    rotations. The first station is solved against its discrete endwall normal.
+    Endwall nodes are exact. Intermediate coordinates are C0 approximations of
+    the supplied samples (currently 65 sections in the volume mesher), rather
+    than exact evaluations of the intermediate CAD surfaces.
     """
     options = settings(options)
     xyz, source_eta = np.asarray(xyz, float), np.asarray(source_eta, float)
     nodes = np.arange(xyz.shape[1])
-    spline = CubicSpline(source_eta, xyz, axis=0)
+    slope = np.diff(xyz, axis=0) / np.diff(source_eta)[:, None, None]
+    zero = np.zeros_like(slope)
+    # Retain the polynomial layout used by _evaluate while reducing its degree
+    # to one. Linear interpolation cannot overshoot a column's source segment.
+    spline = PPoly(np.stack((zero, zero, slope, xyz[:-1])), source_eta)
     fine_eta = np.linspace(0, 1, max(257, len(source_eta) * 4 - 3))
     fine = spline(fine_eta)
     arc = np.vstack(
@@ -345,7 +352,7 @@ def redistribute(
         numerical_growth_hub=working["growth_hub"],
         numerical_growth_shroud=working["growth_shroud"],
         source_sections=len(source_eta),
-        geometry_interpolation="Cubic interpolation of geometry-owned physical columns",
+        geometry_interpolation="Piecewise-linear interpolation of geometry-owned sampled physical columns",
         height_definition="Full layer height projected on area-weighted discrete endwall vertex normals, joined across periodic cuts",
     )
     report["first_cell_normal_height_mm"] = dict(

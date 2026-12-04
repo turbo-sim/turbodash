@@ -2,6 +2,7 @@ import numpy as np
 from scipy.optimize import root_scalar
 
 import jaxprop as jxp
+from .fluid_backend import validate_fluid_backend
 
 from .errors import require_positive, require_consistent
 from .turbine import compute_stage_velocity_triangles
@@ -194,6 +195,7 @@ def compute_stage_meanline(
     stage_type="radial",
     solidity_chord_stator=None,
     solidity_chord_rotor=None,
+    fluid_backend="HEOS",
 ):
     """
     Meanline turbine stage model with geometry sizing.
@@ -233,7 +235,7 @@ def compute_stage_meanline(
     # ------------------------------------------------------------------
     # Isentropic outlet enthalpy and spouting velocity
     # ------------------------------------------------------------------
-    fluid = jxp.Fluid(fluid_name, backend="HEOS")
+    fluid = jxp.Fluid(fluid_name, backend=validate_fluid_backend(fluid_backend))
     ip = jxp.INPUT_PAIRS[inlet_property_pair_string]
     state_01 = fluid.get_state(ip, inlet_property_1, inlet_property_2)
     state_4s = fluid.get_state(jxp.PSmass_INPUTS, exit_pressure, state_01.s)

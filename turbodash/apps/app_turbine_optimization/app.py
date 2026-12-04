@@ -62,6 +62,7 @@ from turbodash.apps.shared.fluid_inputs import (
     property_pair_options,
 )
 from turbodash.visualization.vtk_assets import register_vtk_assets
+from turbodash.core.fluid_backend import validate_fluid_backend
 from .opt_panel import register_callbacks as register_optimization_callbacks
 from . import opt_jobs as optimization_jobs
 from .opt_model import (
@@ -152,6 +153,7 @@ OVERALL_DEFAULTS = dict(
     loss_model="benner",
     exit_mach_correction=False,
     fluid_name="Air",
+    fluid_backend="HEOS",
     turbine_type="axial",
     inlet_property_pair="PT_INPUTS",
     inlet_property_1=5e5,
@@ -646,6 +648,7 @@ def update_stage_store(
             first, second = convert_pair(
                 overall["fluid_name"], overall["inlet_property_pair"],
                 (overall["inlet_property_1"], overall["inlet_property_2"]), pair,
+                backend=validate_fluid_backend(overall.get("fluid_backend")),
             )
         except (ValueError, KeyError) as error:
             first = second = None
@@ -938,6 +941,7 @@ def _assemble_cfg(overall, stages):
             overall.get("exit_mach_correction", False)
         ),
         "fluid_name": overall.get("fluid_name", OVERALL_DEFAULTS["fluid_name"]),
+        "fluid_backend": validate_fluid_backend(overall.get("fluid_backend")),
         "turbine_type": overall.get("turbine_type", OVERALL_DEFAULTS["turbine_type"]),
         "inlet_property_pair": overall.get(
             "inlet_property_pair", OVERALL_DEFAULTS["inlet_property_pair"]

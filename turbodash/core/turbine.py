@@ -2,6 +2,7 @@ from copy import deepcopy
 
 import numpy as np
 import jaxprop as jxp
+from .fluid_backend import validate_fluid_backend
 from .diffuser import normalize_diffuser_inputs, diffuser_settings
 from .interspaces import AXIAL_SPACING_FIELDS, add_interspace_geometry
 from ..loss_models.options import validate_exit_mach_correction
@@ -1435,6 +1436,7 @@ def compute_turbine_performance(cfg):
     # 1. Global boundary conditions and design inputs
     # ---------------------------------------------------------------
     fluid_name = inp["fluid_name"]
+    fluid_backend = validate_fluid_backend(inp.get("fluid_backend", "HEOS"))
     turbine_type = inp.get("turbine_type", "axial")
     if turbine_type in ("radial_inflow", "radial_outflow"):
         turbine_type = "radial"
@@ -1475,7 +1477,7 @@ def compute_turbine_performance(cfg):
     # ---------------------------------------------------------------
     # 3. Whole-turbine reference isentropic state (fluid built once)
     # ---------------------------------------------------------------
-    fluid = jxp.Fluid(fluid_name, backend="HEOS")
+    fluid = jxp.Fluid(fluid_name, backend=fluid_backend)
     ip_code = jxp.INPUT_PAIRS[inlet_pair]
     state_01 = _thermodynamic_state(fluid, ip_code, inlet_prop1, inlet_prop2, station="inlet")
     state_4s = _thermodynamic_state(fluid, jxp.PSmass_INPUTS, p_exit, state_01.s, station="exit")

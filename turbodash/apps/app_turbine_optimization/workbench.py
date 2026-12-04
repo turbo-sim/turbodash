@@ -27,6 +27,7 @@ from turbodash.apps.shared.fluid_inputs import (
 from turbodash.apps.shared.components.meshing import mesh_panel
 from turbodash.apps.shared.components.blade_modeller import geometry_panel
 from turbodash.apps.shared.loss_controls import exit_mach_control
+from turbodash.core.fluid_backend import fluid_backend_options
 from turbodash.apps.shared.meridional_controls import CONTOUR_HELP, contour_control
 from .opt_panel import (
     actions as optimization_actions,
@@ -382,6 +383,16 @@ def build_layout(defaults, stage_defaults, loss_models, documentation_url="/docs
         exit_mach_control(defaults),
     ]
     operating = [
+        field(
+            "Fluid property backend",
+            dcc.Dropdown(
+                id={"scope": "overall", "key": "fluid_backend"},
+                options=fluid_backend_options(),
+                value=defaults.get("fluid_backend", "HEOS"),
+                clearable=False,
+            ),
+            aliases="coolprop refprop heos equation of state thermodynamic library",
+        ),
         field(
             "Working fluid",
             dcc.Dropdown(

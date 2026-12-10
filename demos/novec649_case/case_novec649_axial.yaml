@@ -1,0 +1,118 @@
+inputs:
+  loss_model: benner
+  exit_mach_correction: false
+  fluid_name: Novec649
+  fluid_backend: REFPROP
+  turbine_type: axial
+  inlet_property_pair: PQ_INPUTS
+  inlet_property_1: 884500.00
+  inlet_property_2: 0.056
+  exit_pressure: 45120.00
+  mass_flow_rate: 36.434548
+  inlet_flow_angle: 0.00
+  blade_velocity_ratio: 0.45
+  rotational_speed_type: specific
+  rotational_speed: 0.50
+  stages:
+  - name: stage_1
+    work_fraction_split: 1.00
+    stator_exit_angle: 70.00
+    degree_reaction: 0.00
+    meridional_velocity_ratio_12: 0.0071
+    meridional_velocity_ratio_23: 1.00
+    meridional_velocity_ratio_34: 1.00
+    radius_ratio_01: 1.00
+    radius_ratio_12: 1.00
+    radius_ratio_23: 1.00
+    radius_ratio_34: 1.00
+    axial_spacing_before_rotor: 0.30
+    blade_geometry:
+      stator:
+        solidity_chord: 1.20
+        aspect_ratio: 2.00
+        maximum_thickness_to_chord: 0.30
+        maximum_thickness_location: 0.30
+        leading_edge_radius_to_max_thickness: 0.50
+        trailing_edge_thickness_to_opening: 0.07
+        trailing_edge_wedge_angle: 5.00
+        leading_edge_wedge_angle: 30.00
+      rotor:
+        solidity_chord: 1.80
+        aspect_ratio: 2.00
+        maximum_thickness_to_chord: 0.30
+        maximum_thickness_location: 0.30
+        leading_edge_radius_to_max_thickness: 0.50
+        trailing_edge_thickness_to_opening: 0.07
+        trailing_edge_wedge_angle: 5.00
+        leading_edge_wedge_angle: 30.00
+  diffuser:
+    kinetic_energy_recovery_fraction: 0.50
+
+optimization:
+  design_variables:
+    blade_velocity_ratio:
+      lower_value: 0.25
+      upper_value: 0.90
+      initial_value: null
+    rotational_speed:
+      lower_value: 0.25
+      upper_value: 1.20
+      initial_value: null
+    stages.0.stator_exit_angle:
+      lower_value: 50.00
+      upper_value: 75.00
+      initial_value: null
+    stages.0.meridional_velocity_ratio_12:
+      lower_value: 0.002
+      upper_value: 0.50
+      initial_value: null
+    stages.0.meridional_velocity_ratio_34:
+      lower_value: 0.01
+      upper_value: 2.00
+      initial_value: null
+    stages.0.blade_geometry.stator.solidity_chord:
+      lower_value: 0.50
+      upper_value: 2.50
+      initial_value: null
+    stages.0.blade_geometry.stator.aspect_ratio:
+      lower_value: 1.00
+      upper_value: 2.00
+      initial_value: null
+    stages.0.blade_geometry.rotor.solidity_chord:
+      lower_value: 0.50
+      upper_value: 2.50
+      initial_value: null
+    stages.0.blade_geometry.rotor.aspect_ratio:
+      lower_value: 1.00
+      upper_value: 2.00
+      initial_value: null
+  constraints:
+  - variable: $stages_performance.*.geometry_meanline.*.flaring_angle
+    type: '='
+    value: 0.00
+    normalize: 10.00
+  - variable: $stages_performance.*.geometry_interspaces.*.flaring_angle
+    type: '>='
+    value: -10.00
+    normalize: 10.00
+  - variable: $stages_performance.*.geometry_interspaces.*.flaring_angle
+    type: <=
+    value: 10.00
+    normalize: 10.00
+  objective_function:
+    variable: $overall_performance.efficiency_ts_with_recovery
+    type: maximize
+    normalize: 1.00
+  feasibility_tolerance: 1.00e-06
+  solver_options:
+    ftol: 1.00e-08
+    maxiter: 150
+    finite_diff_step: 1.00e-06
+    first_step_fraction: 0.25
+    max_step_fraction: 1.00
+    step_growth_factor: 1.50
+    domain_backtracking: true
+    backtrack_factor: 0.50
+    max_backtracks: 20
+    optimality_tol: 0.0001
+  solver: slsqp

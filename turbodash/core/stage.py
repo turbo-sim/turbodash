@@ -2,7 +2,7 @@ import numpy as np
 from scipy.optimize import root_scalar
 
 import jaxprop as jxp
-from .fluid_backend import validate_fluid_backend
+from .fluid_backend import get_state_with_hs_fallback, validate_fluid_backend
 
 from .errors import require_positive, require_consistent
 from .turbine import compute_stage_velocity_triangles
@@ -358,10 +358,10 @@ def compute_stage_meanline(
     # EOS states (isentropic, using (h, s_01))
     # ------------------------------------------------------------------
     # Station states (1 to 4): (h_i, s_01)
-    state_1 = fluid.get_state(jxp.HmassSmass_INPUTS, h_1, state_01.s)
-    state_2 = fluid.get_state(jxp.HmassSmass_INPUTS, h_2, state_01.s)
-    state_3 = fluid.get_state(jxp.HmassSmass_INPUTS, h_3, state_01.s)
-    state_4 = fluid.get_state(jxp.HmassSmass_INPUTS, h_4, state_01.s)
+    state_1 = get_state_with_hs_fallback(fluid, jxp.HmassSmass_INPUTS, h_1, state_01.s)
+    state_2 = get_state_with_hs_fallback(fluid, jxp.HmassSmass_INPUTS, h_2, state_01.s)
+    state_3 = get_state_with_hs_fallback(fluid, jxp.HmassSmass_INPUTS, h_3, state_01.s)
+    state_4 = get_state_with_hs_fallback(fluid, jxp.HmassSmass_INPUTS, h_4, state_01.s)
 
     # Convenience aliases
     d_1, p_1, a_1, s_1, T_1 = state_1.d, state_1.p, state_1.a, state_1.s, state_1.T

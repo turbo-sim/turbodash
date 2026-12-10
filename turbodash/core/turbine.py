@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import numpy as np
 import jaxprop as jxp
-from .fluid_backend import validate_fluid_backend
+from .fluid_backend import get_state_with_hs_fallback, validate_fluid_backend
 from .diffuser import normalize_diffuser_inputs, diffuser_settings
 from .interspaces import AXIAL_SPACING_FIELDS, add_interspace_geometry
 from ..loss_models.options import validate_exit_mach_correction
@@ -49,14 +49,17 @@ def _thermodynamic_state(fluid, input_pair, property_1, property_2, *, station=N
     exceptions retain their original exception types and tracebacks.
     """
     try:
-        state = fluid.get_state(input_pair, property_1, property_2)
+        state = get_state_with_hs_fallback(fluid, input_pair, property_1, property_2)
     except RuntimeError as error:
         cause = error.__cause__ or error.__context__
         message = str(cause).lower()
         domain_markers = ("unable to solve", "out of range", "below the minimum",
                           "above the maximum", "could not find a solution",
                           "not a valid number", "inputs in brent",
-                          "is not a valid number", "temperature to qt_flash")
+                          "is not a valid number", "temperature to qt_flash",
+                          "did not converge", "shflsh error", "phflsh error",
+                          "psflsh error", "hsflsh error", "tpflsh error",
+                          "pqflsh error")
         if not isinstance(cause, ValueError) or not any(word in message for word in domain_markers):
             raise
         raise ModelDomainError(
